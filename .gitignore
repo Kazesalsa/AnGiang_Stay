@@ -1,0 +1,31 @@
+# Environment
+.env
+.env.local
+.env.*.local
+
+# Java / Maven
+backend/target/
+*.class
+*.jar
+*.war
+*.log
+
+# IDE
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# Node / Frontend
+frontend/node_modules/
+frontend/.next/
+frontend/dist/
+
+# Python / Data Seed
+data-seed/__pycache__/
+data-seed/.venv/
+data-seed/venv/
+
+# Keys
+*.pem
+*.key

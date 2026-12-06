@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="vi">
+<head>
+    <meta charset="UTF-8"/>
+    <title>Hướng dẫn Check-in - AnGiangStay</title>
+</head>
+<body style="font-family: Arial, sans-serif; color: #222; line-height: 1.6;">
+    <h2 style="color: #0f766e;">Chào đón bạn đến An Giang ngày mai!</h2>
+    <p>Xin chào <strong th:text="${customerName}">Quý khách</strong>,</p>
+    <p>Chỉ còn 24 giờ nữa là đến thời gian nhận phòng cho đơn <strong th:text="${bookingCode}">AG20260608-0142</strong>.</p>
+    <ul>
+        <li><strong>Homestay:</strong> <span th:text="${homestayName}">Homestay An Giang</span></li>
+        <li><strong>Địa chỉ:</strong> <span th:text="${homestayAddress}">Châu Đốc, An Giang</span></li>
+        <li><strong>Giờ Check-in tiêu chuẩn:</strong> 14:00 ngày <span th:text="${checkIn}">08/06/2026</span></li>
+        <li><strong>Liên hệ Chủ Homestay:</strong> <span th:text="${hostPhone}">0900 000 000</span></li>
+    </ul>
+    <p>Chúc bạn có một chuyến đi thật nhiều trải nghiệm đáng nhớ tại vùng Bảy Núi!</p>
+    <p>Trân trọng,<br/><strong>Đội ngũ AnGiangStay</strong></p>
+</body>
+</html>

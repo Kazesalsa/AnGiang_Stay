@@ -1,0 +1,21 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="vi">
+<head>
+    <meta charset="UTF-8"/>
+    <title>Xác nhận đặt phòng - AnGiangStay</title>
+</head>
+<body style="font-family: Arial, sans-serif; color: #222; line-height: 1.6;">
+    <h2 style="color: #0f766e;">Xác nhận đặt phòng thành công</h2>
+    <p>Xin chào <strong th:text="${customerName}">Quý khách</strong>,</p>
+    <p>Đơn đặt phòng của bạn tại <strong th:text="${homestayName}">Homestay An Giang</strong> đã được thanh toán và xác nhận.</p>
+    <ul>
+        <li><strong>Mã đơn hàng:</strong> <span th:text="${bookingCode}">AG20260608-0142</span></li>
+        <li><strong>Hạng phòng:</strong> <span th:text="${roomName}">Family Núi Sam</span></li>
+        <li><strong>Nhận phòng (từ 14:00):</strong> <span th:text="${checkIn}">08/06/2026</span></li>
+        <li><strong>Trả phòng:</strong> <span th:text="${checkOut}">10/06/2026</span></li>
+        <li><strong>Tổng thanh toán:</strong> <span th:text="${totalAmount}">3.014.000 VNĐ</span></li>
+    </ul>
+    <p>Vui lòng mang theo mã đơn hàng khi đến Homestay để Chủ Homestay xác nhận Check-in.</p>
+    <p>Trân trọng,<br/><strong>Đội ngũ AnGiangStay</strong></p>
+</body>
+</html>

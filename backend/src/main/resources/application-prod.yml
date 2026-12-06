@@ -1,0 +1,32 @@
+# Profile production khi deploy lên AWS (SPRING_PROFILES_ACTIVE=prod)
+spring:
+  datasource:
+    url: jdbc:postgresql://${DB_HOST}:${DB_PORT:5432}/${DB_NAME:angiangstay}?sslmode=${DB_SSL_MODE:require}
+    username: ${DB_USERNAME}
+    password: ${DB_PASSWORD}
+    hikari:
+      maximum-pool-size: 10
+      minimum-idle: 2
+
+  jpa:
+    show-sql: false
+    properties:
+      hibernate:
+        format_sql: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+
+# Khuyến nghị bật cookie Secure=true khi chạy HTTPS sau Nginx / AWS ALB
+app:
+  security:
+    cookie-secure: true
+  aws:
+    region: ${AWS_REGION:ap-southeast-1}
+    s3-bucket: ${AWS_S3_BUCKET:}

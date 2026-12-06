@@ -1,0 +1,23 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="vi">
+<head>
+    <meta charset="UTF-8"/>
+    <title>Gợi ý trải nghiệm bản địa An Giang - AnGiangStay</title>
+</head>
+<body style="font-family: Arial, sans-serif; color: #222; line-height: 1.6;">
+    <h2 style="color: #0f766e;">Khám phá thêm trải nghiệm bản địa gần bạn</h2>
+    <p>Xin chào <strong th:text="${customerName}">Quý khách</strong>,</p>
+    <p>Hy vọng bạn đang có kỳ nghỉ tuyệt vời tại <strong th:text="${homestayName}">Homestay An Giang</strong>.</p>
+    <p>AnGiangStay gợi ý cho bạn trải nghiệm bản địa nổi bật ngay gần khu vực bạn đang lưu trú:</p>
+    <p>
+        <strong th:text="${suggestedExperienceName}">Tham quan Làng Chăm Châu Giang</strong><br/>
+        <span th:text="${suggestedExperienceDesc}">Trải nghiệm văn hóa đặc sắc và ẩm thực truyền thống địa phương.</span>
+    </p>
+    <p>
+        <a th:href="${exploreUrl}" style="display: inline-block; padding: 10px 18px; background: #0f766e; color: #fff; text-decoration: none; border-radius: 6px;">
+            Xem chi tiết trải nghiệm
+        </a>
+    </p>
+    <p>Trân trọng,<br/><strong>Đội ngũ AnGiangStay</strong></p>
+</body>
+</html>
