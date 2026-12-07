@@ -1,0 +1,714 @@
+{
+  "schema_version": "1.1.0",
+  "timezone": "Asia/Ho_Chi_Minh (UTC+7)",
+  "rounding_mode": "ROUND_HALF_UP to 1 VND (rounding diff +/-1 VND absorbed by Platform)",
+  "description": "Bộ 17 tình huống kiểm thử vàng dùng chung cho TV3 (Python business_rules.py) và SV1 (Java Backend JUnit), tách bạch hoàn tiền & phân bổ Phòng vs Trải nghiệm, đảm bảo khớp 0 VNĐ sai lệch.",
+  "booking_cases": [
+    {
+      "id": "TC01_weekday_normal_completed",
+      "description": "2 đêm ngày thường (T3-T4) tại Long Xuyên, không tour, không voucher, đơn COMPLETED",
+      "input": {
+        "base_price": 500000,
+        "zone_code": "LONG_XUYEN",
+        "check_in": "2026-03-10",
+        "check_out": "2026-03-12",
+        "experiences": [],
+        "voucher": null,
+        "now": "2026-03-01T10:00:00+07:00",
+        "outcome": "COMPLETED"
+      },
+      "expected": {
+        "nights": 2,
+        "night_factors": ["1.00", "1.00"],
+        "night_prices": [500000, 500000],
+        "room_revenue": 1000000,
+        "experience_revenue": 0,
+        "voucher_discount": 0,
+        "total_amount": 1000000,
+        "payout_type": "COMPLETED_STAY",
+        "refund_rate": "0.00",
+        "experience_refund_rate": "0.00",
+        "room_refund_amount": 0,
+        "experience_refund_amount": 0,
+        "refund_amount": 0,
+        "base_room_amount": 1000000,
+        "experience_retained_amount": 0,
+        "host_amount": 850000,
+        "platform_commission": 150000,
+        "experience_margin": 0,
+        "partner_cost": 0,
+        "platform_net_revenue": 150000
+      }
+    },
+    {
+      "id": "TC02_weekend_fri_sat_with_experience_completed",
+      "description": "2 đêm cuối tuần (T6-T7) tại Tịnh Biên ×1.20 kèm 2 vé tour (margin 20%), đơn COMPLETED",
+      "input": {
+        "base_price": 600000,
+        "zone_code": "TINH_BIEN",
+        "check_in": "2026-03-13",
+        "check_out": "2026-03-15",
+        "experiences": [
+          {
+            "experience_id": 1,
+            "quantity": 2,
+            "unit_price": 250000,
+            "margin_rate": "0.20"
+          }
+        ],
+        "voucher": null,
+        "now": "2026-03-05T09:00:00+07:00",
+        "outcome": "COMPLETED"
+      },
+      "expected": {
+        "nights": 2,
+        "night_factors": ["1.20", "1.20"],
+        "night_prices": [720000, 720000],
+        "room_revenue": 1440000,
+        "experience_revenue": 500000,
+        "voucher_discount": 0,
+        "total_amount": 1940000,
+        "payout_type": "COMPLETED_STAY",
+        "refund_rate": "0.00",
+        "experience_refund_rate": "0.00",
+        "room_refund_amount": 0,
+        "experience_refund_amount": 0,
+        "refund_amount": 0,
+        "base_room_amount": 1440000,
+        "experience_retained_amount": 500000,
+        "host_amount": 1224000,
+        "platform_commission": 216000,
+        "experience_margin": 100000,
+        "partner_cost": 400000,
+        "platform_net_revenue": 316000
+      }
+    },
+    {
+      "id": "TC03_viaba_chaudoc_saturday_max_no_stack",
+      "description": "Thứ Bảy (06/06/2026) trúng tuần Vía Bà Châu Đốc chỉ lấy MAX ×1.40, KHÔNG nhân chồng ×1.20",
+      "input": {
+        "base_price": 700000,
+        "zone_code": "CHAU_DOC",
+        "check_in": "2026-06-06",
+        "check_out": "2026-06-08",
+        "experiences": [],
+        "voucher": null,
+        "now": "2026-05-20T10:00:00+07:00",
+        "outcome": "COMPLETED"
+      },
+      "expected": {
+        "nights": 2,
+        "night_factors": ["1.40", "1.40"],
+        "night_prices": [980000, 980000],
+        "room_revenue": 1960000,
+        "experience_revenue": 0,
+        "voucher_discount": 0,
+        "total_amount": 1960000,
+        "payout_type": "COMPLETED_STAY",
+        "refund_rate": "0.00",
+        "experience_refund_rate": "0.00",
+        "room_refund_amount": 0,
+        "experience_refund_amount": 0,
+        "refund_amount": 0,
+        "base_room_amount": 1960000,
+        "experience_retained_amount": 0,
+        "host_amount": 1666000,
+        "platform_commission": 294000,
+        "experience_margin": 0,
+        "partner_cost": 0,
+        "platform_net_revenue": 294000
+      }
+    },
+    {
+      "id": "TC04_viaba_other_zone_triton_beats_weekend",
+      "description": "Thứ Bảy tuần Vía Bà (06/06/2026) tại Tri Tôn lấy ×1.25 (MAX giữa 1.25 và cuối tuần 1.20)",
+      "input": {
+        "base_price": 500000,
+        "zone_code": "TRI_TON",
+        "check_in": "2026-06-06",
+        "check_out": "2026-06-07",
+        "experiences": [],
+        "voucher": null,
+        "now": "2026-05-25T15:00:00+07:00",
+        "outcome": "COMPLETED"
+      },
+      "expected": {
+        "nights": 1,
+        "night_factors": ["1.25"],
+        "night_prices": [625000],
+        "room_revenue": 625000,
+        "experience_revenue": 0,
+        "voucher_discount": 0,
+        "total_amount": 625000,
+        "payout_type": "COMPLETED_STAY",
+        "refund_rate": "0.00",
+        "experience_refund_rate": "0.00",
+        "room_refund_amount": 0,
+        "experience_refund_amount": 0,
+        "refund_amount": 0,
+        "base_room_amount": 625000,
+        "experience_retained_amount": 0,
+        "host_amount": 531250,
+        "platform_commission": 93750,
+        "experience_margin": 0,
+        "partner_cost": 0,
+        "platform_net_revenue": 93750
+      }
+    },
+    {
+      "id": "TC05_tet_peak_and_shoulder_mixed_stay",
+      "description": "Ở 3 đêm vắt qua 15/02 (tuần Tết ×1.35) và 16-17/02 (cao điểm Tết ×1.40)",
+      "input": {
+        "base_price": 800000,
+        "zone_code": "TINH_BIEN",
+        "check_in": "2026-02-15",
+        "check_out": "2026-02-18",
+        "experiences": [],
+        "voucher": null,
+        "now": "2026-01-20T08:00:00+07:00",
+        "outcome": "COMPLETED"
+      },
+      "expected": {
+        "nights": 3,
+        "night_factors": ["1.35", "1.40", "1.40"],
+        "night_prices": [1080000, 1120000, 1120000],
+        "room_revenue": 3320000,
+        "experience_revenue": 0,
+        "voucher_discount": 0,
+        "total_amount": 3320000,
+        "payout_type": "COMPLETED_STAY",
+        "refund_rate": "0.00",
+        "experience_refund_rate": "0.00",
+        "room_refund_amount": 0,
+        "experience_refund_amount": 0,
+        "refund_amount": 0,
+        "base_room_amount": 3320000,
+        "experience_retained_amount": 0,
+        "host_amount": 2822000,
+        "platform_commission": 498000,
+        "experience_margin": 0,
+        "partner_cost": 0,
+        "platform_net_revenue": 498000
+      }
+    },
+    {
+      "id": "TC06_holiday_30_4_and_1_5_cross_weekday",
+      "description": "Ở 3 đêm 29/04 (thường ×1.00), 30/04 (Lễ ×1.30), 01/05 (T6 + Lễ lấy MAX ×1.30)",
+      "input": {
+        "base_price": 500000,
+        "zone_code": "LONG_XUYEN",
+        "check_in": "2026-04-29",
+        "check_out": "2026-05-02",
+        "experiences": [],
+        "voucher": null,
+        "now": "2026-04-10T11:00:00+07:00",
+        "outcome": "COMPLETED"
+      },
+      "expected": {
+        "nights": 3,
+        "night_factors": ["1.00", "1.30", "1.30"],
+        "night_prices": [500000, 650000, 650000],
+        "room_revenue": 1800000,
+        "experience_revenue": 0,
+        "voucher_discount": 0,
+        "total_amount": 1800000,
+        "payout_type": "COMPLETED_STAY",
+        "refund_rate": "0.00",
+        "experience_refund_rate": "0.00",
+        "room_refund_amount": 0,
+        "experience_refund_amount": 0,
+        "refund_amount": 0,
+        "base_room_amount": 1800000,
+        "experience_retained_amount": 0,
+        "host_amount": 1530000,
+        "platform_commission": 270000,
+        "experience_margin": 0,
+        "partner_cost": 0,
+        "platform_net_revenue": 270000
+      }
+    },
+    {
+      "id": "TC07_voucher_fixed_valid_under_cap",
+      "description": "Voucher tiền cố định 100.000đ hợp lệ (<= 15% × 1.000.000 = 150.000đ), Sàn vẫn lãi 50.000đ",
+      "input": {
+        "base_price": 500000,
+        "zone_code": "CHAU_DOC",
+        "check_in": "2026-03-10",
+        "check_out": "2026-03-12",
+        "experiences": [],
+        "voucher": {
+          "code": "AG100K",
+          "discount_type": "FIXED",
+          "discount_value": 100000,
+          "min_order": 800000,
+          "usage_limit": 100,
+          "used_count": 10,
+          "valid_from": "2026-01-01T00:00:00+07:00",
+          "valid_to": "2026-06-30T23:59:59+07:00"
+        },
+        "now": "2026-03-01T12:00:00+07:00",
+        "outcome": "COMPLETED"
+      },
+      "expected": {
+        "nights": 2,
+        "night_factors": ["1.00", "1.00"],
+        "night_prices": [500000, 500000],
+        "room_revenue": 1000000,
+        "experience_revenue": 0,
+        "voucher_discount": 100000,
+        "total_amount": 900000,
+        "payout_type": "COMPLETED_STAY",
+        "refund_rate": "0.00",
+        "experience_refund_rate": "0.00",
+        "room_refund_amount": 0,
+        "experience_refund_amount": 0,
+        "refund_amount": 0,
+        "base_room_amount": 1000000,
+        "experience_retained_amount": 0,
+        "host_amount": 850000,
+        "platform_commission": 150000,
+        "experience_margin": 0,
+        "partner_cost": 0,
+        "platform_net_revenue": 50000
+      }
+    },
+    {
+      "id": "TC08_voucher_fixed_exceeds_cap_error",
+      "description": "Voucher cố định 200.000đ vượt trần 15% tiền phòng (150.000đ) -> phải báo lỗi VOUCHER_EXCEEDS_PLATFORM_CAP",
+      "input": {
+        "base_price": 500000,
+        "zone_code": "CHAU_DOC",
+        "check_in": "2026-03-10",
+        "check_out": "2026-03-12",
+        "experiences": [],
+        "voucher": {
+          "code": "AG200K",
+          "discount_type": "FIXED",
+          "discount_value": 200000,
+          "min_order": 500000,
+          "usage_limit": 50,
+          "used_count": 0,
+          "valid_from": "2026-01-01T00:00:00+07:00",
+          "valid_to": "2026-06-30T23:59:59+07:00"
+        },
+        "now": "2026-03-01T12:00:00+07:00",
+        "outcome": "ERROR"
+      },
+      "expected_error": "VOUCHER_EXCEEDS_PLATFORM_CAP"
+    },
+    {
+      "id": "TC09_voucher_percent_capped_at_15pct",
+      "description": "Voucher 25% tự chặn trần 15% × room_revenue (150.000đ); Sàn hòa vốn phòng + lãi 60.000đ từ tour",
+      "input": {
+        "base_price": 500000,
+        "zone_code": "CHAU_DOC",
+        "check_in": "2026-03-10",
+        "check_out": "2026-03-12",
+        "experiences": [
+          {
+            "experience_id": 2,
+            "quantity": 1,
+            "unit_price": 300000,
+            "margin_rate": "0.20"
+          }
+        ],
+        "voucher": {
+          "code": "VIP25",
+          "discount_type": "PERCENT",
+          "discount_value": 25,
+          "min_order": 1000000,
+          "usage_limit": 200,
+          "used_count": 5,
+          "valid_from": "2026-01-01T00:00:00+07:00",
+          "valid_to": "2026-06-30T23:59:59+07:00"
+        },
+        "now": "2026-03-01T12:00:00+07:00",
+        "outcome": "COMPLETED"
+      },
+      "expected": {
+        "nights": 2,
+        "night_factors": ["1.00", "1.00"],
+        "night_prices": [500000, 500000],
+        "room_revenue": 1000000,
+        "experience_revenue": 300000,
+        "voucher_discount": 150000,
+        "total_amount": 1150000,
+        "payout_type": "COMPLETED_STAY",
+        "refund_rate": "0.00",
+        "experience_refund_rate": "0.00",
+        "room_refund_amount": 0,
+        "experience_refund_amount": 0,
+        "refund_amount": 0,
+        "base_room_amount": 1000000,
+        "experience_retained_amount": 300000,
+        "host_amount": 850000,
+        "platform_commission": 150000,
+        "experience_margin": 60000,
+        "partner_cost": 240000,
+        "platform_net_revenue": 60000
+      }
+    },
+    {
+      "id": "TC10_voucher_min_order_not_met_error",
+      "description": "Tổng đơn 500.000đ thấp hơn min_order 800.000đ -> báo lỗi VOUCHER_MIN_ORDER_NOT_MET",
+      "input": {
+        "base_price": 500000,
+        "zone_code": "LONG_XUYEN",
+        "check_in": "2026-03-10",
+        "check_out": "2026-03-11",
+        "experiences": [],
+        "voucher": {
+          "code": "MIN800K",
+          "discount_type": "FIXED",
+          "discount_value": 50000,
+          "min_order": 800000,
+          "usage_limit": 100,
+          "used_count": 0,
+          "valid_from": "2026-01-01T00:00:00+07:00",
+          "valid_to": "2026-06-30T23:59:59+07:00"
+        },
+        "now": "2026-03-01T12:00:00+07:00",
+        "outcome": "ERROR"
+      },
+      "expected_error": "VOUCHER_MIN_ORDER_NOT_MET"
+    },
+    {
+      "id": "TC11_cancel_exact_72h_refund_80pct",
+      "description": "Hủy đúng ranh giới 72h00m00s trước 14:00 check_in (UTC+7) -> hoàn 80% phòng, giữ 20% chia 85/15",
+      "input": {
+        "base_price": 500000,
+        "zone_code": "TRI_TON",
+        "check_in": "2026-04-10",
+        "check_out": "2026-04-12",
+        "experiences": [],
+        "voucher": null,
+        "now": "2026-04-01T09:00:00+07:00",
+        "outcome": "CANCELLED",
+        "cancel_at": "2026-04-07T14:00:00+07:00"
+      },
+      "expected": {
+        "nights": 2,
+        "night_factors": ["1.20", "1.20"],
+        "night_prices": [600000, 600000],
+        "room_revenue": 1200000,
+        "experience_revenue": 0,
+        "voucher_discount": 0,
+        "total_amount": 1200000,
+        "payout_type": "CANCELLATION_RETAINED",
+        "refund_rate": "0.80",
+        "experience_refund_rate": "1.00",
+        "room_refund_amount": 960000,
+        "experience_refund_amount": 0,
+        "refund_amount": 960000,
+        "base_room_amount": 240000,
+        "experience_retained_amount": 0,
+        "host_amount": 204000,
+        "platform_commission": 36000,
+        "experience_margin": 0,
+        "partner_cost": 0,
+        "platform_net_revenue": 36000
+      }
+    },
+    {
+      "id": "TC12_cancel_71h59m59s_refund_50pct",
+      "description": "Hủy ở mốc 71h59m59s (< 72h, >= 24h) trước 14:00 check_in -> hoàn 50% phòng, giữ 50% chia 85/15",
+      "input": {
+        "base_price": 500000,
+        "zone_code": "TRI_TON",
+        "check_in": "2026-04-10",
+        "check_out": "2026-04-12",
+        "experiences": [],
+        "voucher": null,
+        "now": "2026-04-01T09:00:00+07:00",
+        "outcome": "CANCELLED",
+        "cancel_at": "2026-04-07T14:00:01+07:00"
+      },
+      "expected": {
+        "nights": 2,
+        "night_factors": ["1.20", "1.20"],
+        "night_prices": [600000, 600000],
+        "room_revenue": 1200000,
+        "experience_revenue": 0,
+        "voucher_discount": 0,
+        "total_amount": 1200000,
+        "payout_type": "CANCELLATION_RETAINED",
+        "refund_rate": "0.50",
+        "experience_refund_rate": "1.00",
+        "room_refund_amount": 600000,
+        "experience_refund_amount": 0,
+        "refund_amount": 600000,
+        "base_room_amount": 600000,
+        "experience_retained_amount": 0,
+        "host_amount": 510000,
+        "platform_commission": 90000,
+        "experience_margin": 0,
+        "partner_cost": 0,
+        "platform_net_revenue": 90000
+      }
+    },
+    {
+      "id": "TC13_cancel_exact_24h_refund_50pct",
+      "description": "Hủy đúng ranh giới 24h00m00s trước 14:00 check_in -> vẫn được hoàn 50% phòng",
+      "input": {
+        "base_price": 500000,
+        "zone_code": "TRI_TON",
+        "check_in": "2026-04-10",
+        "check_out": "2026-04-12",
+        "experiences": [],
+        "voucher": null,
+        "now": "2026-04-01T09:00:00+07:00",
+        "outcome": "CANCELLED",
+        "cancel_at": "2026-04-09T14:00:00+07:00"
+      },
+      "expected": {
+        "nights": 2,
+        "night_factors": ["1.20", "1.20"],
+        "night_prices": [600000, 600000],
+        "room_revenue": 1200000,
+        "experience_revenue": 0,
+        "voucher_discount": 0,
+        "total_amount": 1200000,
+        "payout_type": "CANCELLATION_RETAINED",
+        "refund_rate": "0.50",
+        "experience_refund_rate": "1.00",
+        "room_refund_amount": 600000,
+        "experience_refund_amount": 0,
+        "refund_amount": 600000,
+        "base_room_amount": 600000,
+        "experience_retained_amount": 0,
+        "host_amount": 510000,
+        "platform_commission": 90000,
+        "experience_margin": 0,
+        "partner_cost": 0,
+        "platform_net_revenue": 90000
+      }
+    },
+    {
+      "id": "TC14_cancel_23h59m59s_refund_0pct",
+      "description": "Hủy dưới 24h (23h59m59s) trước 14:00 check_in -> hoàn 0% phòng, giữ lại 100% chia 85/15",
+      "input": {
+        "base_price": 500000,
+        "zone_code": "TRI_TON",
+        "check_in": "2026-04-10",
+        "check_out": "2026-04-12",
+        "experiences": [],
+        "voucher": null,
+        "now": "2026-04-01T09:00:00+07:00",
+        "outcome": "CANCELLED",
+        "cancel_at": "2026-04-09T14:00:01+07:00"
+      },
+      "expected": {
+        "nights": 2,
+        "night_factors": ["1.20", "1.20"],
+        "night_prices": [600000, 600000],
+        "room_revenue": 1200000,
+        "experience_revenue": 0,
+        "voucher_discount": 0,
+        "total_amount": 1200000,
+        "payout_type": "CANCELLATION_RETAINED",
+        "refund_rate": "0.00",
+        "experience_refund_rate": "1.00",
+        "room_refund_amount": 0,
+        "experience_refund_amount": 0,
+        "refund_amount": 0,
+        "base_room_amount": 1200000,
+        "experience_retained_amount": 0,
+        "host_amount": 1020000,
+        "platform_commission": 180000,
+        "experience_margin": 0,
+        "partner_cost": 0,
+        "platform_net_revenue": 180000
+      }
+    },
+    {
+      "id": "TC15_cancel_separate_room_and_experience_default_100pct_tour_refund",
+      "description": "Tách riêng Phòng (850k thuần, hoàn 80% = 680k, giữ 170k chia 85/15) và Tour (400k hoàn 100%, partner_cost = 0, Host không ăn tiền tour)",
+      "input": {
+        "base_price": 500000,
+        "zone_code": "CHAU_DOC",
+        "check_in": "2026-03-10",
+        "check_out": "2026-03-12",
+        "experiences": [
+          {
+            "experience_id": 3,
+            "quantity": 2,
+            "unit_price": 200000,
+            "margin_rate": "0.20"
+          }
+        ],
+        "voucher": {
+          "code": "SAVE15",
+          "discount_type": "PERCENT",
+          "discount_value": 15,
+          "min_order": 500000,
+          "usage_limit": 100,
+          "used_count": 20,
+          "valid_from": "2026-01-01T00:00:00+07:00",
+          "valid_to": "2026-06-30T23:59:59+07:00"
+        },
+        "now": "2026-03-01T10:00:00+07:00",
+        "outcome": "CANCELLED",
+        "cancel_at": "2026-03-05T10:00:00+07:00",
+        "experience_refund_rate": "1.00"
+      },
+      "expected": {
+        "nights": 2,
+        "night_factors": ["1.00", "1.00"],
+        "night_prices": [500000, 500000],
+        "room_revenue": 1000000,
+        "experience_revenue": 400000,
+        "voucher_discount": 150000,
+        "total_amount": 1250000,
+        "payout_type": "CANCELLATION_RETAINED",
+        "refund_rate": "0.80",
+        "experience_refund_rate": "1.00",
+        "room_refund_amount": 680000,
+        "experience_refund_amount": 400000,
+        "refund_amount": 1080000,
+        "base_room_amount": 170000,
+        "experience_retained_amount": 0,
+        "host_amount": 144500,
+        "platform_commission": 25500,
+        "experience_margin": 0,
+        "partner_cost": 0,
+        "platform_net_revenue": 25500
+      }
+    },
+    {
+      "id": "TC16_odd_vnd_half_up_rounding_and_noshow",
+      "description": "Giá lẻ 100.010đ gây .5 khi chia 85/15 (85.008,5 -> 85.009) đẩy -1đ về Sàn (15.001) + No-show hoàn 0%",
+      "input": {
+        "base_price": 100010,
+        "zone_code": "LONG_XUYEN",
+        "check_in": "2026-03-10",
+        "check_out": "2026-03-11",
+        "experiences": [],
+        "voucher": null,
+        "now": "2026-03-05T10:00:00+07:00",
+        "outcome": "NOSHOW"
+      },
+      "expected": {
+        "nights": 1,
+        "night_factors": ["1.00"],
+        "night_prices": [100010],
+        "room_revenue": 100010,
+        "experience_revenue": 0,
+        "voucher_discount": 0,
+        "total_amount": 100010,
+        "payout_type": "CANCELLATION_RETAINED",
+        "refund_rate": "0.00",
+        "experience_refund_rate": "1.00",
+        "room_refund_amount": 0,
+        "experience_refund_amount": 0,
+        "refund_amount": 0,
+        "base_room_amount": 100010,
+        "experience_retained_amount": 0,
+        "host_amount": 85009,
+        "platform_commission": 15001,
+        "experience_margin": 0,
+        "partner_cost": 0,
+        "platform_net_revenue": 15001
+      }
+    },
+    {
+      "id": "TC17_cancel_with_experience_partial_partner_fee",
+      "description": "Hủy 24-<72h (phòng hoàn 50%) và đối tác tour có thỏa thuận giữ 50% chi phí chuẩn bị -> tách riêng quyền lợi Host (425k) và Đối tác tour (160k)",
+      "input": {
+        "base_price": 500000,
+        "zone_code": "CHAU_DOC",
+        "check_in": "2026-03-10",
+        "check_out": "2026-03-12",
+        "experiences": [
+          {
+            "experience_id": 4,
+            "quantity": 2,
+            "unit_price": 200000,
+            "margin_rate": "0.20"
+          }
+        ],
+        "voucher": null,
+        "now": "2026-03-01T10:00:00+07:00",
+        "outcome": "CANCELLED",
+        "cancel_at": "2026-03-08T14:00:00+07:00",
+        "experience_refund_rate": "0.50",
+        "experience_margin_rate": "0.20"
+      },
+      "expected": {
+        "nights": 2,
+        "night_factors": ["1.00", "1.00"],
+        "night_prices": [500000, 500000],
+        "room_revenue": 1000000,
+        "experience_revenue": 400000,
+        "voucher_discount": 0,
+        "total_amount": 1400000,
+        "payout_type": "CANCELLATION_RETAINED",
+        "refund_rate": "0.50",
+        "experience_refund_rate": "0.50",
+        "room_refund_amount": 500000,
+        "experience_refund_amount": 200000,
+        "refund_amount": 700000,
+        "base_room_amount": 500000,
+        "experience_retained_amount": 200000,
+        "host_amount": 425000,
+        "platform_commission": 75000,
+        "experience_margin": 40000,
+        "partner_cost": 160000,
+        "platform_net_revenue": 115000
+      }
+    }
+  ],
+  "noshow_boundary_cases": [
+    {
+      "id": "NS01_before_22h_denied",
+      "booking_status": "CONFIRMED",
+      "checked_in_at": null,
+      "check_in": "2026-03-10",
+      "now": "2026-03-10T21:59:59+07:00",
+      "expected_allowed": false
+    },
+    {
+      "id": "NS02_exact_22h_allowed",
+      "booking_status": "CONFIRMED",
+      "checked_in_at": null,
+      "check_in": "2026-03-10",
+      "now": "2026-03-10T22:00:00+07:00",
+      "expected_allowed": true
+    },
+    {
+      "id": "NS03_after_22h_already_checked_in_denied",
+      "booking_status": "CONFIRMED",
+      "checked_in_at": "2026-03-10T15:30:00+07:00",
+      "check_in": "2026-03-10",
+      "now": "2026-03-10T22:30:00+07:00",
+      "expected_allowed": false
+    },
+    {
+      "id": "NS04_utc_input_converted_to_vn_22h_allowed",
+      "booking_status": "CONFIRMED",
+      "checked_in_at": null,
+      "check_in": "2026-03-10",
+      "now": "2026-03-10T15:00:00+00:00",
+      "expected_allowed": true
+    }
+  ],
+  "voucher_lifecycle_cases": [
+    {
+      "id": "VL01_hold_created_increments",
+      "current_used_count": 5,
+      "transition": "HOLD_CREATED",
+      "expected_used_count": 6
+    },
+    {
+      "id": "VL02_cancelled_keeps_used_count",
+      "current_used_count": 6,
+      "transition": "CANCELLED",
+      "expected_used_count": 6
+    },
+    {
+      "id": "VL03_expired_releases_quota",
+      "current_used_count": 6,
+      "transition": "EXPIRED",
+      "expected_used_count": 5
+    }
+  ]
+}
