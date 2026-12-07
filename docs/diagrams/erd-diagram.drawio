@@ -1,7 +1,7 @@
 <?xml version='1.0' encoding='utf-8'?>
 <mxfile host="app.diagrams.net" modified="2026-12-07T03:00:00.000Z" agent="AnGiangStay DB Architect" version="24.7.17" type="device">
   <diagram id="erd-angiangstay-23" name="ERD (23 Tables - 03 Roles) - AnGiangStay">
-    <mxGraphModel dx="1422" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2520" pageHeight="1745" math="0" shadow="0">
+    <mxGraphModel dx="1422" dy="800" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" page="1" pageScale="1" pageWidth="2520" pageHeight="1685" math="0" shadow="0">
       <root>
         <mxCell id="0" />
         <mxCell id="1" parent="0" />
@@ -356,9 +356,6 @@
               <mxPoint x="462" y="1230" />
             </Array>
           </mxGeometry>
-        </mxCell>
-        <mxCell id="v_70" value="&lt;i&gt;Quy tắc CSDL (PostgreSQL 16 · 03 Role: CUSTOMER, HOST, ADMIN):  EXCLUDE USING gist (btree_gist) trên bookings(room_id, daterange(check_in, check_out, &amp;#x27;[)&amp;#x27;)) WHERE status IN (PENDING_HOLD, CONFIRMED, COMPLETED) chống double-booking + Cronjob nhả giữ chỗ mỗi 1 phút.&lt;br&gt;Idempotency &amp;amp; Toàn vẹn: payments.tx_id UNIQUE, payouts.booking_id UNIQUE  |  04 SQL Views BI lọc is_demo = FALSE (Công suất theo booking_nights.stay_date; Phễu chuyển đổi theo tracking_events.event_time).&lt;/i&gt;" style="text;html=1;align=left;verticalAlign=middle;fontFamily=Arial;fontSize=10.5;fontColor=#334155;" vertex="1" parent="1">
-          <mxGeometry x="30" y="1652" width="2460" height="52" as="geometry" />
         </mxCell>
       </root>
     </mxGraphModel>
