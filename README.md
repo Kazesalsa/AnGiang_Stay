@@ -19,9 +19,17 @@ TMDT/
 
 ## Chạy nhanh môi trường Local
 
-1. Khởi động PostgreSQL:
+1. Khởi động PostgreSQL 16:
    ```bash
+   # Nếu đã cài docker-compose plugin:
    docker compose up -d
+
+   # Hoặc chạy trực tiếp bằng docker:
+   docker run -d --name angiangstay-postgres --restart unless-stopped \
+     -e POSTGRES_DB=angiangstay -e POSTGRES_USER=angiangstay \
+     -e POSTGRES_PASSWORD=angiangstay_dev_password -e TZ=Asia/Ho_Chi_Minh \
+     -p 5432:5432 -v angiangstay_postgres_data:/var/lib/postgresql/data \
+     postgres:16-alpine
    ```
 2. Sao chép file cấu hình môi trường và điền thông tin SMTP (`MAIL_HOST`, `MAIL_USERNAME`, `MAIL_PASSWORD`):
    ```bash
