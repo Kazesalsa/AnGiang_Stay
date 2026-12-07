@@ -1,0 +1,477 @@
+@startuml AnGiangStay_ClassDiagram_Full
+title CLASS DIAGRAM — HỆ THỐNG ĐẶT PHÒNG HOMESTAY & DU LỊCH BẢN ĐỊA (ANGIANGSTAY)
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam linetype ortho
+skinparam roundcorner 10
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam packageStyle folder
+skinparam packageBorderColor #333333
+skinparam packageBackgroundColor #FFFFFF
+skinparam classAttributeIconSize 0
+skinparam classBackgroundColor #FFFFFF
+skinparam classBorderThickness 1.3
+skinparam arrowColor #334155
+skinparam noteBackgroundColor #F8FAFC
+skinparam noteBorderColor #94A3B8
+hide empty members
+
+package "1. Người dùng, Phân quyền & Affiliate" as pkg1 #FFFFFF {
+  class User #FFFFFF;line:2C3E50;header:2C3E50 {
+    - id : Long
+    - email : String
+    - passwordHash : String
+    - fullName : String
+    - phone : String
+    - role : Role
+    - tokenVersion : Integer
+    - isLocked : Boolean
+    - failedLoginCount : Integer
+    - lockedUntil : LocalDateTime
+    --
+    + login(email, pwd) : JwtToken
+    + verifyTokenVersion(ver) : Boolean
+    + registerFailedLogin() : void
+    + lockAccount() : void
+  }
+
+  class Affiliate #FFFFFF;line:2C3E50;header:2C3E50 {
+    - id : Long
+    - userId : Long
+    - code : String
+    - channel : String
+    - clickCount : Integer
+    --
+    + trackClick() : void
+    + buildReferralUrl() : String
+  }
+}
+
+package "2. Địa bàn, Lưu trú, Trải nghiệm & Quy tắc giá" as pkg2 #FFFFFF {
+  class Zone #FFFFFF;line:7A1C3C;header:7A1C3C {
+    - id : Long
+    - code : ZoneCode
+    - name : String
+    - centerLat : BigDecimal
+    - centerLng : BigDecimal
+  }
+
+  class Attraction #FFFFFF;line:7A1C3C;header:7A1C3C {
+    - id : Long
+    - zoneId : Long
+    - name : String
+    - category : String
+    - lat : BigDecimal
+    - lng : BigDecimal
+    --
+    + distanceFromKm(lat, lng) : Double
+  }
+
+  class Homestay #FFFFFF;line:7A1C3C;header:7A1C3C {
+    - id : Long
+    - zoneId : Long
+    - hostId : Long
+    - name : String
+    - slug : String
+    - lat : BigDecimal
+    - lng : BigDecimal
+    - approvalStatus : String
+    - ratingAvg : BigDecimal
+    - reviewCount : Integer
+    --
+    + approve() : void
+    + updateRating() : void
+  }
+
+  class Experience #FFFFFF;line:7A1C3C;header:7A1C3C {
+    - id : Long
+    - zoneId : Long
+    - name : String
+    - price : BigDecimal
+    - partnerName : String
+    - marginRate : BigDecimal
+    --
+    + calcPlatformMargin() : BigDecimal
+  }
+
+  class RoomType #FFFFFF;line:7A1C3C;header:7A1C3C {
+    - id : Long
+    - homestayId : Long
+    - name : String
+    - basePrice : BigDecimal
+    - maxGuests : Integer
+  }
+
+  class Room #FFFFFF;line:7A1C3C;header:7A1C3C {
+    - id : Long
+    - roomTypeId : Long
+    - roomCode : String
+    - isActive : Boolean
+    --
+    + isAvailable(checkIn, checkOut) : Boolean
+    + lockManually(hostId, reason) : RoomLock
+  }
+
+  class PricingRule #FFFFFF;line:7A1C3C;header:7A1C3C {
+    - id : Long
+    - zoneId : Long?
+    - ruleName : String
+    - priority : Integer
+    - startDate : LocalDate
+    - endDate : LocalDate
+    - multiplier : BigDecimal
+    --
+    + matches(date, zoneCode) : Boolean
+  }
+}
+
+package "3. Đặt phòng, Giá đêm, Tour kèm & Khuyến mãi" as pkg3 #FFFFFF {
+  class Booking #FFFFFF;line:1E40AF;header:1E40AF {
+    - id : Long
+    - bookingCode : String
+    - userId : Long
+    - homestayId : Long
+    - roomId : Long
+    - voucherId : Long?
+    - affiliateId : Long?
+    - checkIn : LocalDate
+    - checkOut : LocalDate
+    - nights : Integer
+    - guests : Integer
+    - createdAt : LocalDateTime
+    - roomRevenue : BigDecimal
+    - experienceRevenue : BigDecimal
+    - voucherDiscount : BigDecimal
+    - totalAmount : BigDecimal
+    - status : BookingStatus
+    - holdExpiresAt : LocalDateTime
+    - checkedInAt : LocalDateTime?
+    - checkedOutAt : LocalDateTime?
+    - checkedInBy : Long?
+    - cancelledAt : LocalDateTime?
+    - refundRate : BigDecimal?
+    - refundAmount : BigDecimal?
+    - isDemo : Boolean
+    --
+    + confirmPayment(txId) : void
+    + checkInByHost(hostId, qrToken) : void
+    + checkOutAndComplete(hostId) : Payout
+    + cancelAndCalculateRefund(now) : BigDecimal
+  }
+
+  class BookingNight #FFFFFF;line:1E40AF;header:1E40AF {
+    - id : Long
+    - bookingId : Long
+    - roomId : Long
+    - stayDate : LocalDate
+    - basePrice : BigDecimal
+    - factor : BigDecimal
+    - nightPrice : BigDecimal
+    --
+    + snapshot(date, base, factor) : BookingNight
+  }
+
+  class BookingExperience #FFFFFF;line:1E40AF;header:1E40AF {
+    - id : Long
+    - bookingId : Long
+    - experienceId : Long
+    - quantity : Integer
+    - unitPrice : BigDecimal
+    - subtotal : BigDecimal
+    - marginRateSnapshot : BigDecimal
+    - platformMargin : BigDecimal
+    --
+    + calcSubtotal() : BigDecimal
+  }
+
+  class Voucher #FFFFFF;line:1E40AF;header:1E40AF {
+    - id : Long
+    - code : String
+    - discountType : String
+    - discountAmount : BigDecimal
+    - minOrder : BigDecimal
+    - usageLimit : Integer
+    - usedCount : Integer
+    - validFrom : LocalDateTime
+    - validTo : LocalDateTime
+    --
+    + validateAndApply(subtotal) : BigDecimal
+  }
+}
+
+package "4. Dịch vụ nghiệp vụ cốt lõi" as pkg4 #FFFFFF {
+  class DynamicPricingService #FFFFFF;line:0F766E;header:0F766E {
+    - pricingRuleRepo : PricingRuleRepository
+    --
+    + getNightFactor(date, zone) : BigDecimal
+    + calculateStay(basePrice, zone, in, out) : List<BookingNight>
+    + calculateTotal(nights, exps, voucher) : PriceQuote
+  }
+  note bottom of DynamicPricingService
+    Lấy MAX, không nhân dồn:
+    - Vía Bà (06–12/06): Châu Đốc ×1.40 / khác ×1.25
+    - Tết 16–19/02 ×1.40; các đêm còn lại tuần Tết 14–22/02 ×1.35
+    - Lễ 30/04 và 01/05 ×1.30
+    - Cuối tuần (T6, T7) ×1.20; Ngày thường ×1.00
+  end note
+
+  class BookingHoldService #FFFFFF;line:0F766E;header:0F766E {
+    - bookingRepo : BookingRepository
+    - realtimeGateway : RealtimeGateway
+    --
+    + createPendingHold(req) : Booking
+    + broadcastRoomState(roomId, status) : void
+    + releaseExpiredHoldsCron() : int
+    + handleCheckInQr(hostId, qrToken) : Booking
+  }
+
+  class EscrowSettlementService #FFFFFF;line:0F766E;header:0F766E {
+    - payoutRepo : PayoutRepository
+    --
+    + calcRefundRate(cancelAt, checkIn) : BigDecimal
+    + settleCompletedBooking(booking) : Payout
+    + settleCancelledBooking(booking) : Payout
+    + releaseHostPayout(adminId, payoutId) : Payout
+  }
+  note bottom of EscrowSettlementService
+    Hoàn tiền: 80% (>=72h) / 50% (24–<72h) / 0% (<24h)
+    Đối soát 85/15: COMPLETED_STAY & CANCELLATION_RETAINED
+  end note
+
+  class PaymentWebhookService #FFFFFF;line:0F766E;header:0F766E {
+    - paymentRepo : PaymentRepository
+    --
+    + generateVietQr(booking) : QrPayload
+    + verifyHmacAndIdempotency(sig, txId, amount, timestamp) : Payment
+  }
+
+  class ContractService #FFFFFF;line:0F766E;header:0F766E {
+    - contractRepo : ContractRepository
+    --
+    + generateSignedPdfContract(booking) : Contract
+    + verifyContractQr(token) : IntegrityResult
+  }
+
+  class EmailSchedulerService #FFFFFF;line:0F766E;header:0F766E {
+    - emailLogRepo : EmailLogRepository
+    --
+    + sendEContract(booking, pdf) : void
+    + sendCheckInGuidesCron() : int
+    + sendTourUpsellCron() : int
+    + sendReviewRequestCron() : int
+  }
+  note bottom of EmailSchedulerService
+    sendCheckInGuidesCron(): gửi trước check-in 24h
+    sendReviewRequestCron(): gửi sau check-out, nhắc đánh giá
+    Kiểm tra EmailLog để không gửi trùng cùng loại cho 1 đơn
+  end note
+}
+
+package "5. Thanh toán, Đối soát Escrow, Hợp đồng, Email & Nội dung" as pkg5 #FFFFFF {
+  class Payment #FFFFFF;line:854D0E;header:854D0E {
+    - id : Long
+    - bookingId : Long
+    - txId : String {unique}
+    - amount : BigDecimal
+    - status : PaymentStatus
+    - hmacVerified : Boolean
+    - paidAt : LocalDateTime
+    - paymentMethod : String
+    - webhookTimestamp : Instant
+    --
+    + markPaid() : void
+    + markRefunded() : void
+  }
+
+  class Payout #FFFFFF;line:854D0E;header:854D0E {
+    - id : Long
+    - bookingId : Long
+    - hostId : Long
+    - payoutType : PayoutType
+    - baseRoomAmount : BigDecimal
+    - platformCommission : BigDecimal
+    - hostAmount : BigDecimal
+    - status : PayoutStatus
+    - releasedBy : Long?
+    - releasedAt : LocalDateTime?
+    --
+    + confirmPaid() : void
+  }
+
+  class Contract #FFFFFF;line:854D0E;header:854D0E {
+    - id : Long
+    - bookingId : Long
+    - contractCode : String
+    - payloadHash : String
+    - digitalSignature : String
+    - qrVerifyToken : String
+    --
+    + verifySignature() : Boolean
+  }
+
+  class EmailLog #FFFFFF;line:854D0E;header:854D0E {
+    - id : Long
+    - bookingId : Long
+    - emailType : EmailType
+    - sentAt : LocalDateTime
+    - status : String
+  }
+
+  class Review #FFFFFF;line:854D0E;header:854D0E {
+    - id : Long
+    - bookingId : Long
+    - userId : Long
+    - homestayId : Long
+    - rating : Integer
+    - comment : String
+    --
+    + sanitizeHtml() : String
+  }
+
+  class BlogPost #FFFFFF;line:854D0E;header:854D0E {
+    - id : Long
+    - authorId : Long
+    - slug : String
+    - title : String
+    - metaDesc : String
+    - content : String
+    - viewCount : Integer
+    --
+    + sanitizeHtml() : String
+  }
+}
+
+package "6. Phân tích BI Dashboard & Giám sát An toàn" as pkg6 #FFFFFF {
+  class AnalyticsBiService #FFFFFF;line:5B21B6;header:5B21B6 {
+    - jdbcTemplate : JdbcTemplate
+    --
+    + getDailyOccupancyRevPar(f) : List
+    + getZoneGeoCluster(f) : List
+    + getFunnelAndAttribution(f) : Report
+    + getPlatformNetRevenue(f) : Report
+    + getSecurityMonitor(f) : Report
+  }
+  note bottom of AnalyticsBiService
+    Truy vấn SQL Views (is_demo = false)
+    getPlatformNetRevenue(f):
+    SUM(platformCommission) + SUM(platformMargin) - SUM(voucherDiscount)
+  end note
+
+  class SecurityLog #FFFFFF;line:5B21B6;header:5B21B6 {
+    - id : Long
+    - eventType : SecurityEventType
+    - userId : Long?
+    - roleSnapshot : String
+    - ipAddress : String
+    - targetResource : String
+    - detail : String
+    --
+    + logIncident(type, actor, msg) : void
+  }
+
+  class TrackingEvent #FFFFFF;line:5B21B6;header:5B21B6 {
+    - id : Long
+    - sessionId : String
+    - userId : Long?
+    - bookingId : Long?
+    - eventName : String
+    - eventTime : LocalDateTime
+    - utmSource : String
+    - utmCampaign : String
+    - deviceType : DeviceType
+    - isDemo : Boolean
+    --
+    + recordEvent(dto) : void
+  }
+}
+
+package "Shared Enumerations" as enums #F8FAFC {
+  enum Role {
+    CUSTOMER
+    HOST
+    ADMIN
+  }
+  enum BookingStatus {
+    PENDING_HOLD
+    CONFIRMED
+    COMPLETED
+    CANCELLED
+    EXPIRED
+  }
+  enum PaymentStatus {
+    PENDING
+    PAID
+    FAILED
+    REFUNDED
+  }
+  enum PayoutStatus {
+    PENDING
+    PAID
+  }
+  enum PayoutType {
+    COMPLETED_STAY
+    CANCELLATION_RETAINED
+  }
+  enum EmailType {
+    E_CONTRACT
+    CHECKIN_GUIDE
+    TOUR_UPSELL
+    REVIEW_REQUEST
+  }
+  enum SecurityEventType {
+    BRUTE_FORCE
+    WEBHOOK_SIGNATURE_ERROR
+    BOOKING_SPAM
+    ABNORMAL_CANCELLATION
+    UNAUTHORIZED_ACCESS
+  }
+}
+
+' === ENTITY ASSOCIATIONS ===
+User "1" -- "0..*" Homestay : host
+User "1" -- "0..*" Affiliate
+User "1" -- "0..*" Booking : customer
+
+Zone "1" -- "0..*" Homestay
+Zone "1" -- "0..*" Attraction
+Zone "1" -- "0..*" Experience
+PricingRule "0..*" -- "0..1" Zone
+
+Homestay "1" -- "1..*" RoomType
+RoomType "1" -- "1..*" Room
+Room "1" -- "0..*" Booking : được đặt
+Homestay "1" -- "0..*" Review
+
+Booking "1" -- "1..*" BookingNight
+Booking "1" -- "0..*" BookingExperience
+Experience "1" -- "0..*" BookingExperience
+Booking "0..*" -- "0..1" Voucher
+Booking "0..*" -- "0..1" Affiliate
+
+Booking "1" -- "0..*" Payment
+Booking "1" -- "0..1" Payout
+Booking "1" -- "0..1" Contract
+Booking "1" -- "0..*" EmailLog
+Booking "1" -- "0..1" Review
+
+BlogPost "0..*" -- "0..*" Homestay : gợi ý
+TrackingEvent "0..*" -- "0..1" Booking
+
+' === SERVICE DEPENDENCIES ===
+DynamicPricingService ..> PricingRule : đọc quy tắc giá
+DynamicPricingService ..> BookingNight : snapshot giá đêm
+BookingHoldService ..> Booking : giữ chỗ & check-in
+BookingHoldService ..> Room : kiểm tra trống
+EscrowSettlementService ..> Payout : đối soát 85/15
+EscrowSettlementService ..> Booking : tính hoàn tiền
+PaymentWebhookService ..> Payment : ghi giao dịch
+PaymentWebhookService ..> Booking : xác nhận đơn
+ContractService ..> Contract : ký số & xác thực QR
+ContractService ..> Booking : đọc đơn
+EmailSchedulerService ..> EmailLog : chống gửi trùng
+EmailSchedulerService ..> Booking : quét lịch gửi
+AnalyticsBiService ..> TrackingEvent : truy vấn SQL Views (is_demo = false)
+AnalyticsBiService ..> SecurityLog : giám sát an toàn
+AnalyticsBiService ..> Booking : tổng hợp BI (is_demo = false)
+@enduml

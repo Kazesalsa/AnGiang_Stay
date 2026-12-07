@@ -1,0 +1,402 @@
+// ============================================================================
+// ANGIANGSTAY — ENTITY RELATIONSHIP DIAGRAM (DBML for dbdiagram.io)
+// PostgreSQL 16 | 23 Tables | 03 Roles (CUSTOMER, HOST, ADMIN)
+// ============================================================================
+
+Project AnGiangStay {
+  database_type: 'PostgreSQL'
+  Note: 'Hệ thống Đặt phòng Homestay & Du lịch Bản địa An Giang (23 bảng, 03 Role: CUSTOMER/HOST/ADMIN, btree_gist anti-double-booking, 04 SQL Views lọc is_demo = FALSE).'
+}
+
+// === ENUMS ===
+Enum user_role {
+  CUSTOMER
+  HOST
+  ADMIN
+}
+
+Enum zone_code {
+  CHAU_DOC
+  TINH_BIEN
+  TRI_TON
+  LONG_XUYEN
+}
+
+Enum booking_status {
+  PENDING_HOLD
+  CONFIRMED
+  COMPLETED
+  CANCELLED
+  EXPIRED
+}
+
+Enum payment_status {
+  PENDING
+  PAID
+  FAILED
+  REFUNDED
+}
+
+Enum payout_status {
+  PENDING
+  PAID
+}
+
+Enum payout_type {
+  COMPLETED_STAY
+  CANCELLATION_RETAINED
+}
+
+Enum email_type {
+  E_CONTRACT
+  CHECKIN_GUIDE
+  TOUR_UPSELL
+  REVIEW_REQUEST
+}
+
+Enum security_event_type {
+  BRUTE_FORCE
+  WEBHOOK_SIGNATURE_ERROR
+  BOOKING_SPAM
+  ABNORMAL_CANCELLATION
+  UNAUTHORIZED_ACCESS
+}
+
+Enum device_type {
+  DESKTOP
+  MOBILE
+  TABLET
+}
+
+// ============================================================================
+// NHÓM 1: TÀI KHOẢN, PHÂN KHU & DANH MỤC LƯU TRÚ (6 BẢNG)
+// ============================================================================
+Table users {
+  id bigserial [pk]
+  email varchar(150) [not null, unique]
+  password_hash varchar(255) [not null]
+  full_name varchar(150) [not null]
+  phone varchar(20) [not null]
+  role user_role [not null, default: 'CUSTOMER']
+  token_version int [not null, default: 1, note: 'Tăng lên khi đổi mật khẩu/khóa để thu hồi JWT cũ']
+  is_locked boolean [not null, default: false]
+  failed_login_count int [not null, default: 0]
+  locked_until timestamp [null, note: 'Thời điểm hết khóa tạm do Brute-force']
+  created_at timestamp [not null, default: `now()`]
+}
+
+Table zones {
+  id bigserial [pk]
+  code zone_code [not null, unique]
+  name varchar(100) [not null]
+  center_lat decimal(9,6) [not null]
+  center_lng decimal(9,6) [not null]
+}
+
+Table attractions {
+  id bigserial [pk]
+  zone_id bigint [not null]
+  name varchar(150) [not null]
+  category varchar(50) [not null]
+  lat decimal(9,6) [not null]
+  lng decimal(9,6) [not null]
+  Note: '12 điểm tham quan GPS phục vụ bản đồ OpenStreetMap & Haversine'
+}
+
+Table homestays {
+  id bigserial [pk]
+  zone_id bigint [not null]
+  host_id bigint [not null]
+  name varchar(180) [not null]
+  slug varchar(180) [not null, unique]
+  lat decimal(9,6) [not null]
+  lng decimal(9,6) [not null]
+  approval_status varchar(20) [not null, default: 'PENDING', note: 'PENDING | APPROVED | REJECTED']
+  avg_rating decimal(3,2) [not null, default: 0.00]
+  review_count int [not null, default: 0]
+  Note: '15 cơ sở Homestay tại 04 phân khu An Giang'
+}
+
+Table room_types {
+  id bigserial [pk]
+  homestay_id bigint [not null]
+  name varchar(120) [not null]
+  base_price decimal(12,2) [not null]
+  max_guests int [not null]
+  amenities text [null]
+}
+
+Table rooms {
+  id bigserial [pk]
+  room_type_id bigint [not null]
+  room_code varchar(30) [not null]
+  is_active boolean [not null, default: true]
+  created_at timestamp [not null, default: `now()`]
+  indexes {
+    (room_type_id, room_code) [unique]
+  }
+  Note: '40 phòng vật lý khả dụng'
+}
+
+// ============================================================================
+// NHÓM 2: GIÁ ĐỘNG, KHÓA LỊCH & TRẢI NGHIỆM BẢN ĐỊA (3 BẢNG)
+// ============================================================================
+Table pricing_rules {
+  id bigserial [pk]
+  zone_id bigint [null, note: 'NULL = áp dụng toàn tỉnh; có giá trị = áp dụng riêng phân khu']
+  rule_name varchar(100) [not null]
+  priority int [not null, note: '1..5; lấy hệ số MAX không nhân dồn']
+  start_date date [not null]
+  end_date date [not null]
+  multiplier decimal(4,2) [not null, note: 'Vía Bà ×1.40 CĐ/×1.25 khác; Tết 16-19/02 ×1.40; 14-22/02 ×1.35; Lễ 30/04-01/05 ×1.30; T6-T7 ×1.20; thường ×1.00']
+}
+
+Table room_locks {
+  id bigserial [pk]
+  room_id bigint [not null]
+  locked_by bigint [not null]
+  lock_date date [not null]
+  reason varchar(200) [not null]
+  indexes {
+    (room_id, lock_date) [unique]
+  }
+  Note: 'Host khóa lịch thủ công khi có khách ngoài hoặc bảo trì sự cố'
+}
+
+Table experiences {
+  id bigserial [pk]
+  zone_id bigint [not null]
+  name varchar(180) [not null]
+  price decimal(12,2) [not null]
+  partner_name varchar(150) [not null]
+  margin_rate decimal(4,2) [not null]
+  is_active boolean [not null, default: true]
+  Note: '15 trải nghiệm du lịch bản địa'
+}
+
+// ============================================================================
+// NHÓM 3: GIAO DỊCH ĐẶT PHÒNG, ESCROW & HỢP ĐỒNG (6 BẢNG)
+// ============================================================================
+Table bookings {
+  id bigserial [pk]
+  booking_code varchar(30) [not null, unique]
+  user_id bigint [not null]
+  homestay_id bigint [not null, note: 'Cột dư có chủ đích phục vụ kiểm tra Ownership theo Host']
+  room_id bigint [not null]
+  voucher_id bigint [null]
+  affiliate_id bigint [null]
+  check_in date [not null]
+  check_out date [not null]
+  nights int [not null]
+  guests int [not null]
+  created_at timestamp [not null, default: `now()`, note: 'Dùng tính Lead Time = check_in - created_at::date']
+  room_revenue decimal(12,2) [not null]
+  experience_revenue decimal(12,2) [not null, default: 0.00]
+  voucher_discount decimal(12,2) [not null, default: 0.00]
+  total_amount decimal(12,2) [not null]
+  status booking_status [not null, default: 'PENDING_HOLD']
+  hold_expires_at timestamp [not null]
+  checked_in_at timestamp [null]
+  checked_out_at timestamp [null]
+  checked_in_by bigint [null, note: 'FK -> users(id), truy vết Host check-in']
+  cancelled_at timestamp [null, note: 'Dùng tính mốc hoàn tiền 72h / 24h']
+  refund_rate decimal(4,2) [null]
+  refund_amount decimal(12,2) [null]
+  is_demo boolean [not null, default: false]
+  Note: 'Partial EXCLUDE USING gist (btree_gist) trên (room_id, daterange(check_in, check_out, "[)")) WHERE status IN (PENDING_HOLD, CONFIRMED, COMPLETED)'
+}
+
+Table booking_nights {
+  id bigserial [pk]
+  booking_id bigint [not null]
+  room_id bigint [not null]
+  stay_date date [not null, note: 'Trục thời gian tính Occupancy Rate & RevPAR']
+  base_price decimal(12,2) [not null]
+  factor decimal(4,2) [not null]
+  night_price decimal(12,2) [not null]
+  indexes {
+    (booking_id, stay_date) [unique]
+  }
+}
+
+Table booking_experiences {
+  id bigserial [pk]
+  booking_id bigint [not null]
+  experience_id bigint [not null]
+  quantity int [not null]
+  unit_price decimal(12,2) [not null]
+  subtotal decimal(12,2) [not null]
+  margin_rate_snapshot decimal(4,2) [not null]
+  platform_margin decimal(12,2) [not null]
+}
+
+Table payments {
+  id bigserial [pk]
+  booking_id bigint [not null]
+  tx_id varchar(100) [not null, unique, note: 'Idempotency key chống gọi trùng Webhook']
+  amount decimal(12,2) [not null]
+  payment_method varchar(30) [not null, default: 'VIETQR_SANDBOX']
+  status payment_status [not null, default: 'PENDING']
+  hmac_verified boolean [not null, default: false]
+  webhook_timestamp timestamp [null, note: 'Kiểm tra cửa sổ thời gian chống replay']
+  paid_at timestamp [null]
+}
+
+Table payouts {
+  id bigserial [pk]
+  booking_id bigint [not null, unique, note: 'Tối đa 01 payout cho mỗi đơn']
+  host_id bigint [not null]
+  payout_type payout_type [not null]
+  base_room_amount decimal(12,2) [not null]
+  commission_rate decimal(4,2) [not null, default: 0.15]
+  platform_commission decimal(12,2) [not null]
+  host_amount decimal(12,2) [not null]
+  status payout_status [not null, default: 'PENDING']
+  released_by bigint [null, note: 'FK -> users(id), Admin xác nhận giải ngân']
+  released_at timestamp [null]
+}
+
+Table contracts {
+  id bigserial [pk]
+  booking_id bigint [not null, unique]
+  contract_code varchar(40) [not null, unique]
+  payload_hash varchar(64) [not null]
+  digital_signature text [not null]
+  qr_verify_token varchar(100) [not null, unique]
+  signed_at timestamp [not null, default: `now()`]
+}
+
+// ============================================================================
+// NHÓM 4: MARKETING, NỘI DUNG, TRACKING & AN TOÀN (8 BẢNG)
+// ============================================================================
+Table vouchers {
+  id bigserial [pk]
+  code varchar(40) [not null, unique]
+  discount_type varchar(20) [not null, note: 'FIXED | PERCENT']
+  discount_value decimal(12,2) [not null]
+  min_order decimal(12,2) [not null, default: 0.00]
+  usage_limit int [not null]
+  used_count int [not null, default: 0]
+  valid_from timestamp [not null]
+  valid_to timestamp [not null]
+}
+
+Table affiliates {
+  id bigserial [pk]
+  user_id bigint [not null]
+  code varchar(40) [not null, unique]
+  channel varchar(50) [not null]
+  click_count int [not null, default: 0]
+  Note: 'Không có commission_rate (đề không có luồng hoa hồng Affiliate)'
+}
+
+Table blog_posts {
+  id bigserial [pk]
+  author_id bigint [not null]
+  slug varchar(180) [not null, unique]
+  title varchar(255) [not null]
+  meta_desc varchar(300) [not null]
+  content text [not null]
+  view_count int [not null, default: 0]
+}
+
+Table blog_post_homestays {
+  blog_post_id bigint [not null]
+  homestay_id bigint [not null]
+  indexes {
+    (blog_post_id, homestay_id) [pk]
+  }
+  Note: 'Bảng trung gian N:N gắn Homestay gợi ý cho bài Blog SEO'
+}
+
+Table reviews {
+  id bigserial [pk]
+  booking_id bigint [not null, unique, note: 'Mỗi đơn COMPLETED chỉ đánh giá 01 lần']
+  user_id bigint [not null]
+  homestay_id bigint [not null]
+  rating smallint [not null, note: '1..5']
+  comment text [not null]
+  created_at timestamp [not null, default: `now()`]
+}
+
+Table email_logs {
+  id bigserial [pk]
+  booking_id bigint [not null]
+  recipient_email varchar(150) [not null]
+  email_type email_type [not null]
+  status varchar(20) [not null, default: 'SENT']
+  sent_at timestamp [not null, default: `now()`]
+  indexes {
+    (booking_id, email_type) [unique, note: 'Chống gửi trùng cùng loại Email cho 01 đơn']
+  }
+}
+
+Table tracking_events {
+  id bigserial [pk]
+  session_id varchar(80) [not null]
+  user_id bigint [null]
+  booking_id bigint [null]
+  event_name varchar(50) [not null, note: '5 bước phễu chuyển đổi']
+  utm_source varchar(100) [null]
+  utm_campaign varchar(100) [null]
+  device_type device_type [not null]
+  event_time timestamp [not null, default: `now()`, note: 'Trục thời gian Phễu chuyển đổi BI']
+  is_demo boolean [not null, default: false]
+}
+
+Table security_logs {
+  id bigserial [pk]
+  event_type security_event_type [not null]
+  user_id bigint [null]
+  role_snapshot varchar(20) [null]
+  ip_address varchar(45) [not null]
+  target_resource varchar(255) [not null]
+  detail text [not null]
+  created_at timestamp [not null, default: `now()`]
+}
+
+// ============================================================================
+// RELATIONSHIPS (CROW'S FOOT — 1 ON PARENT SIDE)
+// ============================================================================
+Ref: homestays.host_id > users.id
+Ref: bookings.user_id > users.id
+Ref: bookings.checked_in_by > users.id
+Ref: affiliates.user_id > users.id
+Ref: room_locks.locked_by > users.id
+Ref: payouts.host_id > users.id
+Ref: payouts.released_by > users.id
+Ref: blog_posts.author_id > users.id
+Ref: reviews.user_id > users.id
+Ref: tracking_events.user_id > users.id
+Ref: security_logs.user_id > users.id
+
+Ref: attractions.zone_id > zones.id
+Ref: homestays.zone_id > zones.id
+Ref: experiences.zone_id > zones.id
+Ref: pricing_rules.zone_id > zones.id
+
+Ref: room_types.homestay_id > homestays.id
+Ref: rooms.room_type_id > room_types.id
+Ref: room_locks.room_id > rooms.id
+Ref: bookings.homestay_id > homestays.id
+Ref: bookings.room_id > rooms.id
+
+Ref: booking_nights.booking_id > bookings.id
+Ref: booking_nights.room_id > rooms.id
+Ref: booking_experiences.booking_id > bookings.id
+Ref: booking_experiences.experience_id > experiences.id
+
+Ref: payments.booking_id > bookings.id
+Ref: payouts.booking_id - bookings.id
+Ref: contracts.booking_id - bookings.id
+Ref: email_logs.booking_id > bookings.id
+Ref: reviews.booking_id - bookings.id
+Ref: reviews.homestay_id > homestays.id
+
+Ref: bookings.voucher_id > vouchers.id
+Ref: bookings.affiliate_id > affiliates.id
+
+Ref: blog_post_homestays.blog_post_id > blog_posts.id
+Ref: blog_post_homestays.homestay_id > homestays.id
+
+Ref: tracking_events.booking_id > bookings.id
