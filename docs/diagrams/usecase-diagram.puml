@@ -1,0 +1,117 @@
+@startuml AnGiangStay_UseCase_Compact
+left to right direction
+title USE CASE DIAGRAM (RÚT GỌN — 23 USE CASE) — HỆ THỐNG ANGIANGSTAY
+skinparam backgroundColor #FFFFFF
+skinparam shadowing false
+skinparam defaultFontName Arial
+skinparam defaultFontSize 11
+skinparam rectangleBorderColor #111111
+skinparam rectangleBorderThickness 1.8
+skinparam rectangleBackgroundColor #FFFFFF
+skinparam actorBorderColor #111111
+skinparam actorBackgroundColor #FFFFFF
+skinparam arrowColor #111111
+skinparam usecase {
+  BorderThickness 1.4
+  FontColor #111111
+  BackgroundColor<<primary>> #CFE2F3
+  BorderColor<<primary>> #4A86E8
+  BackgroundColor<<secondary>> #FFF2CC
+  BorderColor<<secondary>> #D6B656
+  BackgroundColor<<system>> #D9EAD3
+  BorderColor<<system>> #6AA84F
+}
+
+actor "Khách vãng lai\n(Guest)" as Guest
+actor "Khách hàng\n(Customer)" as Customer
+actor "Chủ Homestay\n(Host - Tự vận hành)" as Host
+actor "Quản trị viên\n(Admin)" as Admin
+
+Customer --|> Guest
+
+actor "Bản đồ OpenStreetMap" as OSM
+actor "Cổng thanh toán\nVietQR Sandbox" as VietQR
+actor "SMTP Email" as SMTP
+actor "Hệ thống tự động\n(Cronjob)" as Cronjob
+
+rectangle "HỆ THỐNG ĐẶT PHÒNG HOMESTAY & DU LỊCH BẢN ĐỊA (ANGIANGSTAY)" {
+  ' Guest (Customer kế thừa)
+  usecase "UC01: Đăng ký / Đăng nhập\n(RBAC, JWT)" as UC01 <<primary>>
+  usecase "UC02: Tìm kiếm, Lọc & Xem chi tiết\nHomestay / Trải nghiệm (04 phân khu)" as UC02 <<primary>>
+  usecase "UC03: Xem bản đồ GPS\n(12 điểm + khoảng cách Haversine)" as UC03 <<primary>>
+  usecase "UC04: Đọc Blog SEO, Click thẻ phòng\n& Theo dõi UTM / Affiliate" as UC04 <<secondary>>
+
+  ' Customer
+  usecase "UC05: Quản lý hồ sơ cá nhân" as UC05 <<primary>>
+  usecase "UC06: Đặt phòng Homestay\n(Giỏ hàng & Giữ chỗ 15 phút)" as UC06 <<primary>>
+  usecase "UC07: Chọn thêm Trải nghiệm\nbản địa" as UC07 <<secondary>>
+  usecase "UC08: Áp dụng mã Voucher" as UC08 <<secondary>>
+  usecase "UC09: Quản lý đơn, Xem / Tải Hợp đồng\nPDF & Quét QR kiểm chứng" as UC09 <<primary>>
+  usecase "UC10: Hủy phòng & Tính hoàn tiền\n(80% / 50% / 0%)" as UC10 <<secondary>>
+  usecase "UC11: Đánh giá Homestay\n(1–5 sao, 1 lần/đơn COMPLETED)" as UC11 <<secondary>>
+
+  ' Host
+  usecase "UC12: Quản lý Homestay, Hạng phòng,\nGiá gốc & Khóa lịch thủ công (Ownership)" as UC12 <<primary>>
+  usecase "UC13: Vận hành Check-in / Check-out,\nQuét QR & Ghi nhận No-show" as UC13 <<primary>>
+  usecase "UC14: Xem Doanh thu, Công suất\n& Lịch sử đối soát 85%" as UC14 <<primary>>
+
+  ' Admin
+  usecase "UC15: Quản lý Người dùng, Duyệt Host &\nDanh mục (04 khu, 12 GPS, 15 Tour)" as UC15 <<primary>>
+  usecase "UC16: Quản lý Marketing & Nội dung\n(Blog SEO, Voucher, Affiliate, Mẫu Email)" as UC16 <<secondary>>
+  usecase "UC17: Xác nhận giải ngân 85/15\ncho Host" as UC17 <<primary>>
+  usecase "UC18: Xem BI Dashboard (05 biểu đồ,\nLọc động, Cross-filter & Security Monitor)" as UC18 <<primary>>
+
+  ' System Shared
+  usecase "UC19: Tính giá linh hoạt từng đêm\n(Dynamic Pricing, mục 3.3)" as UC19 <<system>>
+  usecase "UC20: Chống trùng lịch (DB), Giữ chỗ 15p,\nĐồng bộ WebSocket & Nhả EXPIRED (1p)" as UC20 <<system>>
+  usecase "UC21: Thanh toán VietQR Sandbox,\nWebhook HMAC, Tạo PDF ký số & Gửi Email" as UC21 <<system>>
+  usecase "UC22: Đối soát Escrow 85/15\n(COMPLETED & CANCELLATION_RETAINED)" as UC22 <<system>>
+  usecase "UC23: Ghi nhận Event Tracking (5 bước)\n& Nhật ký an toàn (security_logs)" as UC23 <<system>>
+}
+
+' Plain associations (no arrowheads)
+Guest -- UC01
+Guest -- UC02
+Guest -- UC03
+Guest -- UC04
+
+Customer -- UC05
+Customer -- UC06
+Customer -- UC09
+
+Host -- UC01
+Host -- UC12
+Host -- UC13
+Host -- UC14
+
+Admin -- UC01
+Admin -- UC15
+Admin -- UC16
+Admin -- UC17
+Admin -- UC18
+
+' <<extend>> (extension -> base)
+UC07 ..> UC06 : <<extend>>
+UC08 ..> UC06 : <<extend>>
+UC10 ..> UC09 : <<extend>>
+UC11 ..> UC09 : <<extend>>
+
+' <<include>> (base -> included)
+UC06 ..> UC19 : <<include>>
+UC06 ..> UC20 : <<include>>
+UC06 ..> UC21 : <<include>>
+UC10 ..> UC22 : <<include>>
+UC13 ..> UC20 : <<include>>
+UC13 ..> UC22 : <<include>>
+UC17 ..> UC22 : <<include>>
+
+' External Actors
+UC03 -- OSM
+UC21 -- VietQR
+UC21 -- SMTP
+UC21 -- Cronjob
+UC20 -- Cronjob
+UC22 -- Cronjob
+UC23 -- Cronjob
+
+@enduml
