@@ -1,0 +1,19 @@
+<!DOCTYPE html>
+<html xmlns:th="http://www.thymeleaf.org" lang="vi">
+<head>
+    <meta charset="UTF-8"/>
+    <title>Đánh giá kỳ nghỉ của bạn - AnGiangStay</title>
+</head>
+<body style="font-family: Arial, sans-serif; color: #222; line-height: 1.6;">
+    <h2 style="color: #0f766e;">Cảm ơn bạn đã lưu trú cùng AnGiangStay!</h2>
+    <p>Xin chào <strong th:text="${customerName}">Quý khách</strong>,</p>
+    <p>Hy vọng bạn đã có những khoảnh khắc tuyệt vời tại <strong th:text="${homestayName}">Homestay An Giang</strong> (đơn <strong th:text="${bookingCode}">AG20260608-0142</strong>).</p>
+    <p>Hãy dành 1 phút chia sẻ cảm nhận để giúp cộng đồng du lịch An Giang lựa chọn dễ dàng hơn nhé:</p>
+    <p>
+        <a th:href="${reviewUrl}" style="display: inline-block; padding: 10px 18px; background: #0f766e; color: #fff; text-decoration: none; border-radius: 6px;">
+            Viết đánh giá ngay
+        </a>
+    </p>
+    <p>Trân trọng,<br/><strong>Đội ngũ AnGiangStay</strong></p>
+</body>
+</html>

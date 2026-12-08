@@ -64,3 +64,8 @@ app:
     expiration-ms: ${JWT_EXPIRATION_MS:86400000}
   payment:
     webhook-hmac-secret: ${PAYMENT_WEBHOOK_HMAC_SECRET:change-this-webhook-hmac-secret}
+
+management:
+  health:
+    mail:
+      enabled: false
