@@ -1,6 +1,9 @@
 package com.angiangstay.module.notification.service;
 
 import com.angiangstay.common.enums.EmailType;
+import com.angiangstay.module.booking.entity.Booking;
+import com.angiangstay.module.notification.entity.EmailLog;
+import com.angiangstay.module.notification.repository.EmailLogRepository;
 import jakarta.mail.internet.InternetAddress;
 import jakarta.mail.internet.MimeMessage;
 import lombok.RequiredArgsConstructor;
@@ -14,10 +17,11 @@ import org.thymeleaf.context.Context;
 import org.thymeleaf.spring6.SpringTemplateEngine;
 
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
 import java.util.Map;
 
 /**
- * Dịch vụ gửi Email HTML qua SMTP (Gmail SMTP / AWS SES SMTP / bất kỳ SMTP server chuẩn STARTTLS).
+ * Dịch vụ gửi Email HTML qua SMTP (chuẩn STARTTLS port 587) và tự động ghi nhật ký vào email_logs.
  */
 @Slf4j
 @Service
@@ -26,6 +30,7 @@ public class SmtpEmailService {
 
     private final JavaMailSender mailSender;
     private final SpringTemplateEngine templateEngine;
+    private final EmailLogRepository emailLogRepository;
 
     @Value("${app.mail.from}")
     private String fromAddress;
@@ -34,11 +39,17 @@ public class SmtpEmailService {
     private String fromName;
 
     /**
-     * Gửi email bất đồng bộ theo loại EmailType (BOOKING_CONFIRMATION, CHECKIN_GUIDE, TOUR_UPSELL).
+     * Gửi email bất đồng bộ theo loại EmailType (E_CONTRACT, CHECKIN_GUIDE, TOUR_UPSELL, REVIEW_REQUEST).
      */
     @Async
-    public void sendTemplateEmail(String to, String subject, EmailType emailType, Map<String, Object> variables) {
+    public void sendTemplateEmail(Booking booking, String to, String subject, EmailType emailType, Map<String, Object> variables) {
+        if (booking != null && emailLogRepository.existsByBooking_IdAndEmailType(booking.getId(), emailType)) {
+            log.debug("Bỏ qua gửi trùng email [type={}] cho bookingId={}", emailType, booking.getId());
+            return;
+        }
+
         String templatePath = resolveTemplate(emailType);
+        String status = "SENT";
         try {
             Context context = new Context();
             if (variables != null) {
@@ -60,18 +71,28 @@ public class SmtpEmailService {
 
             mailSender.send(mimeMessage);
             log.info("Đã gửi email SMTP [type={}] tới {}", emailType, to);
-            // TODO: Lưu kết quả SENT vào bảng email_logs sau khi khởi tạo DB schema
         } catch (Exception ex) {
+            status = "FAILED";
             log.error("Lỗi gửi email SMTP [type={}] tới {}: {}", emailType, to, ex.getMessage(), ex);
-            // TODO: Lưu kết quả FAILED + error_message vào bảng email_logs
+        }
+
+        if (booking != null) {
+            emailLogRepository.save(EmailLog.builder()
+                    .booking(booking)
+                    .recipientEmail(to)
+                    .emailType(emailType)
+                    .status(status)
+                    .sentAt(LocalDateTime.now())
+                    .build());
         }
     }
 
     private String resolveTemplate(EmailType emailType) {
         return switch (emailType) {
-            case BOOKING_CONFIRMATION -> "email/booking-confirmation";
+            case E_CONTRACT -> "email/booking-confirmation";
             case CHECKIN_GUIDE -> "email/checkin-guide";
             case TOUR_UPSELL -> "email/tour-upsell";
+            case REVIEW_REQUEST -> "email/review-request";
         };
     }
 }

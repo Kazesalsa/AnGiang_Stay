@@ -1,10 +1,11 @@
 package com.angiangstay.common.enums;
 
 /**
- * 03 loại Email tự động theo hành trình đặt phòng (email_logs).
+ * Các loại Email tự động khớp với kiểu ENUM email_type trong PostgreSQL (V2__init_schema.sql).
  */
 public enum EmailType {
-    BOOKING_CONFIRMATION,
+    E_CONTRACT,
     CHECKIN_GUIDE,
-    TOUR_UPSELL
+    TOUR_UPSELL,
+    REVIEW_REQUEST
 }
