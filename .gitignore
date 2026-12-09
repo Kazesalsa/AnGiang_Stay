@@ -25,6 +25,7 @@ frontend/dist/
 data-seed/__pycache__/
 data-seed/.venv/
 data-seed/venv/
+data-seed/output/
 
 # Keys
 *.pem
