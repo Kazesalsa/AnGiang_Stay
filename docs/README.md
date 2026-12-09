@@ -8,6 +8,7 @@ docs/
 ├── usecase-diagram.md           # Đặc tả Use Case Diagram (23 UC, 03 Role)
 ├── class-diagram.md             # Đặc tả Class Diagram (28 lớp + 7 enum, 03 Role)
 ├── erd.md                       # Đặc tả ERD (23 bảng, 03 Role, Crow's Foot)
+├── kpi-dictionary.md            # Từ điển Công thức Nghiệp vụ, Escrow 85/15 & KPI BI
 ├── api-contract.md              # (OpenAPI / Postman Collection)
 ├── demo-script.md               # (Kịch bản Demo 07 bước & Checklist kiểm thử bảo mật)
 └── diagrams/
@@ -27,4 +28,4 @@ docs/
 | **Class Diagram (28 lớp + 7 enum)** | [`class-diagram.md`](./class-diagram.md) | [`diagrams/class-diagram.puml`](./diagrams/class-diagram.puml) | [`diagrams/class-diagram.png`](./diagrams/class-diagram.png) |
 | **ERD (23 bảng)** | [`erd.md`](./erd.md) | [`diagrams/erd-diagram.drawio`](./diagrams/erd-diagram.drawio) | [`diagrams/erd-diagram.png`](./diagrams/erd-diagram.png) |
 
-> **Lưu ý:** Các file SQL vật lý tạo bảng và tạo 04 SQL Views đặt tại [`backend/src/main/resources/db/migration/`](../backend/src/main/resources/db/migration/) để Flyway tự động chạy khi khởi động Spring Boot.
+> **Lưu ý:** Các file SQL vật lý tạo bảng (`V2`), trigger/Haversine (`V3`) và 05 SQL Views BI chuẩn hóa (`V4`) đặt tại [`backend/src/main/resources/db/migration/`](../backend/src/main/resources/db/migration/) để Flyway tự động chạy khi khởi động Spring Boot. Bộ script sinh & kiểm định dữ liệu nằm tại [`data-seed/`](../data-seed/README.md).
