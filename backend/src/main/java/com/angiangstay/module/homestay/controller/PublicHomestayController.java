@@ -54,16 +54,6 @@ public class PublicHomestayController {
         return ResponseEntity.ok(ApiResponse.ok(homestayService.getPublicHomestayBySlug(slug, checkIn, checkOut)));
     }
 
-    @Operation(summary = "Chi tiết Homestay theo ID")
-    @GetMapping("/homestays/{id}")
-    public ResponseEntity<ApiResponse<HomestayDetailResponse>> getById(
-            @PathVariable Long id,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate checkIn,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate checkOut
-    ) {
-        return ResponseEntity.ok(ApiResponse.ok(homestayService.getPublicHomestayById(id, checkIn, checkOut)));
-    }
-
     @Operation(summary = "Xem lịch phòng trống từng ngày (AVAILABLE / PENDING_HOLD / BOOKED / LOCKED)")
     @GetMapping("/rooms/{roomId}/calendar")
     public ResponseEntity<ApiResponse<List<RoomCalendarDayResponse>>> getRoomCalendar(

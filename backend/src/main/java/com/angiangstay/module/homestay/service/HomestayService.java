@@ -173,14 +173,6 @@ public class HomestayService {
     }
 
     @Transactional(readOnly = true)
-    public HomestayDetailResponse getPublicHomestayById(Long id, LocalDate checkIn, LocalDate checkOut) {
-        Homestay homestay = homestayRepository.findById(id)
-                .filter(h -> h.getApprovalStatus() == ApprovalStatus.APPROVED)
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy Homestay id=" + id));
-        return buildHomestayDetail(homestay, checkIn, checkOut, true);
-    }
-
-    @Transactional(readOnly = true)
     public List<RoomCalendarDayResponse> getRoomCalendar(
             Long roomId,
             LocalDate fromDate,
@@ -491,25 +483,6 @@ public class HomestayService {
         RoomLock lock = roomLockRepository.findByRoom_IdAndLockDate(roomId, lockDate)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy lịch khóa ngày " + lockDate));
         roomLockRepository.delete(lock);
-    }
-
-    @Transactional(readOnly = true)
-    public List<RoomLockResponse> listHomestayLocks(
-            CustomUserDetails currentUser,
-            Long homestayId,
-            LocalDate fromDate,
-            LocalDate toDate,
-            HttpServletRequest httpRequest
-    ) {
-        Homestay homestay = findHomestayOrThrow(homestayId);
-        ownershipChecker.assertHostOwnsHomestay(currentUser, homestay, httpRequest);
-
-        LocalDate start = fromDate != null ? fromDate : LocalDate.now();
-        LocalDate end = toDate != null ? toDate : start.plusDays(60);
-        return roomLockRepository.findByRoom_RoomType_Homestay_IdAndLockDateBetweenOrderByLockDateAsc(homestayId, start, end)
-                .stream()
-                .map(RoomLockResponse::from)
-                .toList();
     }
 
     @Transactional(readOnly = true)

@@ -11,10 +11,6 @@ public interface RoomLockRepository extends JpaRepository<RoomLock, Long> {
 
     List<RoomLock> findByRoom_IdAndLockDateBetweenOrderByLockDateAsc(Long roomId, LocalDate startDate, LocalDate endDate);
 
-    List<RoomLock> findByRoom_RoomType_Homestay_IdAndLockDateBetweenOrderByLockDateAsc(
-            Long homestayId, LocalDate startDate, LocalDate endDate
-    );
-
     boolean existsByRoom_IdAndLockDateGreaterThanEqualAndLockDateLessThan(
             Long roomId, LocalDate checkIn, LocalDate checkOut
     );

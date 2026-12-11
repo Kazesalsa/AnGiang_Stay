@@ -16,6 +16,4 @@ public interface RoomRepository extends JpaRepository<Room, Long> {
     List<Room> findByRoomType_Homestay_IdAndIsActiveTrue(Long homestayId);
 
     boolean existsByRoomType_IdAndRoomCodeIgnoreCase(Long roomTypeId, String roomCode);
-
-    long countByIsActiveTrue();
 }

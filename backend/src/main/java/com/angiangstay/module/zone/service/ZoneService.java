@@ -1,18 +1,18 @@
 package com.angiangstay.module.zone.service;
 
 import com.angiangstay.common.enums.ZoneCode;
-import com.angiangstay.common.exception.BusinessException;
 import com.angiangstay.common.exception.ResourceNotFoundException;
 import com.angiangstay.common.util.HaversineUtil;
 import com.angiangstay.common.util.InputSanitizer;
-import com.angiangstay.module.zone.dto.*;
+import com.angiangstay.module.zone.dto.AttractionRequest;
+import com.angiangstay.module.zone.dto.AttractionResponse;
+import com.angiangstay.module.zone.dto.ZoneResponse;
 import com.angiangstay.module.zone.entity.Attraction;
 import com.angiangstay.module.zone.entity.Zone;
 import com.angiangstay.module.zone.repository.AttractionRepository;
 import com.angiangstay.module.zone.repository.ZoneRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
-import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -33,13 +33,6 @@ public class ZoneService {
                 .stream()
                 .map(ZoneResponse::from)
                 .toList();
-    }
-
-    @Transactional(readOnly = true)
-    public ZoneResponse getZoneByCode(ZoneCode code) {
-        Zone zone = zoneRepository.findByCode(code)
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phân khu " + code));
-        return ZoneResponse.from(zone);
     }
 
     @Transactional(readOnly = true)
@@ -68,31 +61,6 @@ public class ZoneService {
                 .stream()
                 .limit(limit)
                 .toList();
-    }
-
-    @Transactional
-    public ZoneResponse createZone(ZoneRequest request) {
-        if (zoneRepository.findByCode(request.getCode()).isPresent()) {
-            throw new BusinessException(HttpStatus.CONFLICT, "ZONE_EXISTS", "Phân khu " + request.getCode() + " đã tồn tại");
-        }
-        Zone zone = Zone.builder()
-                .code(request.getCode())
-                .name(InputSanitizer.sanitizePlainText(request.getName()))
-                .centerLat(request.getCenterLat())
-                .centerLng(request.getCenterLng())
-                .build();
-        return ZoneResponse.from(zoneRepository.save(zone));
-    }
-
-    @Transactional
-    public ZoneResponse updateZone(Long id, ZoneRequest request) {
-        Zone zone = zoneRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phân khu id=" + id));
-        zone.setCode(request.getCode());
-        zone.setName(InputSanitizer.sanitizePlainText(request.getName()));
-        zone.setCenterLat(request.getCenterLat());
-        zone.setCenterLng(request.getCenterLng());
-        return ZoneResponse.from(zoneRepository.save(zone));
     }
 
     @Transactional
