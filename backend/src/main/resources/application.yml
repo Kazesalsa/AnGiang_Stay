@@ -4,6 +4,8 @@ server:
 spring:
   application:
     name: angiangstay-backend
+  config:
+    import: optional:file:.env[.properties],optional:file:backend/.env[.properties]
 
   datasource:
     url: jdbc:postgresql://${DB_HOST:localhost}:${DB_PORT:5432}/${DB_NAME:angiangstay}
@@ -55,15 +57,16 @@ app:
     from-name: ${MAIL_FROM_NAME:AnGiangStay}
   booking:
     hold-duration-minutes: 15
-    default-checkin-hour: 14
-    host-commission-rate: 0.85
-    platform-commission-rate: 0.15
-    experience-margin-rate: 0.20
   jwt:
     secret: ${JWT_SECRET:change-this-to-a-strong-256-bit-secret-key-for-angiangstay-2026}
     expiration-ms: ${JWT_EXPIRATION_MS:86400000}
-  payment:
-    webhook-hmac-secret: ${PAYMENT_WEBHOOK_HMAC_SECRET:change-this-webhook-hmac-secret}
+  payos:
+    client-id: ${PAYOS_CLIENT_ID:}
+    api-key: ${PAYOS_API_KEY:}
+    checksum-key: ${PAYOS_CHECKSUM_KEY:}
+    api-base-url: ${PAYOS_API_BASE_URL:https://api-merchant.payos.vn}
+    return-url: ${PAYOS_RETURN_URL:${APP_FRONTEND_URL:http://localhost:3000}/payment/success}
+    cancel-url: ${PAYOS_CANCEL_URL:${APP_FRONTEND_URL:http://localhost:3000}/payment/cancel}
   security:
     cookie-secure: ${COOKIE_SECURE:false}
     max-failed-login: 5
