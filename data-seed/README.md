@@ -13,7 +13,7 @@ data-seed/
 ├── golden_test_cases.json    # (Đợt 1) 17 tình huống vàng + biên No-show/Voucher (cho SV1 test Java)
 ├── test_business_rules.py    # (Đợt 1) Unit test tự động đối chiếu golden_test_cases.json
 ├── seed_data.py              # (Đợt 2) Sinh trọn bộ 23 bảng SQL PostgreSQL 16 (gọi business_rules.py)
-├── validate_data.py          # (Đợt 2) Kiểm định tự động 5 lớp (19 tiêu chí) trên PostgreSQL 16
+├── validate_data.py          # (Đợt 2) Kiểm định tự động 5 lớp (22 tiêu chí) trên PostgreSQL 16
 └── output/                   # (gitignored) Sinh tự động: seed_data.sql (~8.9 MB) & seed_summary.json
 ```
 
@@ -45,7 +45,7 @@ python data-seed/seed_data.py
 python data-seed/seed_data.py --load-db
 ```
 
-### Bước 4 — Chạy kiểm định chất lượng dữ liệu 5 lớp (`19/19 PASS`)
+### Bước 4 — Chạy kiểm định chất lượng dữ liệu 5 lớp (`22/22 PASS`)
 ```bash
 python data-seed/validate_data.py
 ```
@@ -64,7 +64,7 @@ Tất cả tài khoản seed đều dùng mật khẩu chung đã mã hóa **BCr
 
 ---
 
-## 4. Kết quả định lượng & Kiểm định thực tế (`validate_data.py`: `19/19 PASS`)
+## 4. Kết quả định lượng & Kiểm định thực tế (`validate_data.py`: `22/22 PASS`)
 
 | Lớp kiểm định | Kết quả thực tế trên PostgreSQL 16 |
 |---|---|

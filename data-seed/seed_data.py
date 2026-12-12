@@ -58,6 +58,8 @@ RANDOM_SEED = 20260101
 PERIOD_START = date(2026, 1, 1)
 PERIOD_END = date(2026, 6, 30)  # 181 ngày (check_out tối đa 2026-07-01)
 MAX_CHECKOUT = date(2026, 7, 1)
+# Mốc thời gian tham chiếu cho 20 đơn Demo tháng 12/2026 (đảm bảo không có ngày tương lai bất hợp lý)
+DEMO_REFERENCE_NOW = datetime(2026, 12, 12, 21, 30, 0, tzinfo=VN_TZ)
 
 # Hash BCrypt chuẩn Spring Security 6.4.3 (strength=10) cho mật khẩu demo: "AnGiang@2026"
 DEMO_PASSWORD_PLAIN = "AnGiang@2026"
@@ -505,9 +507,9 @@ def sql_val(val: Any) -> str:
 def generate_all_data(seed: int = RANDOM_SEED) -> dict[str, Any]:
     """Sinh trọn bộ dữ liệu nhất quán cho 23 bảng và trả về dict + thống kê."""
     rng = random.Random(seed)
-    # Dùng RNG riêng cho chọn nội dung & phân bổ 1–5 sao của review để KHÔNG làm lệch
-    # chuỗi ngẫu nhiên của bookings / occupancy / tracking_events / security_logs.
+    # Dùng RNG riêng cho review & affiliate weighting để KHÔNG làm lệch chuỗi bookings/GMV/RevPAR
     review_rng = random.Random(seed + 7777)
+    aff_rng = random.Random(seed + 8888)
 
     # ------------------------------------------------------------------------
     # 4.1. USERS (160 tài khoản: 1 ADMIN, 15 HOST, 144 CUSTOMER gồm 4 Affiliate)
@@ -705,6 +707,8 @@ def generate_all_data(seed: int = RANDOM_SEED) -> dict[str, Any]:
         {"id": 3, "user_id": 19, "code": "ANGIANG_FOODIE", "channel": "youtube", "click_count": 1500},
         {"id": 4, "user_id": 20, "code": "BLOG_PHUOT_AG", "channel": "organic_seo", "click_count": 11400},
     ]
+    aff_ids = [a["id"] for a in affiliates]
+    aff_weights = [a["click_count"] for a in affiliates]
 
     blog_posts = []
     blog_post_homestays = []
@@ -882,6 +886,8 @@ def generate_all_data(seed: int = RANDOM_SEED) -> dict[str, Any]:
         is_demo: bool,
         cancel_tier: str | None = None,
         is_noshow: bool = False,
+        demo_created_at: datetime | None = None,
+        demo_cancelled_at: datetime | None = None,
     ) -> None:
         nonlocal booking_id, bn_id, be_id, pay_id, payout_id, contract_id, review_id, email_id
 
@@ -898,6 +904,8 @@ def generate_all_data(seed: int = RANDOM_SEED) -> dict[str, Any]:
         # Với đơn lịch sử Q1-Q2, giữ created_at không sớm hơn 01/12/2025
         if not is_demo and created_at < datetime(2025, 12, 1, 0, 0, 0, tzinfo=VN_TZ):
             created_at = datetime(2025, 12, 1, rng.randint(8, 20), rng.randint(0, 59), 0, tzinfo=VN_TZ)
+        if is_demo and demo_created_at is not None:
+            created_at = demo_created_at
 
         hold_expires_at = created_at + timedelta(minutes=15)
         exp_items = build_experiences_for_booking(meta["zone_id"], guests)
@@ -945,8 +953,12 @@ def generate_all_data(seed: int = RANDOM_SEED) -> dict[str, Any]:
         if voucher_id is not None and status != "EXPIRED":
             voucher_rows[voucher_id]["used_count"] += 1
 
-        # Affiliate (~22% đơn đến từ KOL/Blog affiliate)
-        affiliate_id = rng.choice([1, 2, 3, 4]) if rng.random() < 0.22 else None
+        # Affiliate (~22% đơn đến từ KOL/Blog affiliate, phân bổ tỷ lệ thuận với click_count)
+        if rng.random() < 0.22:
+            _ = rng.randrange(4)  # giữ nguyên nhịp tiêu thụ rng chính
+            affiliate_id = aff_rng.choices(aff_ids, weights=aff_weights, k=1)[0]
+        else:
+            affiliate_id = None
 
         booking_id += 1
         prefix = "DEMO" if is_demo else "AG26"
@@ -976,7 +988,17 @@ def generate_all_data(seed: int = RANDOM_SEED) -> dict[str, Any]:
             )
         elif status == "CANCELLED":
             deadline = get_checkin_deadline(check_in_d)
-            if is_noshow:
+            if is_demo and demo_cancelled_at is not None:
+                cancelled_at = demo_cancelled_at
+                settlement = settle_cancelled_booking(
+                    room_revenue=quote.room_revenue,
+                    experience_revenue=quote.experience_revenue,
+                    voucher_discount=quote.voucher_discount,
+                    cancel_at=cancelled_at,
+                    check_in=check_in_d,
+                    is_noshow=is_noshow,
+                )
+            elif is_noshow:
                 cancelled_at = get_noshow_threshold(check_in_d) + timedelta(minutes=rng.randint(5, 45))
                 settlement = settle_cancelled_booking(
                     room_revenue=quote.room_revenue,
@@ -1101,31 +1123,33 @@ def generate_all_data(seed: int = RANDOM_SEED) -> dict[str, Any]:
                 "sent_at": paid_at + timedelta(seconds=10),
             })
 
-            # Email 2: CHECKIN_GUIDE (gửi trước check-in 24h cho đơn COMPLETED / CONFIRMED)
+            # Email 2: CHECKIN_GUIDE (gửi trước check-in 24h; với đơn demo không gửi ngày tương lai)
             if status in ("COMPLETED", "CONFIRMED"):
-                email_id += 1
                 guide_time = max(paid_at + timedelta(minutes=5), get_checkin_deadline(check_in_d) - timedelta(hours=24))
-                email_logs.append({
-                    "id": email_id,
-                    "booking_id": booking_id,
-                    "recipient_email": recipient_email,
-                    "email_type": "CHECKIN_GUIDE",
-                    "status": "SENT",
-                    "sent_at": guide_time,
-                })
+                if not is_demo or guide_time <= DEMO_REFERENCE_NOW:
+                    email_id += 1
+                    email_logs.append({
+                        "id": email_id,
+                        "booking_id": booking_id,
+                        "recipient_email": recipient_email,
+                        "email_type": "CHECKIN_GUIDE",
+                        "status": "SENT",
+                        "sent_at": guide_time,
+                    })
 
             # Email 3: TOUR_UPSELL (nếu chưa mua tour & đơn COMPLETED/CONFIRMED)
             if status in ("COMPLETED", "CONFIRMED") and not exp_items and rng.random() < 0.50:
-                email_id += 1
                 upsell_time = paid_at + timedelta(hours=6)
-                email_logs.append({
-                    "id": email_id,
-                    "booking_id": booking_id,
-                    "recipient_email": recipient_email,
-                    "email_type": "TOUR_UPSELL",
-                    "status": "SENT",
-                    "sent_at": upsell_time,
-                })
+                if not is_demo or upsell_time <= DEMO_REFERENCE_NOW:
+                    email_id += 1
+                    email_logs.append({
+                        "id": email_id,
+                        "booking_id": booking_id,
+                        "recipient_email": recipient_email,
+                        "email_type": "TOUR_UPSELL",
+                        "status": "SENT",
+                        "sent_at": upsell_time,
+                    })
 
         elif status == "EXPIRED" and rng.random() < 0.35:
             pay_id += 1
@@ -1148,6 +1172,8 @@ def generate_all_data(seed: int = RANDOM_SEED) -> dict[str, Any]:
             is_released = (not is_demo and check_out_d <= date(2026, 6, 25)) or (is_demo and status == "COMPLETED" and booking_id % 2 == 0)
             rel_base = checked_out_at if checked_out_at is not None else cancelled_at
             released_at = (rel_base + timedelta(days=2)) if (is_released and rel_base is not None) else None
+            if is_demo and released_at is not None and released_at > DEMO_REFERENCE_NOW:
+                released_at = min(DEMO_REFERENCE_NOW - timedelta(hours=2), rel_base + timedelta(hours=6))
             payouts.append({
                 "id": payout_id,
                 "booking_id": booking_id,
@@ -1180,6 +1206,9 @@ def generate_all_data(seed: int = RANDOM_SEED) -> dict[str, Any]:
                 _ = rng.randrange(5 if old_rating == 5 else (3 if old_rating == 4 else 2))
                 rating = review_rng.choices([5, 4, 3, 2, 1], weights=[0.62, 0.26, 0.08, 0.03, 0.01], k=1)[0]
                 comment = pick_review_comment(review_rng, rating, meta["zone_code"])
+                rev_created = checked_out_at + timedelta(days=rng.randint(1, 5))
+                if is_demo and rev_created > DEMO_REFERENCE_NOW:
+                    rev_created = min(DEMO_REFERENCE_NOW - timedelta(hours=1), checked_out_at + timedelta(hours=12))
                 reviews.append({
                     "id": review_id,
                     "booking_id": booking_id,
@@ -1187,7 +1216,7 @@ def generate_all_data(seed: int = RANDOM_SEED) -> dict[str, Any]:
                     "homestay_id": meta["homestay_id"],
                     "rating": rating,
                     "comment": comment,
-                    "created_at": checked_out_at + timedelta(days=rng.randint(1, 5)),
+                    "created_at": rev_created,
                 })
 
         # Lưu thông tin để sinh ngược tracking_events
@@ -1240,17 +1269,38 @@ def generate_all_data(seed: int = RANDOM_SEED) -> dict[str, Any]:
         register_booking(r_id=r_id, check_in_d=check_in_d, nights=nights, status="EXPIRED", is_demo=False)
 
     # 4) Sinh 20 đơn DEMO tháng 12/2026 (is_demo = TRUE), KHÔNG trùng phòng nhau
+    #    Mốc thời gian nhất quán với DEMO_REFERENCE_NOW (12/12/2026 21:30+07:00):
+    #    - 4 PENDING_HOLD : vừa tạo vài phút trước (hold_expires_at còn hiệu lực)
+    #    - 8 CONFIRMED    : đã đặt trong quá khứ (05–11/12), check-in sắp tới (13–26/12)
+    #    - 5 COMPLETED    : đã ở & trả phòng xong trước 12/12 (check_in 01–08/12, check_out <= 10/12)
+    #    - 3 CANCELLED    : đã hủy trước 12/12 21:30 đủ 3 mốc (80%, 50%, 0% No-show)
     demo_occupied: dict[int, set[date]] = {r_id: set() for r_id in room_meta}
-    demo_specs = (
-        [("PENDING_HOLD", None, False)] * 4
-        + [("CONFIRMED", None, False)] * 8
-        + [("COMPLETED", None, False)] * 5
-        + [("CANCELLED", "80", False), ("CANCELLED", "50", False), ("CANCELLED", "0", True)]
-    )
-    assert len(demo_specs) == TARGET_DEMO_BOOKINGS
-    for idx_demo, (d_status, d_tier, d_noshow) in enumerate(demo_specs):
+    demo_plan = [
+        # (status, check_in, created_at, cancel_tier, is_noshow, cancelled_at)
+        ("PENDING_HOLD", date(2026, 12, 16), DEMO_REFERENCE_NOW - timedelta(minutes=3), None, False, None),
+        ("PENDING_HOLD", date(2026, 12, 18), DEMO_REFERENCE_NOW - timedelta(minutes=5), None, False, None),
+        ("PENDING_HOLD", date(2026, 12, 20), DEMO_REFERENCE_NOW - timedelta(minutes=7), None, False, None),
+        ("PENDING_HOLD", date(2026, 12, 22), DEMO_REFERENCE_NOW - timedelta(minutes=9), None, False, None),
+        ("CONFIRMED", date(2026, 12, 13), datetime(2026, 12, 5, 10, 15, 0, tzinfo=VN_TZ), None, False, None),
+        ("CONFIRMED", date(2026, 12, 14), datetime(2026, 12, 6, 14, 20, 0, tzinfo=VN_TZ), None, False, None),
+        ("CONFIRMED", date(2026, 12, 15), datetime(2026, 12, 7, 9, 45, 0, tzinfo=VN_TZ), None, False, None),
+        ("CONFIRMED", date(2026, 12, 17), datetime(2026, 12, 8, 16, 10, 0, tzinfo=VN_TZ), None, False, None),
+        ("CONFIRMED", date(2026, 12, 19), datetime(2026, 12, 9, 11, 30, 0, tzinfo=VN_TZ), None, False, None),
+        ("CONFIRMED", date(2026, 12, 21), datetime(2026, 12, 10, 15, 5, 0, tzinfo=VN_TZ), None, False, None),
+        ("CONFIRMED", date(2026, 12, 23), datetime(2026, 12, 11, 8, 50, 0, tzinfo=VN_TZ), None, False, None),
+        ("CONFIRMED", date(2026, 12, 25), datetime(2026, 12, 11, 19, 10, 0, tzinfo=VN_TZ), None, False, None),
+        ("COMPLETED", date(2026, 12, 1), datetime(2026, 11, 24, 10, 0, 0, tzinfo=VN_TZ), None, False, None),
+        ("COMPLETED", date(2026, 12, 2), datetime(2026, 11, 25, 14, 30, 0, tzinfo=VN_TZ), None, False, None),
+        ("COMPLETED", date(2026, 12, 4), datetime(2026, 11, 27, 9, 20, 0, tzinfo=VN_TZ), None, False, None),
+        ("COMPLETED", date(2026, 12, 6), datetime(2026, 11, 29, 16, 40, 0, tzinfo=VN_TZ), None, False, None),
+        ("COMPLETED", date(2026, 12, 8), datetime(2026, 12, 1, 11, 15, 0, tzinfo=VN_TZ), None, False, None),
+        ("CANCELLED", date(2026, 12, 20), datetime(2026, 12, 2, 10, 0, 0, tzinfo=VN_TZ), "80", False, datetime(2026, 12, 10, 10, 0, 0, tzinfo=VN_TZ)),
+        ("CANCELLED", date(2026, 12, 14), datetime(2026, 12, 3, 15, 0, 0, tzinfo=VN_TZ), "50", False, datetime(2026, 12, 12, 10, 0, 0, tzinfo=VN_TZ)),
+        ("CANCELLED", date(2026, 12, 11), datetime(2026, 12, 1, 9, 0, 0, tzinfo=VN_TZ), "0", True, datetime(2026, 12, 11, 22, 20, 0, tzinfo=VN_TZ)),
+    ]
+    assert len(demo_plan) == TARGET_DEMO_BOOKINGS
+    for idx_demo, (d_status, check_in_d, d_created, d_tier, d_noshow, d_cancelled) in enumerate(demo_plan):
         r_id = all_room_ids[idx_demo % len(all_room_ids)]
-        check_in_d = date(2026, 12, 8 + (idx_demo % 18))
         nights = 2
         if d_status in ("PENDING_HOLD", "CONFIRMED", "COMPLETED"):
             while any((check_in_d + timedelta(days=k)) in demo_occupied[r_id] for k in range(nights)):
@@ -1265,6 +1315,8 @@ def generate_all_data(seed: int = RANDOM_SEED) -> dict[str, Any]:
             is_demo=True,
             cancel_tier=d_tier,
             is_noshow=d_noshow,
+            demo_created_at=d_created,
+            demo_cancelled_at=d_cancelled,
         )
 
     # Cập nhật lại avg_rating và review_count trên homestays cho khớp 100% với bảng reviews
@@ -1485,6 +1537,33 @@ def generate_all_data(seed: int = RANDOM_SEED) -> dict[str, Any]:
             })
 
     assert len(security_logs) == TARGET_SECURITY_LOGS
+
+    # ------------------------------------------------------------------------
+    # 4.7b. CHUẨN HÓA MỐC users.created_at LUÔN SỚM HƠN MỌI HOẠT ĐỘNG CỦA USER
+    #       (đảm bảo 0 đơn, 0 tracking_events và 0 security_logs xảy ra trước khi
+    #        tài khoản tồn tại, đồng thời bảo toàn 100% chỉ số BI).
+    # ------------------------------------------------------------------------
+    earliest_activity: dict[int, datetime] = {}
+    for b in bookings:
+        uid = b["user_id"]
+        if uid not in earliest_activity or b["created_at"] < earliest_activity[uid]:
+            earliest_activity[uid] = b["created_at"]
+    for te in tracking_events:
+        uid = te["user_id"]
+        if uid is not None and (uid not in earliest_activity or te["event_time"] < earliest_activity[uid]):
+            earliest_activity[uid] = te["event_time"]
+    for sl in security_logs:
+        uid = sl["user_id"]
+        if uid is not None and (uid not in earliest_activity or sl["created_at"] < earliest_activity[uid]):
+            earliest_activity[uid] = sl["created_at"]
+
+    for u in users:
+        uid = u["id"]
+        if uid in earliest_activity and u["created_at"] >= earliest_activity[uid]:
+            u["created_at"] = earliest_activity[uid] - timedelta(
+                days=review_rng.randint(1, 7),
+                hours=review_rng.randint(1, 12),
+            )
 
     # ------------------------------------------------------------------------
     # 4.8. THỐNG KÊ TỔNG HỢP
