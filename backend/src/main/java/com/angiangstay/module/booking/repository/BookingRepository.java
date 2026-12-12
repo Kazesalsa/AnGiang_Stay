@@ -20,9 +20,20 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 
     Page<Booking> findByUser_IdOrderByCreatedAtDesc(Long userId, Pageable pageable);
 
-    Page<Booking> findByHomestay_IdOrderByCreatedAtDesc(Long homestayId, Pageable pageable);
+    Page<Booking> findByHomestay_Host_IdOrderByCreatedAtDesc(Long hostId, Pageable pageable);
 
     List<Booking> findByStatusAndHoldExpiresAtBefore(BookingStatus status, LocalDateTime cutoff);
+
+    long countByUser_IdAndStatusAndCancelledAtAfter(Long userId, BookingStatus status, LocalDateTime since);
+
+    @Query("""
+            SELECT b FROM Booking b
+            WHERE b.homestay.host.id = :hostId
+              AND b.status = 'CONFIRMED'
+              AND (b.checkIn = :today OR b.checkOut = :today)
+            ORDER BY b.checkIn ASC, b.id ASC
+            """)
+    List<Booking> findHostTodayArrivalsAndDepartures(@Param("hostId") Long hostId, @Param("today") LocalDate today);
 
     @Query("""
             SELECT COUNT(b) > 0 FROM Booking b

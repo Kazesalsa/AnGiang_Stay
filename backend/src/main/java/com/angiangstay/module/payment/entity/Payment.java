@@ -35,7 +35,7 @@ public class Payment {
 
     @Builder.Default
     @Column(name = "payment_method", nullable = false, length = 30)
-    private String paymentMethod = "VIETQR_SANDBOX";
+    private String paymentMethod = "PAYOS_VIETQR";
 
     @Builder.Default
     @Enumerated(EnumType.STRING)

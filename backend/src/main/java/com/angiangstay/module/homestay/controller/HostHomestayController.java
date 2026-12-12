@@ -177,17 +177,4 @@ public class HostHomestayController {
         homestayService.unlockRoomDate(currentUser, roomId, lockDate, httpRequest);
         return ResponseEntity.ok(ApiResponse.ok("Đã mở khóa ngày " + lockDate, null));
     }
-
-    @Operation(summary = "Xem toàn bộ lịch khóa thủ công của 01 Homestay")
-    @GetMapping("/homestays/{homestayId}/locks")
-    public ResponseEntity<ApiResponse<List<RoomLockResponse>>> listHomestayLocks(
-            @AuthenticationPrincipal CustomUserDetails currentUser,
-            @PathVariable Long homestayId,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate fromDate,
-            @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate toDate,
-            HttpServletRequest httpRequest
-    ) {
-        return ResponseEntity.ok(ApiResponse.ok(
-                homestayService.listHomestayLocks(currentUser, homestayId, fromDate, toDate, httpRequest)));
-    }
 }

@@ -27,12 +27,6 @@ public class PublicZoneController {
         return ResponseEntity.ok(ApiResponse.ok(zoneService.listZones()));
     }
 
-    @Operation(summary = "Chi tiết 01 phân khu theo mã (CHAU_DOC, TINH_BIEN, TRI_TON, LONG_XUYEN)")
-    @GetMapping("/zones/{code}")
-    public ResponseEntity<ApiResponse<ZoneResponse>> getZone(@PathVariable ZoneCode code) {
-        return ResponseEntity.ok(ApiResponse.ok(zoneService.getZoneByCode(code)));
-    }
-
     @Operation(summary = "Danh sách 12 điểm tham quan GPS (truyền thêm lat & lng để tính khoảng cách Haversine km)")
     @GetMapping("/attractions")
     public ResponseEntity<ApiResponse<List<AttractionResponse>>> listAttractions(

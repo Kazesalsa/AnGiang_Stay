@@ -21,7 +21,6 @@
         <java.version>17</java.version>
         <jjwt.version>0.12.6</jjwt.version>
         <springdoc.version>2.8.5</springdoc.version>
-        <zxing.version>3.5.3</zxing.version>
     </properties>
 
     <dependencies>
@@ -97,16 +96,11 @@
             <artifactId>spring-boot-starter-thymeleaf</artifactId>
         </dependency>
 
-        <!-- Sinh mã QR Check-in / Thanh toán -->
+        <!-- PayOS VietQR Real Payment Integration -->
         <dependency>
-            <groupId>com.google.zxing</groupId>
-            <artifactId>core</artifactId>
-            <version>${zxing.version}</version>
-        </dependency>
-        <dependency>
-            <groupId>com.google.zxing</groupId>
-            <artifactId>javase</artifactId>
-            <version>${zxing.version}</version>
+            <groupId>vn.payos</groupId>
+            <artifactId>payos-java</artifactId>
+            <version>1.0.3</version>
         </dependency>
 
         <!-- OpenAPI / Swagger UI -->
