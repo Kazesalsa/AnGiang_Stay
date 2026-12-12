@@ -284,6 +284,60 @@ def validate_database(container: str, db_user: str, db_name: str) -> tuple[list[
         f"voucher_mismatch={voucher_mismatch}, rating_mismatch={rating_mismatch}",
     )
 
+    # Kiểm tra toàn vẹn timeline tài khoản: không có booking / tracking / security nào trước users.created_at
+    user_timeline = q("""
+        SELECT
+            (SELECT COUNT(*) FROM bookings b JOIN users u ON u.id = b.user_id
+             WHERE b.created_at < u.created_at) AS booking_before_user,
+            (SELECT COUNT(*) FROM tracking_events te JOIN users u ON u.id = te.user_id
+             WHERE te.event_time < u.created_at) AS tracking_before_user,
+            (SELECT COUNT(*) FROM security_logs sl JOIN users u ON u.id = sl.user_id
+             WHERE sl.created_at < u.created_at) AS security_before_user
+    """)[0]
+    record(
+        "Lớp 2 - Toàn vẹn",
+        "0 đơn hàng, sự kiện tracking hoặc security log xảy ra trước khi tài khoản khách được tạo",
+        (
+            user_timeline["booking_before_user"] == 0
+            and user_timeline["tracking_before_user"] == 0
+            and user_timeline["security_before_user"] == 0
+        ),
+        f"booking_before_user={user_timeline['booking_before_user']}, "
+        f"tracking_before_user={user_timeline['tracking_before_user']}, "
+        f"security_before_user={user_timeline['security_before_user']}",
+    )
+
+    # Kiểm tra timeline 20 đơn Demo tháng 12/2026 theo mốc tham chiếu 2026-12-12 21:30:00
+    demo_timeline = q("""
+        SELECT
+            (SELECT COUNT(*) FROM bookings
+             WHERE is_demo = TRUE AND status = 'COMPLETED' AND check_out > DATE '2026-12-12') AS demo_completed_future_out,
+            (SELECT COUNT(*) FROM bookings
+             WHERE is_demo = TRUE AND created_at > TIMESTAMP '2026-12-12 21:30:00') AS demo_future_created,
+            (SELECT COUNT(*) FROM bookings
+             WHERE is_demo = TRUE AND status = 'PENDING_HOLD' AND hold_expires_at < TIMESTAMP '2026-12-12 21:30:00') AS demo_expired_holds,
+            (SELECT COUNT(*) FROM email_logs e JOIN bookings b ON b.id = e.booking_id
+             WHERE b.is_demo = TRUE AND e.sent_at > TIMESTAMP '2026-12-12 21:30:00') AS demo_future_emails,
+            (SELECT COUNT(*) FROM reviews r JOIN bookings b ON b.id = r.booking_id
+             WHERE b.is_demo = TRUE AND r.created_at > TIMESTAMP '2026-12-12 21:30:00') AS demo_future_reviews
+    """)[0]
+    record(
+        "Lớp 2 - Toàn vẹn",
+        "20 đơn Demo có timeline hợp lý (không COMPLETED/created/email/review tương lai, PENDING_HOLD còn hạn)",
+        (
+            demo_timeline["demo_completed_future_out"] == 0
+            and demo_timeline["demo_future_created"] == 0
+            and demo_timeline["demo_expired_holds"] == 0
+            and demo_timeline["demo_future_emails"] == 0
+            and demo_timeline["demo_future_reviews"] == 0
+        ),
+        f"completed_future_out={demo_timeline['demo_completed_future_out']}, "
+        f"future_created={demo_timeline['demo_future_created']}, "
+        f"expired_holds={demo_timeline['demo_expired_holds']}, "
+        f"future_emails={demo_timeline['demo_future_emails']}, "
+        f"future_reviews={demo_timeline['demo_future_reviews']}",
+    )
+
     # ========================================================================
     # LỚP 3 — FINANCIAL RECONCILIATION (ĐỐI SOÁT TÀI CHÍNH BẢNG GỐC + VIEWS)
     # ========================================================================
@@ -517,6 +571,31 @@ def validate_database(container: str, db_user: str, db_name: str) -> tuple[list[
         ORDER BY sessions DESC
     """)
     insights["utm_page_views"] = utm_share
+
+    # Kiểm tra tương quan Affiliate: số đơn tỷ lệ thuận với click_count, CVR hợp lý (0.5%–4.0%)
+    aff_stats = q("""
+        SELECT
+            a.code,
+            a.click_count,
+            COUNT(b.id) AS booking_count,
+            ROUND(COUNT(b.id)::numeric * 100.0 / NULLIF(a.click_count, 0), 2) AS cvr_pct
+        FROM affiliates a
+        LEFT JOIN bookings b ON b.affiliate_id = a.id
+        GROUP BY a.id, a.code, a.click_count
+        ORDER BY a.click_count DESC
+    """)
+    aff_cvrs = [float(r["cvr_pct"]) for r in aff_stats if r["cvr_pct"] is not None]
+    aff_ok = (
+        len(aff_stats) == 4
+        and int(aff_stats[0]["booking_count"]) > int(aff_stats[-1]["booking_count"]) * 3
+        and all(0.5 <= c <= 4.0 for c in aff_cvrs)
+    )
+    record(
+        "Lớp 4 - Hợp lý BI",
+        "Phân bổ đơn Affiliate tỷ lệ thuận với click_count (CVR hợp lý 0.5%–4.0%)",
+        aff_ok,
+        " | ".join(f"{r['code']}({r['click_count']} clicks -> {r['booking_count']} đơn, {r['cvr_pct']}%)" for r in aff_stats),
+    )
 
     # ========================================================================
     # LỚP 5 — GEO-BOUNDS AN GIANG & HAVERSINE
