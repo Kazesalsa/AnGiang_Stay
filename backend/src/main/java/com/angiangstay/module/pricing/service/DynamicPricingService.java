@@ -3,7 +3,6 @@ package com.angiangstay.module.pricing.service;
 import com.angiangstay.common.enums.DiscountType;
 import com.angiangstay.common.exception.BusinessException;
 import com.angiangstay.common.exception.ResourceNotFoundException;
-import com.angiangstay.common.util.InputSanitizer;
 import com.angiangstay.module.experience.entity.Experience;
 import com.angiangstay.module.experience.repository.ExperienceRepository;
 import com.angiangstay.module.homestay.entity.Homestay;
@@ -256,7 +255,7 @@ public class DynamicPricingService {
 
         PricingRule rule = PricingRule.builder()
                 .zone(zone)
-                .ruleName(InputSanitizer.sanitizePlainText(request.getRuleName()))
+                .ruleName(request.getRuleName().trim())
                 .priority(request.getPriority())
                 .startDate(request.getStartDate())
                 .endDate(request.getEndDate())

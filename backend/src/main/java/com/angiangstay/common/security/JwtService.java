@@ -56,22 +56,20 @@ public class JwtService {
     }
 
     public ResponseCookie buildAuthCookie(String token) {
-        return ResponseCookie.from(ACCESS_TOKEN_COOKIE, token)
-                .httpOnly(true)
-                .secure(cookieSecure)
-                .sameSite("Lax")
-                .path("/")
-                .maxAge(Duration.ofMillis(expirationMs))
-                .build();
+        return buildCookie(token, Duration.ofMillis(expirationMs));
     }
 
     public ResponseCookie buildClearAuthCookie() {
-        return ResponseCookie.from(ACCESS_TOKEN_COOKIE, "")
+        return buildCookie("", Duration.ZERO);
+    }
+
+    private ResponseCookie buildCookie(String value, Duration maxAge) {
+        return ResponseCookie.from(ACCESS_TOKEN_COOKIE, value)
                 .httpOnly(true)
                 .secure(cookieSecure)
                 .sameSite("Lax")
                 .path("/")
-                .maxAge(0)
+                .maxAge(maxAge)
                 .build();
     }
 

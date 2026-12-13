@@ -80,12 +80,6 @@
             <scope>runtime</scope>
         </dependency>
 
-        <!-- WebSocket (STOMP / SockJS) đồng bộ lịch phòng thời gian thực -->
-        <dependency>
-            <groupId>org.springframework.boot</groupId>
-            <artifactId>spring-boot-starter-websocket</artifactId>
-        </dependency>
-
         <!-- Email tự động & HTML Template (BOOKING_CONFIRMATION, CHECKIN_GUIDE, TOUR_UPSELL) -->
         <dependency>
             <groupId>org.springframework.boot</groupId>

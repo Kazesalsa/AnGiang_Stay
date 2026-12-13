@@ -2,7 +2,6 @@ package com.angiangstay.module.experience.service;
 
 import com.angiangstay.common.enums.ZoneCode;
 import com.angiangstay.common.exception.ResourceNotFoundException;
-import com.angiangstay.common.util.InputSanitizer;
 import com.angiangstay.module.experience.dto.ExperienceRequest;
 import com.angiangstay.module.experience.dto.ExperienceResponse;
 import com.angiangstay.module.experience.entity.Experience;
@@ -30,14 +29,11 @@ public class ExperienceService {
                 ? experienceRepository.findByZone_CodeAndIsActiveTrue(zoneCode)
                 : experienceRepository.findByIsActiveTrue();
 
-        String normalizedKeyword = keyword != null && !keyword.isBlank()
-                ? keyword.trim().toLowerCase(Locale.ROOT)
-                : null;
-
+        String kw = keyword != null && !keyword.isBlank() ? keyword.trim().toLowerCase(Locale.ROOT) : null;
         return items.stream()
-                .filter(e -> normalizedKeyword == null
-                        || e.getName().toLowerCase(Locale.ROOT).contains(normalizedKeyword)
-                        || e.getPartnerName().toLowerCase(Locale.ROOT).contains(normalizedKeyword))
+                .filter(e -> kw == null
+                        || e.getName().toLowerCase(Locale.ROOT).contains(kw)
+                        || e.getPartnerName().toLowerCase(Locale.ROOT).contains(kw))
                 .map(ExperienceResponse::fromPublic)
                 .toList();
     }
@@ -52,8 +48,7 @@ public class ExperienceService {
 
     @Transactional(readOnly = true)
     public List<ExperienceResponse> listAdminExperiences(ZoneCode zoneCode) {
-        List<Experience> all = experienceRepository.findAll(Sort.by(Sort.Direction.ASC, "id"));
-        return all.stream()
+        return experienceRepository.findAll(Sort.by(Sort.Direction.ASC, "id")).stream()
                 .filter(e -> zoneCode == null || e.getZone().getCode() == zoneCode)
                 .map(ExperienceResponse::fromAdmin)
                 .toList();
@@ -64,16 +59,15 @@ public class ExperienceService {
         Zone zone = zoneRepository.findById(request.getZoneId())
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phân khu id=" + request.getZoneId()));
 
-        Experience exp = Experience.builder()
+        Experience saved = experienceRepository.save(Experience.builder()
                 .zone(zone)
-                .name(InputSanitizer.sanitizePlainText(request.getName()))
+                .name(request.getName().trim())
                 .price(request.getPrice())
-                .partnerName(InputSanitizer.sanitizePlainText(request.getPartnerName()))
+                .partnerName(request.getPartnerName().trim())
                 .marginRate(request.getMarginRate())
                 .isActive(request.getIsActive() == null || request.getIsActive())
-                .build();
-
-        return ExperienceResponse.fromAdmin(experienceRepository.save(exp));
+                .build());
+        return ExperienceResponse.fromAdmin(saved);
     }
 
     @Transactional
@@ -84,9 +78,9 @@ public class ExperienceService {
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phân khu id=" + request.getZoneId()));
 
         exp.setZone(zone);
-        exp.setName(InputSanitizer.sanitizePlainText(request.getName()));
+        exp.setName(request.getName().trim());
         exp.setPrice(request.getPrice());
-        exp.setPartnerName(InputSanitizer.sanitizePlainText(request.getPartnerName()));
+        exp.setPartnerName(request.getPartnerName().trim());
         exp.setMarginRate(request.getMarginRate());
         if (request.getIsActive() != null) {
             exp.setIsActive(request.getIsActive());

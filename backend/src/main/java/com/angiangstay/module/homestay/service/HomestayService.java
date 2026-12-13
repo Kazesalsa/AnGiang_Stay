@@ -10,13 +10,11 @@ import com.angiangstay.common.exception.ResourceNotFoundException;
 import com.angiangstay.common.response.PageResponse;
 import com.angiangstay.common.security.CustomUserDetails;
 import com.angiangstay.common.security.OwnershipChecker;
-import com.angiangstay.common.util.InputSanitizer;
 import com.angiangstay.common.util.SlugUtil;
 import com.angiangstay.module.auth.entity.User;
 import com.angiangstay.module.auth.repository.UserRepository;
 import com.angiangstay.module.booking.entity.Booking;
 import com.angiangstay.module.booking.repository.BookingRepository;
-import com.angiangstay.module.experience.dto.ExperienceResponse;
 import com.angiangstay.module.experience.service.ExperienceService;
 import com.angiangstay.module.homestay.dto.*;
 import com.angiangstay.module.homestay.entity.Homestay;
@@ -27,11 +25,9 @@ import com.angiangstay.module.homestay.repository.HomestayRepository;
 import com.angiangstay.module.homestay.repository.RoomLockRepository;
 import com.angiangstay.module.homestay.repository.RoomRepository;
 import com.angiangstay.module.homestay.repository.RoomTypeRepository;
-import com.angiangstay.module.zone.dto.AttractionResponse;
 import com.angiangstay.module.zone.entity.Zone;
 import com.angiangstay.module.zone.repository.ZoneRepository;
 import com.angiangstay.module.zone.service.ZoneService;
-import jakarta.servlet.http.HttpServletRequest;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
@@ -66,10 +62,6 @@ public class HomestayService {
     private final ExperienceService experienceService;
     private final OwnershipChecker ownershipChecker;
 
-    // =========================================================================
-    // 1. PUBLIC — TÌM KIẾM, CHI TIẾT SEO & LỊCH PHÒNG TRỰC QUAN
-    // =========================================================================
-
     @Transactional(readOnly = true)
     public PageResponse<HomestaySummaryResponse> searchPublicHomestays(
             ZoneCode zoneCode,
@@ -98,53 +90,32 @@ public class HomestayService {
 
         List<HomestaySummaryResponse> matched = new ArrayList<>();
         for (Homestay h : candidates) {
-            List<RoomType> roomTypes = roomTypeRepository.findByHomestay_Id(h.getId());
-            if (roomTypes.isEmpty()) {
-                continue;
-            }
-
-            List<RoomType> matchingTypes = roomTypes.stream()
+            List<RoomType> matchingTypes = roomTypeRepository.findByHomestay_Id(h.getId()).stream()
                     .filter(rt -> guests == null || rt.getMaxGuests() >= guests)
                     .filter(rt -> minPrice == null || rt.getBasePrice().compareTo(minPrice) >= 0)
                     .filter(rt -> maxPrice == null || rt.getBasePrice().compareTo(maxPrice) <= 0)
                     .toList();
-
             if (matchingTypes.isEmpty()) {
                 continue;
             }
 
             List<Room> allActiveRooms = roomRepository.findByRoomType_Homestay_IdAndIsActiveTrue(h.getId());
-            Set<Long> matchingTypeIds = new HashSet<>();
-            matchingTypes.forEach(rt -> matchingTypeIds.add(rt.getId()));
-
-            List<Room> eligibleRooms = allActiveRooms.stream()
-                    .filter(r -> matchingTypeIds.contains(r.getRoomType().getId()))
-                    .toList();
+            Set<Long> typeIds = new HashSet<>();
+            matchingTypes.forEach(rt -> typeIds.add(rt.getId()));
 
             Integer availableCount = null;
             if (checkAvailability) {
-                int count = 0;
-                for (Room r : eligibleRooms) {
-                    if (isRoomAvailable(r.getId(), checkIn, checkOut)) {
-                        count++;
-                    }
-                }
+                int count = (int) allActiveRooms.stream()
+                        .filter(r -> typeIds.contains(r.getRoomType().getId()))
+                        .filter(r -> isRoomAvailable(r.getId(), checkIn, checkOut))
+                        .count();
                 if (count == 0) {
                     continue;
                 }
                 availableCount = count;
             }
 
-            BigDecimal minBase = matchingTypes.stream()
-                    .map(RoomType::getBasePrice)
-                    .min(Comparator.naturalOrder())
-                    .orElse(null);
-            Integer maxCap = matchingTypes.stream()
-                    .map(RoomType::getMaxGuests)
-                    .max(Comparator.naturalOrder())
-                    .orElse(0);
-
-            matched.add(HomestaySummaryResponse.from(h, minBase, maxCap, allActiveRooms.size(), availableCount));
+            matched.add(buildSummary(h, matchingTypes, allActiveRooms.size(), availableCount));
         }
 
         int safeSize = Math.max(1, Math.min(size, 50));
@@ -173,32 +144,19 @@ public class HomestayService {
     }
 
     @Transactional(readOnly = true)
-    public List<RoomCalendarDayResponse> getRoomCalendar(
-            Long roomId,
-            LocalDate fromDate,
-            LocalDate toDate,
-            boolean includePrivateDetails
-    ) {
+    public List<RoomCalendarDayResponse> getRoomCalendar(Long roomId, LocalDate fromDate, LocalDate toDate) {
         Room room = findRoomOrThrow(roomId);
-        if (!includePrivateDetails && room.getRoomType().getHomestay().getApprovalStatus() != ApprovalStatus.APPROVED) {
-            throw new ResourceNotFoundException("Không tìm thấy phòng id=" + roomId);
-        }
-
         LocalDate start = fromDate != null ? fromDate : LocalDate.now();
         LocalDate end = toDate != null ? toDate : start.plusDays(30);
-        if (end.isBefore(start)) {
-            throw new BusinessException("INVALID_DATE_RANGE", "Ngày kết thúc phải lớn hơn hoặc bằng ngày bắt đầu");
-        }
-        if (ChronoUnit.DAYS.between(start, end) > 90) {
-            throw new BusinessException("DATE_RANGE_TOO_LARGE", "Chỉ hỗ trợ xem lịch tối đa 90 ngày mỗi lần");
+        if (end.isBefore(start) || ChronoUnit.DAYS.between(start, end) > 90) {
+            throw new BusinessException("INVALID_DATE_RANGE", "Khoảng ngày xem lịch không hợp lệ (tối đa 90 ngày)");
         }
 
         List<Booking> activeBookings = bookingRepository.findActiveBookingsInRange(
-                roomId, BLOCKING_BOOKING_STATUSES, start, end.plusDays(1)
+                room.getId(), BLOCKING_BOOKING_STATUSES, start, end.plusDays(1)
         );
-        List<RoomLock> locks = roomLockRepository.findByRoom_IdAndLockDateBetweenOrderByLockDateAsc(roomId, start, end);
         Map<LocalDate, RoomLock> lockByDate = new HashMap<>();
-        for (RoomLock lock : locks) {
+        for (RoomLock lock : roomLockRepository.findByRoom_IdAndLockDateBetweenOrderByLockDateAsc(roomId, start, end)) {
             lockByDate.put(lock.getLockDate(), lock);
         }
 
@@ -207,47 +165,28 @@ public class HomestayService {
             RoomLock lock = lockByDate.get(d);
             if (lock != null) {
                 calendar.add(RoomCalendarDayResponse.builder()
-                        .date(d)
-                        .status("LOCKED")
-                        .lockReason(includePrivateDetails ? lock.getReason() : null)
-                        .build());
+                        .date(d).status("LOCKED").lockReason(lock.getReason()).build());
                 continue;
             }
+            final LocalDate day = d;
+            Booking matched = activeBookings.stream()
+                    .filter(b -> !day.isBefore(b.getCheckIn()) && day.isBefore(b.getCheckOut()))
+                    .findFirst().orElse(null);
 
-            final LocalDate currentDay = d;
-            Booking matchingBooking = activeBookings.stream()
-                    .filter(b -> !currentDay.isBefore(b.getCheckIn()) && currentDay.isBefore(b.getCheckOut()))
-                    .findFirst()
-                    .orElse(null);
-
-            if (matchingBooking != null) {
-                String status = matchingBooking.getStatus() == BookingStatus.PENDING_HOLD ? "PENDING_HOLD" : "BOOKED";
-                calendar.add(RoomCalendarDayResponse.builder()
-                        .date(d)
-                        .status(status)
-                        .bookingCode(includePrivateDetails ? matchingBooking.getBookingCode() : null)
-                        .build());
+            if (matched != null) {
+                String st = matched.getStatus() == BookingStatus.PENDING_HOLD ? "PENDING_HOLD" : "BOOKED";
+                calendar.add(RoomCalendarDayResponse.builder().date(d).status(st).build());
             } else {
-                calendar.add(RoomCalendarDayResponse.builder()
-                        .date(d)
-                        .status("AVAILABLE")
-                        .build());
+                calendar.add(RoomCalendarDayResponse.builder().date(d).status("AVAILABLE").build());
             }
         }
         return calendar;
     }
 
     public boolean isRoomAvailable(Long roomId, LocalDate checkIn, LocalDate checkOut) {
-        boolean hasBooking = bookingRepository.hasOverlappingBooking(roomId, BLOCKING_BOOKING_STATUSES, checkIn, checkOut);
-        if (hasBooking) {
-            return false;
-        }
-        return !roomLockRepository.existsByRoom_IdAndLockDateGreaterThanEqualAndLockDateLessThan(roomId, checkIn, checkOut);
+        return !bookingRepository.hasOverlappingBooking(roomId, BLOCKING_BOOKING_STATUSES, checkIn, checkOut)
+                && !roomLockRepository.existsByRoom_IdAndLockDateGreaterThanEqualAndLockDateLessThan(roomId, checkIn, checkOut);
     }
-
-    // =========================================================================
-    // 2. HOST — QUẢN LÝ HOMESTAY, HẠNG PHÒNG, PHÒNG & KHÓA LỊCH THỦ CÔNG
-    // =========================================================================
 
     @Transactional(readOnly = true)
     public List<HomestaySummaryResponse> listHostHomestays(CustomUserDetails currentUser) {
@@ -258,13 +197,9 @@ public class HomestayService {
     }
 
     @Transactional(readOnly = true)
-    public HomestayDetailResponse getHostHomestayDetail(
-            CustomUserDetails currentUser,
-            Long homestayId,
-            HttpServletRequest httpRequest
-    ) {
+    public HomestayDetailResponse getHostHomestayDetail(CustomUserDetails currentUser, Long homestayId) {
         Homestay homestay = findHomestayOrThrow(homestayId);
-        ownershipChecker.assertHostOwnsHomestay(currentUser, homestay, httpRequest);
+        ownershipChecker.assertHostOwnsHomestay(currentUser, homestay);
         return buildHomestayDetail(homestay, null, null, false);
     }
 
@@ -275,10 +210,12 @@ public class HomestayService {
         Zone zone = zoneRepository.findById(request.getZoneId())
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phân khu id=" + request.getZoneId()));
 
-        String cleanName = InputSanitizer.sanitizePlainText(request.getName());
-        String slug = resolveUniqueSlug(request.getSlug(), cleanName, null);
+        String cleanName = request.getName().trim();
+        String slug = SlugUtil.resolveUniqueSlug(
+                request.getSlug(), cleanName, null, "homestay", homestayRepository::existsBySlug
+        );
 
-        Homestay homestay = Homestay.builder()
+        Homestay saved = homestayRepository.save(Homestay.builder()
                 .zone(zone)
                 .host(host)
                 .name(cleanName)
@@ -288,71 +225,52 @@ public class HomestayService {
                 .approvalStatus(currentUser.getRole() == Role.ADMIN ? ApprovalStatus.APPROVED : ApprovalStatus.PENDING)
                 .avgRating(BigDecimal.ZERO)
                 .reviewCount(0)
-                .build();
-
-        return toSummary(homestayRepository.save(homestay));
+                .build());
+        return toSummary(saved);
     }
 
     @Transactional
-    public HomestaySummaryResponse updateHomestay(
-            CustomUserDetails currentUser,
-            Long homestayId,
-            HomestayRequest request,
-            HttpServletRequest httpRequest
-    ) {
+    public HomestaySummaryResponse updateHomestay(CustomUserDetails currentUser, Long homestayId, HomestayRequest request) {
         Homestay homestay = findHomestayOrThrow(homestayId);
-        ownershipChecker.assertHostOwnsHomestay(currentUser, homestay, httpRequest);
-
+        ownershipChecker.assertHostOwnsHomestay(currentUser, homestay);
         Zone zone = zoneRepository.findById(request.getZoneId())
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phân khu id=" + request.getZoneId()));
 
-        String cleanName = InputSanitizer.sanitizePlainText(request.getName());
-        String slug = resolveUniqueSlug(request.getSlug(), cleanName, homestay.getSlug());
-
+        String cleanName = request.getName().trim();
         homestay.setZone(zone);
         homestay.setName(cleanName);
-        homestay.setSlug(slug);
+        homestay.setSlug(SlugUtil.resolveUniqueSlug(
+                request.getSlug(), cleanName, homestay.getSlug(), "homestay", homestayRepository::existsBySlug
+        ));
         homestay.setLat(request.getLat());
         homestay.setLng(request.getLng());
-
         return toSummary(homestayRepository.save(homestay));
     }
 
     @Transactional
-    public RoomTypeResponse createRoomType(
-            CustomUserDetails currentUser,
-            Long homestayId,
-            RoomTypeRequest request,
-            HttpServletRequest httpRequest
-    ) {
+    public RoomTypeResponse createRoomType(CustomUserDetails currentUser, Long homestayId, RoomTypeRequest request) {
         Homestay homestay = findHomestayOrThrow(homestayId);
-        ownershipChecker.assertHostOwnsHomestay(currentUser, homestay, httpRequest);
+        ownershipChecker.assertHostOwnsHomestay(currentUser, homestay);
 
-        RoomType roomType = RoomType.builder()
+        RoomType saved = roomTypeRepository.save(RoomType.builder()
                 .homestay(homestay)
-                .name(InputSanitizer.sanitizePlainText(request.getName()))
+                .name(request.getName().trim())
                 .basePrice(request.getBasePrice())
                 .maxGuests(request.getMaxGuests())
-                .amenities(InputSanitizer.sanitizePlainText(request.getAmenities()))
-                .build();
-
-        return RoomTypeResponse.from(roomTypeRepository.save(roomType), List.of());
+                .amenities(request.getAmenities() != null ? request.getAmenities().trim() : null)
+                .build());
+        return RoomTypeResponse.from(saved, List.of());
     }
 
     @Transactional
-    public RoomTypeResponse updateRoomType(
-            CustomUserDetails currentUser,
-            Long roomTypeId,
-            RoomTypeRequest request,
-            HttpServletRequest httpRequest
-    ) {
+    public RoomTypeResponse updateRoomType(CustomUserDetails currentUser, Long roomTypeId, RoomTypeRequest request) {
         RoomType roomType = findRoomTypeOrThrow(roomTypeId);
-        ownershipChecker.assertHostOwnsHomestay(currentUser, roomType.getHomestay(), httpRequest);
+        ownershipChecker.assertHostOwnsHomestay(currentUser, roomType.getHomestay());
 
-        roomType.setName(InputSanitizer.sanitizePlainText(request.getName()));
+        roomType.setName(request.getName().trim());
         roomType.setBasePrice(request.getBasePrice());
         roomType.setMaxGuests(request.getMaxGuests());
-        roomType.setAmenities(InputSanitizer.sanitizePlainText(request.getAmenities()));
+        roomType.setAmenities(request.getAmenities() != null ? request.getAmenities().trim() : null);
 
         RoomType saved = roomTypeRepository.save(roomType);
         List<RoomResponse> rooms = roomRepository.findByRoomType_IdOrderByRoomCodeAsc(saved.getId())
@@ -361,51 +279,39 @@ public class HomestayService {
     }
 
     @Transactional
-    public void deleteRoomType(CustomUserDetails currentUser, Long roomTypeId, HttpServletRequest httpRequest) {
+    public void deleteRoomType(CustomUserDetails currentUser, Long roomTypeId) {
         RoomType roomType = findRoomTypeOrThrow(roomTypeId);
-        ownershipChecker.assertHostOwnsHomestay(currentUser, roomType.getHomestay(), httpRequest);
+        ownershipChecker.assertHostOwnsHomestay(currentUser, roomType.getHomestay());
         roomTypeRepository.delete(roomType);
     }
 
     @Transactional
-    public RoomResponse createRoom(
-            CustomUserDetails currentUser,
-            Long roomTypeId,
-            RoomRequest request,
-            HttpServletRequest httpRequest
-    ) {
+    public RoomResponse createRoom(CustomUserDetails currentUser, Long roomTypeId, RoomRequest request) {
         RoomType roomType = findRoomTypeOrThrow(roomTypeId);
-        ownershipChecker.assertHostOwnsHomestay(currentUser, roomType.getHomestay(), httpRequest);
+        ownershipChecker.assertHostOwnsHomestay(currentUser, roomType.getHomestay());
 
-        String code = InputSanitizer.sanitizePlainText(request.getRoomCode()).toUpperCase(Locale.ROOT);
+        String code = request.getRoomCode().trim().toUpperCase(Locale.ROOT);
         if (roomRepository.existsByRoomType_IdAndRoomCodeIgnoreCase(roomTypeId, code)) {
-            throw new BusinessException(HttpStatus.CONFLICT, "ROOM_CODE_EXISTS",
-                    "Mã phòng " + code + " đã tồn tại trong hạng phòng này");
+            throw new BusinessException(HttpStatus.CONFLICT, "ROOM_CODE_EXISTS", "Mã phòng " + code + " đã tồn tại");
         }
 
-        Room room = Room.builder()
+        Room saved = roomRepository.save(Room.builder()
                 .roomType(roomType)
                 .roomCode(code)
                 .isActive(request.getIsActive() == null || request.getIsActive())
-                .build();
-        return RoomResponse.from(roomRepository.save(room), null);
+                .build());
+        return RoomResponse.from(saved, null);
     }
 
     @Transactional
-    public RoomResponse updateRoom(
-            CustomUserDetails currentUser,
-            Long roomId,
-            RoomRequest request,
-            HttpServletRequest httpRequest
-    ) {
+    public RoomResponse updateRoom(CustomUserDetails currentUser, Long roomId, RoomRequest request) {
         Room room = findRoomOrThrow(roomId);
-        ownershipChecker.assertHostOwnsHomestay(currentUser, room.getRoomType().getHomestay(), httpRequest);
+        ownershipChecker.assertHostOwnsHomestay(currentUser, room.getRoomType().getHomestay());
 
-        String code = InputSanitizer.sanitizePlainText(request.getRoomCode()).toUpperCase(Locale.ROOT);
+        String code = request.getRoomCode().trim().toUpperCase(Locale.ROOT);
         if (!room.getRoomCode().equalsIgnoreCase(code)
                 && roomRepository.existsByRoomType_IdAndRoomCodeIgnoreCase(room.getRoomType().getId(), code)) {
-            throw new BusinessException(HttpStatus.CONFLICT, "ROOM_CODE_EXISTS",
-                    "Mã phòng " + code + " đã tồn tại trong hạng phòng này");
+            throw new BusinessException(HttpStatus.CONFLICT, "ROOM_CODE_EXISTS", "Mã phòng " + code + " đã tồn tại");
         }
 
         room.setRoomCode(code);
@@ -416,69 +322,46 @@ public class HomestayService {
     }
 
     @Transactional
-    public void deleteRoom(CustomUserDetails currentUser, Long roomId, HttpServletRequest httpRequest) {
+    public void deleteRoom(CustomUserDetails currentUser, Long roomId) {
         Room room = findRoomOrThrow(roomId);
-        ownershipChecker.assertHostOwnsHomestay(currentUser, room.getRoomType().getHomestay(), httpRequest);
+        ownershipChecker.assertHostOwnsHomestay(currentUser, room.getRoomType().getHomestay());
         roomRepository.delete(room);
     }
 
     @Transactional
-    public List<RoomLockResponse> lockRoomDates(
-            CustomUserDetails currentUser,
-            Long roomId,
-            RoomLockRequest request,
-            HttpServletRequest httpRequest
-    ) {
+    public List<RoomLockResponse> lockRoomDates(CustomUserDetails currentUser, Long roomId, RoomLockRequest request) {
         Room room = findRoomOrThrow(roomId);
-        ownershipChecker.assertHostOwnsHomestay(currentUser, room.getRoomType().getHomestay(), httpRequest);
+        ownershipChecker.assertHostOwnsHomestay(currentUser, room.getRoomType().getHomestay());
 
         LocalDate start = request.getStartDate();
         LocalDate end = request.getEndDate() != null ? request.getEndDate() : start;
-        if (end.isBefore(start)) {
-            throw new BusinessException("INVALID_DATE_RANGE", "Ngày kết thúc khóa phải lớn hơn hoặc bằng ngày bắt đầu");
+        if (end.isBefore(start) || ChronoUnit.DAYS.between(start, end) > 60) {
+            throw new BusinessException("INVALID_DATE_RANGE", "Khoảng ngày khóa lịch không hợp lệ (tối đa 60 ngày)");
         }
-        if (ChronoUnit.DAYS.between(start, end) > 60) {
-            throw new BusinessException("LOCK_RANGE_TOO_LARGE", "Chỉ hỗ trợ khóa thủ công tối đa 60 ngày mỗi lần");
-        }
-
-        // Kiểm tra trước tầng ứng dụng (và Trigger V3 trg_room_locks_check_booking bảo vệ lớp DB)
         if (bookingRepository.hasOverlappingBooking(roomId, BLOCKING_BOOKING_STATUSES, start, end.plusDays(1))) {
             throw new BookingConflictException("Không thể khóa phòng vì đã có đơn đặt phòng trùng trong khoảng ngày này");
         }
 
         User locker = userRepository.findById(currentUser.getId())
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng"));
-        String cleanReason = InputSanitizer.sanitizePlainText(request.getReason());
+        String reason = request.getReason().trim();
 
         List<RoomLock> savedLocks = new ArrayList<>();
         for (LocalDate d = start; !d.isAfter(end); d = d.plusDays(1)) {
-            Optional<RoomLock> existing = roomLockRepository.findByRoom_IdAndLockDate(roomId, d);
-            if (existing.isPresent()) {
-                RoomLock lock = existing.get();
-                lock.setReason(cleanReason);
-                lock.setLockedBy(locker);
-                savedLocks.add(roomLockRepository.save(lock));
-            } else {
-                savedLocks.add(roomLockRepository.save(RoomLock.builder()
-                        .room(room)
-                        .lockedBy(locker)
-                        .lockDate(d)
-                        .reason(cleanReason)
-                        .build()));
-            }
+            final LocalDate lockDate = d;
+            RoomLock lock = roomLockRepository.findByRoom_IdAndLockDate(roomId, lockDate)
+                    .orElseGet(() -> RoomLock.builder().room(room).lockDate(lockDate).build());
+            lock.setReason(reason);
+            lock.setLockedBy(locker);
+            savedLocks.add(roomLockRepository.save(lock));
         }
         return savedLocks.stream().map(RoomLockResponse::from).toList();
     }
 
     @Transactional
-    public void unlockRoomDate(
-            CustomUserDetails currentUser,
-            Long roomId,
-            LocalDate lockDate,
-            HttpServletRequest httpRequest
-    ) {
+    public void unlockRoomDate(CustomUserDetails currentUser, Long roomId, LocalDate lockDate) {
         Room room = findRoomOrThrow(roomId);
-        ownershipChecker.assertHostOwnsHomestay(currentUser, room.getRoomType().getHomestay(), httpRequest);
+        ownershipChecker.assertHostOwnsHomestay(currentUser, room.getRoomType().getHomestay());
 
         RoomLock lock = roomLockRepository.findByRoom_IdAndLockDate(roomId, lockDate)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy lịch khóa ngày " + lockDate));
@@ -486,28 +369,7 @@ public class HomestayService {
     }
 
     @Transactional(readOnly = true)
-    public List<RoomCalendarDayResponse> getHostRoomCalendar(
-            CustomUserDetails currentUser,
-            Long roomId,
-            LocalDate fromDate,
-            LocalDate toDate,
-            HttpServletRequest httpRequest
-    ) {
-        Room room = findRoomOrThrow(roomId);
-        ownershipChecker.assertHostOwnsHomestay(currentUser, room.getRoomType().getHomestay(), httpRequest);
-        return getRoomCalendar(roomId, fromDate, toDate, true);
-    }
-
-    // =========================================================================
-    // 3. ADMIN — DANH SÁCH & DUYỆT HOMESTAY
-    // =========================================================================
-
-    @Transactional(readOnly = true)
-    public PageResponse<HomestaySummaryResponse> listAdminHomestays(
-            ApprovalStatus status,
-            ZoneCode zoneCode,
-            Pageable pageable
-    ) {
+    public PageResponse<HomestaySummaryResponse> listAdminHomestays(ApprovalStatus status, ZoneCode zoneCode, Pageable pageable) {
         Page<Homestay> page;
         if (status != null && zoneCode != null) {
             page = homestayRepository.findByZone_CodeAndApprovalStatus(zoneCode, status, pageable);
@@ -526,10 +388,6 @@ public class HomestayService {
         return toSummary(homestayRepository.save(homestay));
     }
 
-    // =========================================================================
-    // HELPERS
-    // =========================================================================
-
     private HomestayDetailResponse buildHomestayDetail(
             Homestay homestay,
             LocalDate checkIn,
@@ -546,17 +404,11 @@ public class HomestayService {
                             ? roomRepository.findByRoomType_IdAndIsActiveTrue(rt.getId())
                             : roomRepository.findByRoomType_IdOrderByRoomCodeAsc(rt.getId());
                     List<RoomResponse> roomDtos = rooms.stream()
-                            .map(r -> RoomResponse.from(
-                                    r,
-                                    checkAvailability ? isRoomAvailable(r.getId(), checkIn, checkOut) : null
-                            ))
+                            .map(r -> RoomResponse.from(r, checkAvailability ? isRoomAvailable(r.getId(), checkIn, checkOut) : null))
                             .toList();
                     return RoomTypeResponse.from(rt, roomDtos);
                 })
                 .toList();
-
-        List<AttractionResponse> nearbyAttractions = zoneService.getNearbyAttractions(homestay.getLat(), homestay.getLng(), 6);
-        List<ExperienceResponse> nearbyExperiences = experienceService.listPublicExperiences(homestay.getZone().getCode(), null);
 
         return HomestayDetailResponse.builder()
                 .id(homestay.getId())
@@ -573,33 +425,21 @@ public class HomestayService {
                 .avgRating(homestay.getAvgRating())
                 .reviewCount(homestay.getReviewCount())
                 .roomTypes(roomTypeResponses)
-                .nearbyAttractions(nearbyAttractions)
-                .nearbyExperiences(nearbyExperiences)
+                .nearbyAttractions(zoneService.getNearbyAttractions(homestay.getLat(), homestay.getLng(), 6))
+                .nearbyExperiences(experienceService.listPublicExperiences(homestay.getZone().getCode(), null))
                 .build();
     }
 
     private HomestaySummaryResponse toSummary(Homestay h) {
         List<RoomType> types = roomTypeRepository.findByHomestay_Id(h.getId());
-        BigDecimal minPrice = types.stream().map(RoomType::getBasePrice).min(Comparator.naturalOrder()).orElse(null);
-        Integer maxGuests = types.stream().map(RoomType::getMaxGuests).max(Comparator.naturalOrder()).orElse(0);
         int activeRooms = roomRepository.findByRoomType_Homestay_IdAndIsActiveTrue(h.getId()).size();
-        return HomestaySummaryResponse.from(h, minPrice, maxGuests, activeRooms, null);
+        return buildSummary(h, types, activeRooms, null);
     }
 
-    private String resolveUniqueSlug(String requestedSlug, String name, String currentSlug) {
-        String baseSlug = SlugUtil.toSlug(requestedSlug != null && !requestedSlug.isBlank() ? requestedSlug : name);
-        if (baseSlug.isBlank()) {
-            baseSlug = "homestay";
-        }
-        if (baseSlug.equals(currentSlug)) {
-            return baseSlug;
-        }
-        String candidate = baseSlug;
-        int suffix = 2;
-        while (homestayRepository.existsBySlug(candidate)) {
-            candidate = baseSlug + "-" + suffix++;
-        }
-        return candidate;
+    private HomestaySummaryResponse buildSummary(Homestay h, List<RoomType> types, int activeRoomsCount, Integer availableCount) {
+        BigDecimal minPrice = types.stream().map(RoomType::getBasePrice).min(Comparator.naturalOrder()).orElse(null);
+        Integer maxGuests = types.stream().map(RoomType::getMaxGuests).max(Comparator.naturalOrder()).orElse(0);
+        return HomestaySummaryResponse.from(h, minPrice, maxGuests, activeRoomsCount, availableCount);
     }
 
     private void validateOptionalDateRange(LocalDate checkIn, LocalDate checkOut) {
@@ -607,7 +447,7 @@ public class HomestayService {
             throw new BusinessException("INVALID_DATE_RANGE", "Vui lòng truyền đủ cả checkIn và checkOut");
         }
         if (checkIn != null && !checkOut.isAfter(checkIn)) {
-            throw new BusinessException("INVALID_DATE_RANGE", "Ngày trả phòng (checkOut) phải sau ngày nhận phòng (checkIn)");
+            throw new BusinessException("INVALID_DATE_RANGE", "Ngày trả phòng phải sau ngày nhận phòng");
         }
     }
 

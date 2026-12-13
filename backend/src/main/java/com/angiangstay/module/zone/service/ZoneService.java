@@ -3,7 +3,6 @@ package com.angiangstay.module.zone.service;
 import com.angiangstay.common.enums.ZoneCode;
 import com.angiangstay.common.exception.ResourceNotFoundException;
 import com.angiangstay.common.util.HaversineUtil;
-import com.angiangstay.common.util.InputSanitizer;
 import com.angiangstay.module.zone.dto.AttractionRequest;
 import com.angiangstay.module.zone.dto.AttractionResponse;
 import com.angiangstay.module.zone.dto.ZoneResponse;
@@ -41,15 +40,12 @@ public class ZoneService {
                 ? attractionRepository.findByZone_Code(zoneCode)
                 : attractionRepository.findAll(Sort.by(Sort.Direction.ASC, "id"));
 
-        boolean calculateDistance = fromLat != null && fromLng != null;
+        boolean withDist = fromLat != null && fromLng != null;
         return attractions.stream()
-                .map(a -> {
-                    Double dist = calculateDistance
-                            ? HaversineUtil.distanceKm(fromLat, fromLng, a.getLat().doubleValue(), a.getLng().doubleValue())
-                            : null;
-                    return AttractionResponse.from(a, dist);
-                })
-                .sorted(calculateDistance
+                .map(a -> AttractionResponse.from(a, withDist
+                        ? HaversineUtil.distanceKm(fromLat, fromLng, a.getLat().doubleValue(), a.getLng().doubleValue())
+                        : null))
+                .sorted(withDist
                         ? Comparator.comparing(AttractionResponse::getDistanceKm)
                         : Comparator.comparing(AttractionResponse::getId))
                 .toList();
@@ -57,24 +53,21 @@ public class ZoneService {
 
     @Transactional(readOnly = true)
     public List<AttractionResponse> getNearbyAttractions(BigDecimal lat, BigDecimal lng, int limit) {
-        return listAttractions(null, lat.doubleValue(), lng.doubleValue())
-                .stream()
-                .limit(limit)
-                .toList();
+        return listAttractions(null, lat.doubleValue(), lng.doubleValue()).stream().limit(limit).toList();
     }
 
     @Transactional
     public AttractionResponse createAttraction(AttractionRequest request) {
         Zone zone = zoneRepository.findById(request.getZoneId())
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phân khu id=" + request.getZoneId()));
-        Attraction attraction = Attraction.builder()
+        Attraction saved = attractionRepository.save(Attraction.builder()
                 .zone(zone)
-                .name(InputSanitizer.sanitizePlainText(request.getName()))
-                .category(InputSanitizer.sanitizePlainText(request.getCategory()))
+                .name(request.getName().trim())
+                .category(request.getCategory().trim())
                 .lat(request.getLat())
                 .lng(request.getLng())
-                .build();
-        return AttractionResponse.from(attractionRepository.save(attraction), null);
+                .build());
+        return AttractionResponse.from(saved, null);
     }
 
     @Transactional
@@ -84,8 +77,8 @@ public class ZoneService {
         Zone zone = zoneRepository.findById(request.getZoneId())
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phân khu id=" + request.getZoneId()));
         attraction.setZone(zone);
-        attraction.setName(InputSanitizer.sanitizePlainText(request.getName()));
-        attraction.setCategory(InputSanitizer.sanitizePlainText(request.getCategory()));
+        attraction.setName(request.getName().trim());
+        attraction.setCategory(request.getCategory().trim());
         attraction.setLat(request.getLat());
         attraction.setLng(request.getLng());
         return AttractionResponse.from(attractionRepository.save(attraction), null);

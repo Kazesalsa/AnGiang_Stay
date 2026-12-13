@@ -24,17 +24,6 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
 
     List<Booking> findByStatusAndHoldExpiresAtBefore(BookingStatus status, LocalDateTime cutoff);
 
-    long countByUser_IdAndStatusAndCancelledAtAfter(Long userId, BookingStatus status, LocalDateTime since);
-
-    @Query("""
-            SELECT b FROM Booking b
-            WHERE b.homestay.host.id = :hostId
-              AND b.status = 'CONFIRMED'
-              AND (b.checkIn = :today OR b.checkOut = :today)
-            ORDER BY b.checkIn ASC, b.id ASC
-            """)
-    List<Booking> findHostTodayArrivalsAndDepartures(@Param("hostId") Long hostId, @Param("today") LocalDate today);
-
     @Query("""
             SELECT COUNT(b) > 0 FROM Booking b
             WHERE b.room.id = :roomId
@@ -63,4 +52,28 @@ public interface BookingRepository extends JpaRepository<Booking, Long> {
             @Param("rangeStart") LocalDate rangeStart,
             @Param("rangeEnd") LocalDate rangeEnd
     );
+
+    @Query("""
+            SELECT b FROM Booking b
+            JOIN FETCH b.user
+            JOIN FETCH b.homestay h
+            JOIN FETCH h.zone
+            JOIN FETCH h.host
+            WHERE b.status = 'CONFIRMED'
+              AND b.isDemo = false
+              AND b.checkIn = :checkInDate
+            """)
+    List<Booking> findBookingsForCheckinGuide(@Param("checkInDate") LocalDate checkInDate);
+
+    @Query("""
+            SELECT b FROM Booking b
+            JOIN FETCH b.user
+            JOIN FETCH b.homestay h
+            JOIN FETCH h.zone
+            WHERE b.status = 'CONFIRMED'
+              AND b.isDemo = false
+              AND b.checkIn <= :today
+              AND b.checkOut > :today
+            """)
+    List<Booking> findBookingsForTourUpsell(@Param("today") LocalDate today);
 }

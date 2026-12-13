@@ -27,6 +27,3 @@ management:
 app:
   security:
     cookie-secure: true
-  aws:
-    region: ${AWS_REGION:ap-southeast-1}
-    s3-bucket: ${AWS_S3_BUCKET:}

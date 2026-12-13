@@ -4,7 +4,6 @@ import com.angiangstay.common.enums.BookingStatus;
 import com.angiangstay.module.auth.entity.User;
 import com.angiangstay.module.homestay.entity.Homestay;
 import com.angiangstay.module.homestay.entity.Room;
-import com.angiangstay.module.marketing.entity.Affiliate;
 import com.angiangstay.module.marketing.entity.Voucher;
 import jakarta.persistence.*;
 import lombok.*;
@@ -46,10 +45,6 @@ public class Booking {
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "voucher_id")
     private Voucher voucher;
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "affiliate_id")
-    private Affiliate affiliate;
 
     @Column(name = "check_in", nullable = false)
     private LocalDate checkIn;
@@ -112,11 +107,4 @@ public class Booking {
     @Builder.Default
     @Column(name = "is_demo", nullable = false)
     private Boolean isDemo = false;
-
-    @PrePersist
-    protected void onCreate() {
-        if (createdAt == null) {
-            createdAt = LocalDateTime.now();
-        }
-    }
 }
