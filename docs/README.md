@@ -16,14 +16,8 @@ docs/
     ├── usecase-diagram.png      # Ảnh PNG — Use Case Diagram (23 UC)
     ├── class-diagram.puml       # Nguồn PlantUML — Class Diagram (bản Full)
     ├── class-diagram.png        # Ảnh PNG — Class Diagram (bản Full)
-    ├── erd-diagram.dbml         # Mã nguồn DBML (dbdiagram.io) — ERD (23 bảng)
-    └── erd/                     # Bộ 06 ảnh PNG ERD (01 Tổng quan + 05 Phân hệ)
-        ├── 0_tong_quan.png
-        ├── 1_tai_khoan_luu_tru.png
-        ├── 2_gia_lich_trai_nghiem.png
-        ├── 3_giao_dich.png
-        ├── 4_tracking_an_toan.png
-        └── 5_noi_dung_thong_bao.png
+    ├── erd-physical-a3.drawio   # Nguồn Draw.io — Physical ERD tổng quan (23 bảng, 35 FK)
+    └── erd-physical-a3.png      # Ảnh PNG — Physical ERD tổng quan (23 bảng, 35 FK)
 ```
 
 ## Bộ 03 sơ đồ thiết kế đã hoàn thiện
@@ -31,6 +25,6 @@ docs/
 |---|---|---|---|
 | **Use Case Diagram (23 UC)** | [`usecase-diagram.md`](./usecase-diagram.md) | [`diagrams/usecase-diagram.puml`](./diagrams/usecase-diagram.puml) | [`diagrams/usecase-diagram.png`](./diagrams/usecase-diagram.png) |
 | **Class Diagram (28 lớp + 7 enum)** | [`class-diagram.md`](./class-diagram.md) | [`diagrams/class-diagram.puml`](./diagrams/class-diagram.puml) | [`diagrams/class-diagram.png`](./diagrams/class-diagram.png) |
-| **ERD (23 bảng)** | [`erd.md`](./erd.md) | [`diagrams/erd-diagram.dbml`](./diagrams/erd-diagram.dbml) | [`diagrams/erd/0_tong_quan.png`](./diagrams/erd/0_tong_quan.png) *(+ 05 ảnh phân hệ)* |
+| **ERD (23 bảng)** | [`erd.md`](./erd.md) | [`diagrams/erd-physical-a3.drawio`](./diagrams/erd-physical-a3.drawio) | [`diagrams/erd-physical-a3.png`](./diagrams/erd-physical-a3.png) |
 
 > **Lưu ý:** Các file SQL vật lý tạo bảng (`V2`), trigger/Haversine (`V3`) và 05 SQL Views BI chuẩn hóa (`V4`) đặt tại [`backend/src/main/resources/db/migration/`](../backend/src/main/resources/db/migration/) để Flyway tự động chạy khi khởi động Spring Boot. Bộ script sinh & kiểm định dữ liệu nằm tại [`data-seed/`](../data-seed/README.md).
