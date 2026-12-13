@@ -2,8 +2,7 @@
 
 ## 1. Tài nguyên thiết kế & Script thực thi
 
-- **Bộ ảnh ERD tách theo phân hệ (01 Tổng quan + 05 Phân hệ):** [`diagrams/erd/`](./diagrams/erd/)
-- **Mã nguồn DBML (`dbdiagram.io`):** [`diagrams/erd-diagram.dbml`](./diagrams/erd-diagram.dbml)
+- **ERD tổng quan vật lý (23 bảng · 35 FK · Crow's Foot):** [`diagrams/erd-physical-a3.png`](./diagrams/erd-physical-a3.png) *(nguồn chỉnh sửa Draw.io: [`diagrams/erd-physical-a3.drawio`](./diagrams/erd-physical-a3.drawio))*
 - **Flyway Migrations (PostgreSQL 16):**
   - [`V1__enable_extensions.sql`](../backend/src/main/resources/db/migration/V1__enable_extensions.sql) *(bật `btree_gist`)*
   - [`V2__init_schema.sql`](../backend/src/main/resources/db/migration/V2__init_schema.sql) *(09 ENUM + 23 bảng + 15 Indexes)*
@@ -12,17 +11,15 @@
 
 ---
 
-## 2. Tổng quan ERD (23 bảng)
+## 2. Tổng quan ERD (23 bảng · 35 khóa ngoại vật lý)
 
-![Tổng quan ERD AnGiangStay (23 bảng)](./diagrams/erd/0_tong_quan.png)
+![Tổng quan ERD AnGiangStay (23 bảng, PostgreSQL 16)](./diagrams/erd-physical-a3.png)
 
-> **Ghi chú:** Để sơ đồ tổng quan gọn và dễ đọc, hình trên **đã lược các quan hệ từ `users` tới `room_locks`, `payouts`, `reviews`, `tracking_events`** (đầy đủ khóa ngoại được thể hiện chi tiết ở 05 phân hệ bên dưới và trong [`V2__init_schema.sql`](../backend/src/main/resources/db/migration/V2__init_schema.sql)).
+> **Ghi chú:** Sơ đồ trên thể hiện đầy đủ **23 bảng, 23 PK (1 khóa kép), 35 FK vật lý** với ký hiệu Crow's Foot trích xuất trực tiếp từ [`V2__init_schema.sql`](../backend/src/main/resources/db/migration/V2__init_schema.sql). Bên dưới là từ điển cột chi tiết của từng bảng.
 
 ---
 
 ## 3. Phân hệ 1 — Tài khoản & Lưu trú (6 bảng)
-
-![Phân hệ 1: Tài khoản và Lưu trú](./diagrams/erd/1_tai_khoan_luu_tru.png)
 
 ### 3.1. `users`
 | Cột | Kiểu dữ liệu | PK/FK/UK | Null | Ràng buộc / Mặc định | Mô tả |
@@ -95,8 +92,6 @@
 
 ## 4. Phân hệ 2 — Giá động, Khóa lịch & Trải nghiệm (3 bảng)
 
-![Phân hệ 2: Giá động, Khóa lịch và Trải nghiệm](./diagrams/erd/2_gia_lich_trai_nghiem.png)
-
 ### 4.1. `pricing_rules` *(Quy tắc giá động Mục 3.3)*
 | Cột | Kiểu dữ liệu | PK/FK/UK | Null | Ràng buộc / Mặc định | Mô tả |
 |---|---|---|---|---|---|
@@ -131,8 +126,6 @@
 ---
 
 ## 5. Phân hệ 3 — Giao dịch Đặt phòng, Escrow & Hợp đồng (6 bảng)
-
-![Phân hệ 3: Giao dịch Đặt phòng, Escrow và Hợp đồng](./diagrams/erd/3_giao_dich.png)
 
 ### 5.1. `bookings`
 | Cột | Kiểu dữ liệu | PK/FK/UK | Null | Ràng buộc / Mặc định | Mô tả |
@@ -229,8 +222,6 @@
 
 ## 6. Phân hệ 4 — Tracking, An toàn, Affiliate & Voucher (4 bảng)
 
-![Phân hệ 4: Tracking, An toàn, Affiliate và Voucher](./diagrams/erd/4_tracking_an_toan.png)
-
 ### 6.1. `tracking_events`
 | Cột | Kiểu dữ liệu | PK/FK/UK | Null | Ràng buộc / Mặc định | Mô tả |
 |---|---|---|---|---|---|
@@ -282,8 +273,6 @@
 ---
 
 ## 7. Phân hệ 5 — Nội dung, Đánh giá & Thông báo (4 bảng)
-
-![Phân hệ 5: Nội dung, Đánh giá và Thông báo](./diagrams/erd/5_noi_dung_thong_bao.png)
 
 ### 7.1. `reviews`
 | Cột | Kiểu dữ liệu | PK/FK/UK | Null | Ràng buộc / Mặc định | Mô tả |
