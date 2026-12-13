@@ -1,0 +1,188 @@
+@import "tailwindcss";
+@import "leaflet/dist/leaflet.css";
+
+:root {
+  --ag-primary: #1c3d31;
+  --ag-primary-dark: #122a21;
+  --ag-secondary: #f4efeb;
+  --ag-gold: #d4af37;
+  --ag-gold-light: #f0d870;
+  --ag-text: #2c2c2c;
+  --ag-text-muted: #6b7280;
+  --ag-white: #ffffff;
+  --ag-border: rgba(28, 61, 49, 0.08);
+  --ag-transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+@theme inline {
+  --color-ag-primary: #1c3d31;
+  --color-ag-primary-dark: #122a21;
+  --color-ag-sand: #f4efeb;
+  --color-ag-gold: #d4af37;
+  --color-ag-gold-light: #f0d870;
+  --color-ag-ink: #2c2c2c;
+  --color-ag-muted: #6b7280;
+  --font-serif: var(--font-playfair), Georgia, serif;
+  --font-sans: var(--font-be-vietnam), system-ui, sans-serif;
+}
+
+html {
+  scroll-behavior: smooth;
+}
+
+body {
+  background-color: var(--ag-secondary);
+  color: var(--ag-text);
+  font-family: var(--font-be-vietnam), system-ui, -apple-system, sans-serif;
+  line-height: 1.65;
+  -webkit-font-smoothing: antialiased;
+}
+
+h1,
+h2,
+h3,
+h4,
+.font-display {
+  font-family: var(--font-playfair), Georgia, serif;
+  line-height: 1.25;
+}
+
+/* Smooth reusable motion classes inspired by editorial travel style */
+.ag-transition {
+  transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.ag-btn-gold {
+  background-color: var(--ag-gold);
+  color: var(--ag-primary-dark);
+  border-radius: 9999px;
+  font-weight: 600;
+  transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.ag-btn-gold:hover {
+  background-color: var(--ag-gold-light);
+  transform: translateY(-2px);
+  box-shadow: 0 8px 24px rgba(212, 175, 55, 0.38);
+}
+
+.ag-btn-forest {
+  background-color: var(--ag-primary);
+  color: var(--ag-white);
+  border-radius: 9999px;
+  font-weight: 600;
+  transition: all 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.ag-btn-forest:hover {
+  background-color: var(--ag-primary-dark);
+  transform: translateY(-1px);
+  box-shadow: 0 8px 20px rgba(18, 42, 33, 0.25);
+}
+
+.ag-card {
+  background-color: var(--ag-white);
+  border-radius: 18px;
+  border: 1px solid rgba(28, 61, 49, 0.06);
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.06);
+  transition: transform 0.35s cubic-bezier(0.4, 0, 0.2, 1),
+    box-shadow 0.35s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.ag-card:hover {
+  transform: translateY(-3px);
+  box-shadow: 0 16px 40px rgba(18, 42, 33, 0.12);
+}
+
+/* Nav link animated gold underline */
+.ag-nav-link {
+  position: relative;
+  padding-bottom: 4px;
+}
+
+.ag-nav-link::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 2px;
+  width: 0;
+  background-color: var(--ag-gold);
+  transition: width 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+
+.ag-nav-link:hover::after,
+.ag-nav-link[data-active="true"]::after {
+  width: 100%;
+}
+
+/* Infinite seamless gallery marquee */
+@keyframes ag-marquee {
+  0% {
+    transform: translateX(0);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.ag-marquee-track {
+  display: flex;
+  width: max-content;
+  animation: ag-marquee 38s linear infinite;
+}
+
+.ag-marquee-track:hover {
+  animation-play-state: paused;
+}
+
+/* Subtle radar pulse for Host CTA / Featured map pin */
+@keyframes ag-pin-pulse {
+  0%,
+  100% {
+    box-shadow: 0 0 0 0 rgba(212, 175, 55, 0.55);
+  }
+  50% {
+    box-shadow: 0 0 0 14px rgba(212, 175, 55, 0);
+  }
+}
+
+.ag-pin-pulse {
+  animation: ag-pin-pulse 2.4s ease-in-out infinite;
+}
+
+/* Leaflet popup styling harmonised with AnGiangStay */
+.leaflet-popup-content-wrapper {
+  border-radius: 14px !important;
+  padding: 0 !important;
+  overflow: hidden;
+  box-shadow: 0 12px 32px rgba(18, 42, 33, 0.2) !important;
+}
+
+.leaflet-popup-content {
+  margin: 0 !important;
+  min-width: 220px;
+}
+
+/* Print stylesheet for E-Contract PDF */
+@media print {
+  body * {
+    visibility: hidden;
+  }
+  #ag-econtract-print-area,
+  #ag-econtract-print-area * {
+    visibility: visible;
+  }
+  #ag-econtract-print-area {
+    position: fixed;
+    inset: 0;
+    width: 100%;
+    background: #ffffff !important;
+    padding: 24px !important;
+    box-shadow: none !important;
+    border: none !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+}
