@@ -64,13 +64,10 @@ app:
     client-id: ${PAYOS_CLIENT_ID:}
     api-key: ${PAYOS_API_KEY:}
     checksum-key: ${PAYOS_CHECKSUM_KEY:}
-    api-base-url: ${PAYOS_API_BASE_URL:https://api-merchant.payos.vn}
     return-url: ${PAYOS_RETURN_URL:${APP_FRONTEND_URL:http://localhost:3000}/payment/success}
     cancel-url: ${PAYOS_CANCEL_URL:${APP_FRONTEND_URL:http://localhost:3000}/payment/cancel}
   security:
     cookie-secure: ${COOKIE_SECURE:false}
-    max-failed-login: 5
-    lock-duration-minutes: 15
 
 management:
   health:

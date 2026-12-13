@@ -1,58 +1,53 @@
 package com.angiangstay.module.auth.controller;
 
+import com.angiangstay.common.enums.Role;
 import com.angiangstay.common.response.ApiResponse;
+import com.angiangstay.common.response.PageResponse;
 import com.angiangstay.common.security.CustomUserDetails;
 import com.angiangstay.common.security.JwtService;
 import com.angiangstay.module.auth.dto.*;
 import com.angiangstay.module.auth.service.AuthService;
-import io.swagger.v3.oas.annotations.Operation;
-import io.swagger.v3.oas.annotations.tags.Tag;
-import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpHeaders;
 import org.springframework.http.HttpStatus;
 import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
 
-@Tag(name = "Authentication", description = "Đăng ký, đăng nhập JWT Cookie, quản lý tài khoản cá nhân")
 @RestController
-@RequestMapping("/api/v1/auth")
 @RequiredArgsConstructor
 public class AuthController {
 
     private final AuthService authService;
     private final JwtService jwtService;
 
-    @Operation(summary = "Đăng ký tài khoản CUSTOMER hoặc HOST")
-    @PostMapping("/register")
+    @PostMapping("/api/v1/auth/register")
     public ResponseEntity<ApiResponse<AuthResponse>> register(
             @Valid @RequestBody RegisterRequest request,
-            HttpServletRequest httpRequest,
             HttpServletResponse httpResponse
     ) {
-        AuthResponse auth = authService.register(request, httpRequest);
+        AuthResponse auth = authService.register(request);
         httpResponse.addHeader(HttpHeaders.SET_COOKIE, jwtService.buildAuthCookie(auth.getAccessToken()).toString());
         return ResponseEntity.status(HttpStatus.CREATED)
                 .body(ApiResponse.ok("Đăng ký tài khoản thành công", auth));
     }
 
-    @Operation(summary = "Đăng nhập (cấp JWT qua HttpOnly Cookie và Bearer token)")
-    @PostMapping("/login")
+    @PostMapping("/api/v1/auth/login")
     public ResponseEntity<ApiResponse<AuthResponse>> login(
             @Valid @RequestBody LoginRequest request,
-            HttpServletRequest httpRequest,
             HttpServletResponse httpResponse
     ) {
-        AuthResponse auth = authService.login(request, httpRequest);
+        AuthResponse auth = authService.login(request);
         httpResponse.addHeader(HttpHeaders.SET_COOKIE, jwtService.buildAuthCookie(auth.getAccessToken()).toString());
         return ResponseEntity.ok(ApiResponse.ok("Đăng nhập thành công", auth));
     }
 
-    @Operation(summary = "Đăng xuất (xóa HttpOnly Cookie và vô hiệu hóa phiên hiện tại)")
-    @PostMapping("/logout")
+    @PostMapping("/api/v1/auth/logout")
     public ResponseEntity<ApiResponse<Void>> logout(
             @AuthenticationPrincipal CustomUserDetails currentUser,
             HttpServletResponse httpResponse
@@ -64,33 +59,30 @@ public class AuthController {
         return ResponseEntity.ok(ApiResponse.ok("Đăng xuất thành công", null));
     }
 
-    @Operation(summary = "Lấy thông tin tài khoản đang đăng nhập")
-    @GetMapping("/me")
+    @GetMapping("/api/v1/auth/me")
     public ResponseEntity<ApiResponse<UserProfileResponse>> me(
             @AuthenticationPrincipal CustomUserDetails currentUser
     ) {
         return ResponseEntity.ok(ApiResponse.ok(authService.getProfile(currentUser.getId())));
     }
 
-    @Operation(summary = "Cập nhật thông tin cá nhân")
-    @PutMapping("/me")
-    public ResponseEntity<ApiResponse<UserProfileResponse>> updateProfile(
-            @AuthenticationPrincipal CustomUserDetails currentUser,
-            @Valid @RequestBody UpdateProfileRequest request
+    @GetMapping("/api/v1/admin/users")
+    public ResponseEntity<ApiResponse<PageResponse<UserProfileResponse>>> listUsers(
+            @RequestParam(required = false) Role role,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "20") int size
     ) {
-        return ResponseEntity.ok(ApiResponse.ok("Cập nhật hồ sơ thành công",
-                authService.updateProfile(currentUser.getId(), request)));
+        Pageable pageable = PageRequest.of(page, Math.min(size, 100), Sort.by(Sort.Direction.DESC, "createdAt"));
+        return ResponseEntity.ok(ApiResponse.ok(PageResponse.from(authService.listUsers(role, pageable))));
     }
 
-    @Operation(summary = "Đổi mật khẩu (tự động thu hồi toàn bộ phiên cũ)")
-    @PutMapping("/change-password")
-    public ResponseEntity<ApiResponse<AuthResponse>> changePassword(
-            @AuthenticationPrincipal CustomUserDetails currentUser,
-            @Valid @RequestBody ChangePasswordRequest request,
-            HttpServletResponse httpResponse
+    @PatchMapping("/api/v1/admin/users/{id}/lock")
+    public ResponseEntity<ApiResponse<UserProfileResponse>> lockUser(
+            @PathVariable Long id,
+            @AuthenticationPrincipal CustomUserDetails admin,
+            @RequestParam(defaultValue = "true") boolean locked
     ) {
-        AuthResponse auth = authService.changePassword(currentUser.getId(), request);
-        httpResponse.addHeader(HttpHeaders.SET_COOKIE, jwtService.buildAuthCookie(auth.getAccessToken()).toString());
-        return ResponseEntity.ok(ApiResponse.ok("Đổi mật khẩu thành công", auth));
+        String msg = locked ? "Đã khóa tài khoản" : "Đã mở khóa tài khoản";
+        return ResponseEntity.ok(ApiResponse.ok(msg, authService.setAccountLocked(id, admin.getId(), locked)));
     }
 }

@@ -1,6 +1,5 @@
 package com.angiangstay.module.booking.dto;
 
-import com.angiangstay.common.enums.DeviceType;
 import com.angiangstay.module.pricing.dto.PricePreviewRequest;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Min;
@@ -31,11 +30,4 @@ public class CreateBookingRequest {
     private List<PricePreviewRequest.ExperienceItemRequest> experiences = new ArrayList<>();
 
     private String voucherCode;
-    private String affiliateCode;
-
-    // Thuộc tính Tracking hành vi & UTM (gắn last-touch attribution)
-    private String sessionId;
-    private String utmSource;
-    private String utmCampaign;
-    private DeviceType deviceType;
 }

@@ -1,12 +1,13 @@
 package com.angiangstay.common.config;
 
+import com.angiangstay.common.response.ApiResponse;
 import com.angiangstay.common.security.JwtAuthenticationFilter;
-import com.angiangstay.common.security.RateLimitFilter;
-import com.angiangstay.common.security.SecurityExceptionHandlers;
+import com.fasterxml.jackson.databind.ObjectMapper;
+import jakarta.servlet.http.HttpServletResponse;
 import lombok.RequiredArgsConstructor;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
-import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity;
+import org.springframework.http.MediaType;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
@@ -17,23 +18,17 @@ import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.UsernamePasswordAuthenticationFilter;
 import org.springframework.web.cors.CorsConfigurationSource;
 
-/**
- * Cấu hình Spring Security hoàn chỉnh:
- * - BCryptPasswordEncoder (strength 12)
- * - JWT Cookie HttpOnly / Bearer Token có đối chiếu token_version
- * - Rate Limiting chống Brute-force & Booking Spam
- * - RBAC chặt chẽ cho 03 Role: CUSTOMER, HOST, ADMIN
- */
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+
 @Configuration
 @EnableWebSecurity
-@EnableMethodSecurity
 @RequiredArgsConstructor
 public class SecurityConfig {
 
     private final CorsConfigurationSource corsConfigurationSource;
-    private final RateLimitFilter rateLimitFilter;
     private final JwtAuthenticationFilter jwtAuthenticationFilter;
-    private final SecurityExceptionHandlers securityExceptionHandlers;
+    private final ObjectMapper objectMapper;
 
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http) throws Exception {
@@ -42,8 +37,10 @@ public class SecurityConfig {
                 .csrf(AbstractHttpConfigurer::disable)
                 .sessionManagement(sm -> sm.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .exceptionHandling(ex -> ex
-                        .authenticationEntryPoint(securityExceptionHandlers)
-                        .accessDeniedHandler(securityExceptionHandlers)
+                        .authenticationEntryPoint((req, res, e) ->
+                                writeJsonError(res, 401, "UNAUTHORIZED", "Vui lòng đăng nhập để tiếp tục"))
+                        .accessDeniedHandler((req, res, e) ->
+                                writeJsonError(res, 403, "FORBIDDEN", "Bạn không có quyền thực hiện thao tác này"))
                 )
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(
@@ -55,15 +52,12 @@ public class SecurityConfig {
                                 "/api/v1/auth/login",
                                 "/api/v1/auth/logout",
                                 "/api/v1/public/**",
-                                "/api/v1/webhooks/**",
-                                "/api/v1/tracking/events",
-                                "/ws/**"
+                                "/api/v1/webhooks/**"
                         ).permitAll()
                         .requestMatchers("/api/v1/admin/**").hasRole("ADMIN")
                         .requestMatchers("/api/v1/host/**").hasAnyRole("HOST", "ADMIN")
                         .anyRequest().authenticated()
                 )
-                .addFilterBefore(rateLimitFilter, UsernamePasswordAuthenticationFilter.class)
                 .addFilterBefore(jwtAuthenticationFilter, UsernamePasswordAuthenticationFilter.class);
         return http.build();
     }
@@ -71,5 +65,12 @@ public class SecurityConfig {
     @Bean
     public PasswordEncoder passwordEncoder() {
         return new BCryptPasswordEncoder(12);
+    }
+
+    private void writeJsonError(HttpServletResponse res, int status, String code, String message) throws IOException {
+        res.setStatus(status);
+        res.setCharacterEncoding(StandardCharsets.UTF_8.name());
+        res.setContentType(MediaType.APPLICATION_JSON_VALUE);
+        objectMapper.writeValue(res.getWriter(), ApiResponse.error(code, message));
     }
 }
