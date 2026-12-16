@@ -107,6 +107,13 @@ export function LeafletMap({
 
       // Render markers ngay sau khi khởi tạo xong
       renderMarkers(Leaflet, group, markers, selectedId);
+
+      // Đảm bảo tiles và markers tính đúng kích thước sau khi layout ổn định
+      requestAnimationFrame(() => {
+        if (!cancelled && mapRef.current) {
+          mapRef.current.invalidateSize();
+        }
+      });
     }
 
     initMap();
@@ -216,10 +223,12 @@ export function LeafletMap({
   }, [center[0], center[1], zoom]);
 
   return (
-    <div
-      ref={containerRef}
-      className={className}
-      aria-label="Bản đồ tương tác An Giang"
-    />
+    <div className={`relative z-0 isolate overflow-hidden ${className}`}>
+      <div
+        ref={containerRef}
+        className="w-full h-full"
+        aria-label="Bản đồ tương tác An Giang"
+      />
+    </div>
   );
 }

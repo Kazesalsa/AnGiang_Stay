@@ -44,7 +44,7 @@ export function PortalShell({
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-[#f4efeb]">
       {/* Forest Dark Sidebar */}
-      <aside className="w-full lg:w-64 shrink-0 bg-[#122a21] text-white flex flex-col">
+      <aside className="w-full lg:w-64 shrink-0 bg-[#122a21] text-white flex flex-col lg:sticky lg:top-0 lg:h-screen">
         <div className="p-5 border-b border-white/10 flex items-center justify-between lg:block">
           <Link href="/" className="flex items-center gap-2.5">
             <span className="w-9 h-9 rounded-full bg-[#d4af37]/20 border border-[#f0d870]/40 flex items-center justify-center text-[#f0d870]">
@@ -61,7 +61,7 @@ export function PortalShell({
           </Link>
         </div>
 
-        <nav className="p-3 flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-visible flex-1">
+        <nav className="p-3 flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-y-auto flex-1 min-h-0">
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -96,7 +96,7 @@ export function PortalShell({
           })}
         </nav>
 
-        <div className="p-4 border-t border-white/10 space-y-2 text-xs">
+        <div className="p-4 pb-6 lg:pb-12 border-t border-white/10 space-y-2 text-xs mt-auto shrink-0">
           {user && (
             <div className="px-2 pb-2 border-b border-white/10">
               <div className="font-semibold text-[#f0d870] truncate">{user.fullName}</div>

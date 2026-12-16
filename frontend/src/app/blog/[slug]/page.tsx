@@ -5,9 +5,10 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowRight, Eye, MapPin, Star, User } from "lucide-react";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
-import { FALLBACK_BLOGS } from "@/lib/fallback-data";
+import { FALLBACK_BLOGS, FALLBACK_HOMESTAYS } from "@/lib/fallback-data";
+import { formatVnd } from "@/lib/format";
 import { getBlogImage, getHomestayImage } from "@/lib/media";
-import type { BlogPost } from "@/types/api";
+import type { BlogPost, HomestaySummary } from "@/types/api";
 
 const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8080").replace(
   "://localhost",
@@ -52,13 +53,41 @@ export async function generateMetadata({
   };
 }
 
+const fetchHomestayPriceMap = cache(async (): Promise<Map<number, number>> => {
+  const map = new Map<number, number>();
+  try {
+    const res = await fetch(`${API_URL}/api/v1/public/homestays?page=0&size=100`, {
+      cache: "no-store",
+      signal: AbortSignal.timeout(1200),
+    });
+    if (res.ok) {
+      const json = await res.json();
+      const items = (json?.data?.content || []) as HomestaySummary[];
+      items.forEach((h) => {
+        if (h.minBasePrice != null && h.minBasePrice > 0) {
+          map.set(h.id, h.minBasePrice);
+        }
+      });
+      if (map.size > 0) return map;
+    }
+  } catch {
+    // fallback
+  }
+  FALLBACK_HOMESTAYS.forEach((h) => {
+    if (h.minBasePrice != null && h.minBasePrice > 0) {
+      map.set(h.id, h.minBasePrice);
+    }
+  });
+  return map;
+});
+
 export default async function BlogDetailPage({
   params,
 }: {
   params: Promise<{ slug: string }>;
 }) {
   const { slug } = await params;
-  const post = await fetchBlog(slug);
+  const [post, priceMap] = await Promise.all([fetchBlog(slug), fetchHomestayPriceMap()]);
   if (!post) notFound();
 
   const articleJsonLd = {
@@ -136,7 +165,9 @@ export default async function BlogDetailPage({
                 Homestay Gợi Ý Trong Hành Trình Này
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
-                {post.recommendedHomestays.map((hs) => (
+                {post.recommendedHomestays.map((hs) => {
+                  const displayPrice = hs.minBasePrice ?? priceMap.get(hs.id) ?? null;
+                  return (
                   <Link
                     key={hs.id}
                     href={`/homestays/${hs.slug}?utm_source=seo_blog&utm_campaign=${encodeURIComponent(post.slug)}`}
@@ -156,18 +187,25 @@ export default async function BlogDetailPage({
                       <h3 className="font-serif text-base font-bold text-[#1c3d31] group-hover:text-[#d4af37] transition-colors truncate">
                         {hs.name}
                       </h3>
+                      {displayPrice != null && displayPrice > 0 && (
+                        <p className="text-xs font-bold text-[#1c3d31] mt-1">
+                          Từ {formatVnd(displayPrice)}
+                          <span className="font-normal text-[#6b7280]"> / đêm</span>
+                        </p>
+                      )}
                       <div className="flex items-center justify-between mt-2 text-xs">
                         <span className="inline-flex items-center gap-1 font-semibold text-[#1c3d31]">
                           <Star className="w-3.5 h-3.5 fill-[#d4af37] text-[#d4af37]" />
                           {Number(hs.avgRating || 0).toFixed(1)} ({hs.reviewCount})
                         </span>
-                        <span className="text-[#1c3d31] font-semibold inline-flex items-center gap-1">
-                          Đặt phòng <ArrowRight className="w-3.5 h-3.5" />
+                        <span className="px-3 py-1 rounded-full bg-[#1c3d31] text-[#f0d870] font-semibold inline-flex items-center gap-1 group-hover:bg-[#122a21] transition-colors">
+                          Xem phòng <ArrowRight className="w-3.5 h-3.5" />
                         </span>
                       </div>
                     </div>
                   </Link>
-                ))}
+                  );
+                })}
               </div>
             </section>
           )}
