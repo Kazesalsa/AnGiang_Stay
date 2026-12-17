@@ -9,7 +9,9 @@ import com.angiangstay.common.util.SlugUtil;
 import com.angiangstay.module.auth.entity.User;
 import com.angiangstay.module.auth.repository.UserRepository;
 import com.angiangstay.module.homestay.entity.Homestay;
+import com.angiangstay.module.homestay.entity.RoomType;
 import com.angiangstay.module.homestay.repository.HomestayRepository;
+import com.angiangstay.module.homestay.repository.RoomTypeRepository;
 import com.angiangstay.module.marketing.dto.*;
 import com.angiangstay.module.marketing.entity.BlogPost;
 import com.angiangstay.module.marketing.entity.Voucher;
@@ -35,6 +37,7 @@ public class MarketingService {
     private final VoucherRepository voucherRepository;
     private final BlogPostRepository blogPostRepository;
     private final HomestayRepository homestayRepository;
+    private final RoomTypeRepository roomTypeRepository;
     private final UserRepository userRepository;
 
     @Transactional(readOnly = true)
@@ -115,7 +118,10 @@ public class MarketingService {
         Page<BlogPost> page = (keyword == null || keyword.isBlank())
                 ? blogPostRepository.findAll(pageable)
                 : blogPostRepository.searchPublicPosts(keyword.trim(), pageable);
-        return PageResponse.from(page.map(p -> BlogPostDetailResponse.from(p, true)));
+        Set<Homestay> allTagged = new HashSet<>();
+        page.getContent().forEach(p -> allTagged.addAll(p.getRecommendedHomestays()));
+        Map<Long, BigDecimal> minPrices = buildMinPriceMap(allTagged);
+        return PageResponse.from(page.map(p -> BlogPostDetailResponse.from(p, true, minPrices)));
     }
 
     @Transactional
@@ -123,7 +129,8 @@ public class MarketingService {
         BlogPost post = blogPostRepository.findWithDetailsBySlug(slug)
                 .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy bài viết slug=" + slug));
         post.setViewCount(post.getViewCount() + 1);
-        return BlogPostDetailResponse.from(blogPostRepository.save(post), true);
+        BlogPost saved = blogPostRepository.save(post);
+        return BlogPostDetailResponse.from(saved, true, buildMinPriceMap(saved.getRecommendedHomestays()));
     }
 
     @Transactional
@@ -145,7 +152,7 @@ public class MarketingService {
                 .viewCount(0)
                 .recommendedHomestays(resolveTaggedHomestays(request.getRecommendedHomestayIds()))
                 .build());
-        return BlogPostDetailResponse.from(saved, false);
+        return BlogPostDetailResponse.from(saved, false, buildMinPriceMap(saved.getRecommendedHomestays()));
     }
 
     @Transactional
@@ -163,7 +170,8 @@ public class MarketingService {
         if (request.getRecommendedHomestayIds() != null) {
             post.setRecommendedHomestays(resolveTaggedHomestays(request.getRecommendedHomestayIds()));
         }
-        return BlogPostDetailResponse.from(blogPostRepository.save(post), false);
+        BlogPost saved = blogPostRepository.save(post);
+        return BlogPostDetailResponse.from(saved, false, buildMinPriceMap(saved.getRecommendedHomestays()));
     }
 
     @Transactional
@@ -194,5 +202,20 @@ public class MarketingService {
             throw new ResourceNotFoundException("Một hoặc nhiều Homestay gợi ý không tồn tại");
         }
         return new HashSet<>(found);
+    }
+
+    private Map<Long, BigDecimal> buildMinPriceMap(Collection<Homestay> homestays) {
+        Map<Long, BigDecimal> result = new HashMap<>();
+        if (homestays == null || homestays.isEmpty()) {
+            return result;
+        }
+        for (Homestay h : homestays) {
+            roomTypeRepository.findByHomestay_Id(h.getId()).stream()
+                    .map(RoomType::getBasePrice)
+                    .filter(Objects::nonNull)
+                    .min(BigDecimal::compareTo)
+                    .ifPresent(min -> result.put(h.getId(), min));
+        }
+        return result;
     }
 }

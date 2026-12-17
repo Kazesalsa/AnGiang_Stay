@@ -35,7 +35,7 @@ public class SmtpEmailService {
     @Value("${app.mail.from}")
     private String fromAddress;
 
-    @Value("${app.mail.from-name:AnGiangStay}")
+    @Value("${app.mail.from-name:ThatSon Trails}")
     private String fromName;
 
     /**

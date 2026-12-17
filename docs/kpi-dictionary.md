@@ -1,4 +1,4 @@
-# Từ điển Công thức Nghiệp vụ & KPI — AnGiangStay (KPI Dictionary)
+# Từ điển Công thức Nghiệp vụ & KPI — ThatSon Trails (KPI Dictionary)
 
 > **Mục đích:** Tài liệu chuẩn duy nhất (*Single Source of Truth*) về công thức tính giá, Voucher, hủy phòng / No-show, đối soát Escrow 85/15 và chỉ số BI Dashboard cho cả **03 thành viên**:
 > - **SV1 (`backend/`):** Cài đặt `DynamicPricingService`, `BookingHoldService`, `EscrowSettlementService`, `AnalyticsBiService` khớp 100% với [`data-seed/golden_test_cases.json`](../data-seed/golden_test_cases.json).

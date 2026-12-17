@@ -1,4 +1,4 @@
-# Use Case Diagram — Hệ thống Đặt phòng Homestay & Du lịch Bản địa (AnGiangStay)
+# Use Case Diagram — Hệ thống Đặt phòng Homestay & Du lịch Bản địa (ThatSon Trails)
 
 > **Phiên bản rút gọn chuẩn báo cáo (23 Use Case · `UC01`–`UC23`)** — 03 Role đăng nhập (`Customer`, `Host` tự check-in/check-out, `Admin`) + `Guest` và 04 tác nhân ngoài (`Bản đồ OpenStreetMap`, `Cổng thanh toán VietQR Sandbox`, `SMTP Email`, `Hệ thống tự động (Cronjob)`).
 

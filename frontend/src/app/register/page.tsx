@@ -4,8 +4,9 @@ import React, { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import clsx from "clsx";
-import { AlertCircle, Compass, Loader2 } from "lucide-react";
+import { AlertCircle, Loader2 } from "lucide-react";
 import { SiteHeader } from "@/components/layout/SiteHeader";
+import { BrandLogo } from "@/components/ui/BrandLogo";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 
@@ -61,7 +62,7 @@ function RegisterForm() {
                 : "text-[#6b7280] hover:text-[#1c3d31]"
             )}
           >
-            {r === "CUSTOMER" ? "Khách du lịch" : "Chủ Homestay (Host)"}
+            {r === "CUSTOMER" ? "Khách du lịch" : "Chủ Homestay"}
           </button>
         ))}
       </div>
@@ -118,7 +119,7 @@ function RegisterForm() {
 
         <div>
           <label className="block text-xs font-semibold text-[#1c3d31] mb-1">
-            Mật khẩu (tối thiểu 8 ký tự)
+            Mật khẩu
           </label>
           <input
             type="password"
@@ -150,16 +151,11 @@ export default function RegisterPage() {
       <SiteHeader solid />
       <main className="flex-1 pt-28 pb-16 px-4 flex items-center justify-center">
         <div className="w-full max-w-md bg-white rounded-3xl p-8 border border-black/5 shadow-xl space-y-6">
-          <div className="text-center space-y-2">
-            <span className="w-12 h-12 rounded-2xl bg-[#1c3d31] text-[#f0d870] inline-flex items-center justify-center">
-              <Compass className="w-6 h-6" />
-            </span>
-            <h1 className="font-serif text-3xl font-bold text-[#1c3d31]">
+          <div className="text-center space-y-2 flex flex-col items-center">
+            <BrandLogo variant="dark" layout="stacked" subtitle="" />
+            <h1 className="font-serif text-3xl font-bold text-[#1c3d31] pt-1">
               Tạo Tài Khoản Mới
             </h1>
-            <p className="text-xs text-[#6b7280]">
-              Tham gia đặt phòng du lịch An Giang hoặc đăng ký làm Chủ Homestay
-            </p>
           </div>
 
           <Suspense fallback={<div className="h-64 rounded-xl bg-[#f4efeb]/60 animate-pulse" />}>

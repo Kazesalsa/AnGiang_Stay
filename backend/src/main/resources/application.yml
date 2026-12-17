@@ -54,7 +54,7 @@ app:
   frontend-url: ${APP_FRONTEND_URL:http://localhost:3000}
   mail:
     from: ${MAIL_FROM:${MAIL_USERNAME:noreply@angiangstay.vn}}
-    from-name: ${MAIL_FROM_NAME:AnGiangStay}
+    from-name: ${MAIL_FROM_NAME:ThatSon Trails}
   booking:
     hold-duration-minutes: 15
   jwt:

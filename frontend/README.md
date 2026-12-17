@@ -1,4 +1,4 @@
-# Frontend & Digital Marketing (SV2) — AnGiangStay
+# Frontend & Digital Marketing (SV2) — ThatSon Trails
 
 Giao diện web xây dựng bằng **Next.js 15 (App Router) + TypeScript + Tailwind CSS v4 + Leaflet OSM**, kết nối trực tiếp với Backend Spring Boot (`http://localhost:8080`).
 

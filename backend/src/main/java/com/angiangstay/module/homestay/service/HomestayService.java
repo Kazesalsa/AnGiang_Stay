@@ -369,15 +369,22 @@ public class HomestayService {
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<HomestaySummaryResponse> listAdminHomestays(ApprovalStatus status, ZoneCode zoneCode, Pageable pageable) {
-        Page<Homestay> page;
-        if (status != null && zoneCode != null) {
-            page = homestayRepository.findByZone_CodeAndApprovalStatus(zoneCode, status, pageable);
-        } else if (status != null) {
-            page = homestayRepository.findByApprovalStatus(status, pageable);
-        } else {
-            page = homestayRepository.findAll(pageable);
-        }
+    public PageResponse<HomestaySummaryResponse> listAdminHomestays(
+            ApprovalStatus status,
+            ZoneCode zoneCode,
+            String keyword,
+            Pageable pageable
+    ) {
+        List<ApprovalStatus> statuses = status != null
+                ? List.of(status)
+                : List.of(ApprovalStatus.values());
+        List<ZoneCode> zoneCodes = zoneCode != null
+                ? List.of(zoneCode)
+                : List.of(ZoneCode.values());
+        String kwPattern = (keyword != null && !keyword.isBlank())
+                ? "%" + keyword.trim().toLowerCase(Locale.ROOT) + "%"
+                : "%";
+        Page<Homestay> page = homestayRepository.searchAdminHomestays(statuses, zoneCodes, kwPattern, pageable);
         return PageResponse.from(page.map(this::toSummary));
     }
 

@@ -23,8 +23,8 @@ const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
 export const metadata: Metadata = {
   metadataBase: new URL(SITE_URL),
   title: {
-    default: "AnGiangStay — Đặt Phòng Homestay & Trải Nghiệm Du Lịch Bản Địa An Giang",
-    template: "%s | AnGiangStay",
+    default: "ThatSon Trails — Đặt Phòng Homestay & Trải Nghiệm Du Lịch Bản Địa An Giang",
+    template: "%s | ThatSon Trails",
   },
   description:
     "Nền tảng TMĐT đặt phòng homestay và trải nghiệm du lịch bản địa tại Châu Đốc, Tịnh Biên, Tri Tôn và Long Xuyên (An Giang). Lịch phòng real-time, bản đồ GPS, thanh toán PayOS VietQR an toàn.",
@@ -34,14 +34,14 @@ export const metadata: Metadata = {
     "homestay Trà Sư Tịnh Biên",
     "homestay Hồ Tà Pạ Tri Tôn",
     "du lịch bản địa An Giang",
-    "AnGiangStay",
+    "ThatSon Trails",
   ],
   openGraph: {
     type: "website",
     locale: "vi_VN",
     url: SITE_URL,
-    siteName: "AnGiangStay",
-    title: "AnGiangStay — Đặt Phòng Homestay & Trải Nghiệm Du Lịch An Giang",
+    siteName: "ThatSon Trails",
+    title: "ThatSon Trails — Đặt Phòng Homestay & Trải Nghiệm Du Lịch An Giang",
     description:
       "Khám phá 15 Homestay chọn lọc, 15 trải nghiệm bản địa và bản đồ 12 điểm tham quan nổi tiếng tại 4 phân khu An Giang.",
   },

@@ -1,6 +1,6 @@
 # Tài liệu thiết kế hệ thống (Docs)
 
-Cấu trúc thư mục tài liệu chuẩn của dự án **AnGiangStay** (mỗi sơ đồ giữ gọn **02 định dạng**: ảnh `.png` để hiển thị trực tiếp trên GitHub/báo cáo và file nguồn chỉnh sửa `.puml`/`.drawio`):
+Cấu trúc thư mục tài liệu chuẩn của dự án **ThatSon Trails** (mỗi sơ đồ giữ gọn **02 định dạng**: ảnh `.png` để hiển thị trực tiếp trên GitHub/báo cáo và file nguồn chỉnh sửa `.puml`/`.drawio`):
 
 ```text
 docs/

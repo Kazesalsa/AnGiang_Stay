@@ -5,7 +5,6 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import clsx from "clsx";
 import {
-  Compass,
   LayoutDashboard,
   LogOut,
   Menu,
@@ -13,6 +12,7 @@ import {
   User as UserIcon,
   X,
 } from "lucide-react";
+import { BrandLogo } from "@/components/ui/BrandLogo";
 import { useAuth } from "@/lib/auth-context";
 
 interface SiteHeaderProps {
@@ -70,40 +70,13 @@ export function SiteHeader({ solid = false }: SiteHeaderProps) {
         "fixed top-0 inset-x-0 z-50 transition-all duration-400 ease-out",
         scrolled
           ? "bg-white/95 backdrop-blur-md shadow-[0_2px_20px_rgba(0,0,0,0.08)] border-b border-black/5"
-          : "bg-gradient-to-b from-black/45 to-transparent"
+          : "bg-gradient-to-b from-black/50 to-transparent"
       )}
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-4">
         {/* Brand */}
-        <Link href="/" className="flex items-center gap-3 group shrink-0">
-          <span
-            className={clsx(
-              "w-10 h-10 rounded-full flex items-center justify-center border transition-all duration-300",
-              scrolled
-                ? "bg-[#1c3d31] text-[#f0d870] border-[#1c3d31]"
-                : "bg-white/15 text-[#f0d870] border-white/30 backdrop-blur-sm group-hover:bg-[#d4af37] group-hover:text-[#122a21]"
-            )}
-          >
-            <Compass className="w-5 h-5" />
-          </span>
-          <div className="flex flex-col leading-tight">
-            <span
-              className={clsx(
-                "font-serif text-lg font-bold tracking-tight transition-colors",
-                scrolled ? "text-[#1c3d31]" : "text-white"
-              )}
-            >
-              AnGiang<span className="text-[#d4af37] italic">Stay</span>
-            </span>
-            <span
-              className={clsx(
-                "text-[10px] uppercase tracking-[0.18em] font-medium",
-                scrolled ? "text-[#6b7280]" : "text-white/75"
-              )}
-            >
-              ThatSon Local
-            </span>
-          </div>
+        <Link href="/" aria-label="ThatSon Trails Trang chủ" className="shrink-0">
+          <BrandLogo variant={scrolled ? "dark" : "light"} layout="horizontal" />
         </Link>
 
         {/* Desktop Nav */}

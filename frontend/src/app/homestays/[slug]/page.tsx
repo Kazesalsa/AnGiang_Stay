@@ -2,30 +2,26 @@ import type { Metadata } from "next";
 import { cache, Suspense } from "react";
 import { notFound } from "next/navigation";
 import { HomestayDetailClient } from "@/components/homestay/HomestayDetailClient";
-import { buildFallbackHomestayDetail } from "@/lib/fallback-data";
-import { getHomestayImage } from "@/lib/media";
+import { SERVER_API_BASE_URL } from "@/lib/api";
+import { getHomestayAddress, getHomestayImage } from "@/lib/media";
 import type { HomestayDetail } from "@/types/api";
 
-const API_URL = (process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8080").replace(
-  "://localhost",
-  "://127.0.0.1"
-);
 const SITE_URL = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
 
 const fetchHomestay = cache(async (slug: string): Promise<HomestayDetail | null> => {
   try {
     const res = await fetch(
-      `${API_URL}/api/v1/public/homestays/slug/${encodeURIComponent(slug)}`,
-      { cache: "no-store", signal: AbortSignal.timeout(1200) }
+      `${SERVER_API_BASE_URL}/api/v1/public/homestays/slug/${encodeURIComponent(slug)}`,
+      { cache: "no-store", signal: AbortSignal.timeout(3000) }
     );
     if (res.ok) {
       const json = await res.json();
       if (json?.data) return json.data as HomestayDetail;
     }
   } catch {
-    // fallback below
+    return null;
   }
-  return buildFallbackHomestayDetail(slug);
+  return null;
 });
 
 export async function generateMetadata({
@@ -41,15 +37,20 @@ export async function generateMetadata({
     (min, rt) => Math.min(min, rt.basePrice),
     Infinity
   );
+  const address = getHomestayAddress(hs.id, hs.zoneName);
+  const priceLabel = Number.isFinite(minPrice)
+    ? `${minPrice.toLocaleString("vi-VN")} ₫/đêm`
+    : "ưu đãi";
 
   return {
     title: `${hs.name} — ${hs.zoneName}`,
-    description: `Đặt phòng tại ${hs.name} (${hs.zoneName}). Giá từ ${
-      Number.isFinite(minPrice) ? `${minPrice.toLocaleString("vi-VN")} ₫/đêm` : "ưu đãi"
-    }, lịch phòng real-time, thanh toán PayOS VietQR và hợp đồng điện tử PDF.`,
+    description: `Đặt phòng tại ${hs.name} (${address}). Giá từ ${priceLabel}.`,
     openGraph: {
-      title: `${hs.name} | AnGiangStay`,
-      description: `Homestay tại ${hs.zoneName} • Đánh giá ${hs.avgRating}/5 (${hs.reviewCount} lượt).`,
+      title: `${hs.name} | ThatSon Trails`,
+      description:
+        hs.reviewCount > 0
+          ? `${address} • Đánh giá ${hs.avgRating}/5 (${hs.reviewCount} lượt).`
+          : `${address} • Giá phòng từ ${priceLabel}.`,
       url: `${SITE_URL}/homestays/${hs.slug}`,
       images: [{ url: getHomestayImage(hs.slug) }],
     },
@@ -73,6 +74,7 @@ export default async function HomestayDetailPage({
     image: getHomestayImage(homestay.slug),
     address: {
       "@type": "PostalAddress",
+      streetAddress: getHomestayAddress(homestay.id, homestay.zoneName),
       addressLocality: homestay.zoneName,
       addressRegion: "An Giang",
       addressCountry: "VN",

@@ -1,4 +1,4 @@
-# Class Diagram — Hệ thống Đặt phòng Homestay & Du lịch Bản địa (AnGiangStay)
+# Class Diagram — Hệ thống Đặt phòng Homestay & Du lịch Bản địa (ThatSon Trails)
 
 > **Bối cảnh phân quyền:** Đã bỏ vai trò Lễ tân (`RECEPTIONIST`). Hệ thống sử dụng đúng **03 Role**: `CUSTOMER`, `HOST` (tự check-in/check-out), `ADMIN`.
 

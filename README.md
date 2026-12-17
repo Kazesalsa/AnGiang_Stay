@@ -1,43 +1,64 @@
-# AnGiangStay / ThatSonLocal — Nền tảng TMĐT Đặt phòng Homestay & Trải nghiệm Du lịch Bản địa An Giang
+# ThatSon Trails — Nền tảng TMĐT Đặt phòng Homestay & Trải nghiệm Du lịch Bản địa An Giang
 
 Dự án cuối kỳ môn **Thương mại điện tử (`ECOM430984`)**.
 - **Mô hình:** O2O (Online-to-Offline) kết hợp Marketplace đa bên (B2B2C).
-- **03 Role hệ thống:** `CUSTOMER`, `HOST` *(tự vận hành cả Check-in/Check-out, không tách Lễ tân)*, `ADMIN`.
+- **03 Role hệ thống:** `CUSTOMER`, `HOST` *(tự vận hành Check-in/Check-out)*, `ADMIN`.
 - **04 Phân khu An Giang:** `CHAU_DOC`, `TINH_BIEN`, `TRI_TON`, `LONG_XUYEN` (15 Homestay, 40 phòng vật lý, 15 trải nghiệm bản địa).
 
 ## Cấu trúc thư mục
 
 ```text
 TMDT/
-├── backend/            # (SV1) Java Spring Boot 3 (Maven + Dockerfile) + PostgreSQL + WebSocket + QR
-├── frontend/           # (SV2) Frontend UI/UX + SEO + Leaflet OSM + Tracking SDK + ECharts Dashboard
-├── data-seed/          # (SV3) Script sinh dữ liệu 02 quý (01/01–30/06/2026) + 20 đơn demo (12/2026)
-├── deploy/aws/         # Cấu hình deploy lên AWS (EC2 Docker Compose + Nginx hỗ trợ WebSocket & Healthcheck)
-├── docs/               # Tài liệu ERD, API Contract, Kịch bản Demo 7 bước
-└── docker-compose.yml  # Local: PostgreSQL 16 (hỗ trợ btree_gist)
+├── backend/            # Java 17 + Spring Boot 3.4 + PostgreSQL 16 + Flyway + PayOS VietQR + SMTP
+├── frontend/           # Next.js 15 (App Router, Standalone) + Tailwind v4 + Leaflet OSM + Apache ECharts BI
+├── data-seed/          # Khởi tạo danh mục thực tế An Giang (4 phân khu, 12 danh thắng, 15 Homestay thật)
+├── deploy/aws/         # Trọn bộ Docker Compose Production trên AWS EC2 (Postgres + Backend + Frontend + Nginx)
+├── docs/               # Tài liệu ERD, Class Diagram, Use Case, KPI Dictionary
+└── docker-compose.yml  # Local: PostgreSQL 16
 ```
 
-## Chạy nhanh môi trường Local
+## 1. Chạy môi trường Local
 
-1. Khởi động PostgreSQL 16:
+1. Khởi động PostgreSQL 16 & khởi tạo danh mục An Giang:
    ```bash
-   # Nếu đã cài docker-compose plugin:
    docker compose up -d
-
-   # Hoặc chạy trực tiếp bằng docker:
-   docker run -d --name angiangstay-postgres --restart unless-stopped \
-     -e POSTGRES_DB=angiangstay -e POSTGRES_USER=angiangstay \
-     -e POSTGRES_PASSWORD=angiangstay_dev_password -e TZ=Asia/Ho_Chi_Minh \
-     -p 5432:5432 -v angiangstay_postgres_data:/var/lib/postgresql/data \
-     postgres:16-alpine
+   python3 data-seed/seed_data.py --load-db
    ```
-2. Sao chép file cấu hình môi trường và điền thông tin SMTP (`MAIL_HOST`, `MAIL_USERNAME`, `MAIL_PASSWORD`):
+2. Cấu hình và chạy Backend Spring Boot:
    ```bash
    cp backend/.env.example backend/.env
+   cd backend && mvn spring-boot:run
    ```
-3. Chạy Backend Spring Boot:
+3. Chạy Frontend Next.js:
    ```bash
-   cd backend
-   mvn spring-boot:run
+   cd frontend
+   npm install
+   npm run dev
    ```
-4. Xem tài liệu API (Swagger UI): `http://localhost:8080/swagger-ui.html`
+
+## 2. Deploy trọn bộ lên AWS EC2 (Docker Compose)
+
+Kiến trúc Production chạy 4 container trên cùng mạng nội bộ `thatson-net` (chỉ mở cổng `80`/`443` qua Nginx, PostgreSQL khóa nội bộ):
+- **`thatson-nginx`**: Reverse Proxy cổng `80` (điều phối `/` → Next.js Frontend, `/api/` & `/ws/` → Spring Boot Backend, bật Gzip & Cache ảnh).
+- **`thatson-frontend`**: Next.js 15 Standalone SSR (`INTERNAL_API_URL=http://backend:8080`).
+- **`thatson-backend`**: Spring Boot 3.4 (`SPRING_PROFILES_ACTIVE=prod`, tự chạy Flyway `V1`–`V4`).
+- **`thatson-postgres`**: PostgreSQL 16 Alpine + persistent volume `postgres_prod_data`.
+
+### Các bước triển khai trên AWS EC2 (Ubuntu 22.04 / 24.04)
+
+```bash
+# 1. Mở Inbound Security Group trên AWS EC2: TCP 22 (SSH), TCP 80 (HTTP), TCP 443 (HTTPS)
+
+# 2. Clone source & tạo file biến môi trường production
+git clone https://github.com/Kazesalsa/AnGiang_Stay.git
+cd AnGiang_Stay
+cp deploy/aws/.env.prod.example deploy/aws/.env.prod
+nano deploy/aws/.env.prod   # Điền IP public EC2 (hoặc domain), DB_PASSWORD, JWT_SECRET, PAYOS_*, MAIL_*
+
+# 3. Khởi chạy toàn bộ hệ thống + nạp dữ liệu khởi tạo lần đầu (--seed)
+chmod +x deploy/aws/deploy-ec2.sh
+./deploy/aws/deploy-ec2.sh --seed
+
+# (Các lần cập nhật code sau chỉ cần chạy lại không kèm --seed):
+./deploy/aws/deploy-ec2.sh
+```

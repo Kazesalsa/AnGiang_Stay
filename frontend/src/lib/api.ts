@@ -28,7 +28,15 @@ import type {
 } from "@/types/api";
 
 export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
+  process.env.NEXT_PUBLIC_API_URL !== undefined
+    ? process.env.NEXT_PUBLIC_API_URL
+    : "http://localhost:8081";
+
+export const SERVER_API_BASE_URL = (
+  process.env.INTERNAL_API_URL ||
+  process.env.NEXT_PUBLIC_API_URL ||
+  "http://127.0.0.1:8081"
+).replace("://localhost", "://127.0.0.1");
 
 const TOKEN_STORAGE_KEY = "ag_access_token";
 
@@ -301,8 +309,10 @@ export const api = {
     homestays: (params?: {
       status?: ApprovalStatus;
       zoneCode?: ZoneCode;
+      q?: string;
       page?: number;
       size?: number;
+      limit?: number;
     }) =>
       request<PageResponse<HomestaySummary>>(
         `/api/v1/admin/homestays${buildQuery(params || {})}`
@@ -312,7 +322,13 @@ export const api = {
         `/api/v1/admin/homestays/${homestayId}/approval${buildQuery({ status })}`,
         { method: "PATCH" }
       ),
-    payouts: (params?: { status?: PayoutStatus; page?: number; size?: number }) =>
+    payouts: (params?: {
+      status?: PayoutStatus;
+      q?: string;
+      page?: number;
+      size?: number;
+      limit?: number;
+    }) =>
       request<PageResponse<Payout>>(
         `/api/v1/admin/payouts${buildQuery(params || {})}`
       ),
@@ -349,7 +365,14 @@ export const api = {
       }),
     deleteBlog: (id: number) =>
       request<void>(`/api/v1/admin/blogs/${id}`, { method: "DELETE" }),
-    users: (params?: { role?: Role; page?: number; size?: number }) =>
+    users: (params?: {
+      role?: Role;
+      locked?: boolean;
+      q?: string;
+      page?: number;
+      size?: number;
+      limit?: number;
+    }) =>
       request<PageResponse<UserProfile>>(
         `/api/v1/admin/users${buildQuery(params || {})}`
       ),

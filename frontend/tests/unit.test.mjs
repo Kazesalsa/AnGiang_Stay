@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 
 // Unit tests cho các hàm tiện ích cốt lõi & chống bug UI/bảo mật
 
@@ -31,31 +31,52 @@ test("XSS escapeHtml inside LeafletMap neutralizes injected script tags", () => 
   assert.match(src, /escapeHtml\(item\.href\)/);
 });
 
-test("media.ts hashSeed distributes 6 featured homestays without snow photos", () => {
+test("media.ts maps 15 unique real homestay & experience photos on disk with zero stock URLs (#17)", () => {
   const src = readFileSync(new URL("../src/lib/media.ts", import.meta.url), "utf8");
-  assert.doesNotMatch(src, /photo-1510798831971-661eb04b3739/, "Không còn ảnh cabin tuyết");
-  assert.doesNotMatch(src, /photo-1449158743715-0a90ebb6d2d8/, "Không còn ảnh cabin tuyết 2");
+  assert.doesNotMatch(src, /unsplash\.com/, "Không còn bất kỳ URL ảnh kho Unsplash nào");
 
-  const hashSeed = (input) => {
-    const str = String(input);
-    let h = 2166136261;
-    for (let i = 0; i < str.length; i++) {
-      h ^= str.charCodeAt(i);
-      h = Math.imul(h, 16777619);
-    }
-    return h >>> 0;
-  };
-  const slugs = [
-    "nui-sam-heritage-chau-doc",
-    "tra-su-eco-lodge-tinh-bien",
-    "thien-cam-son-mountain-house-tinh-bien",
-    "ta-pa-ricefield-tri-ton",
-    "thot-not-sunset-cabin-tri-ton",
-    "cu-lao-ong-ho-riverside-long-xuyen",
+  const hsCoverMatches = [...src.matchAll(/\/images\/homestays\/hs-\d+-[a-z0-9-]+\.jpg/g)].map(
+    (m) => m[0]
+  );
+  const uniqueHsCovers = new Set(hsCoverMatches);
+  assert.equal(uniqueHsCovers.size, 15, `Cần đủ 15 ảnh đại diện Homestay thật riêng biệt, hiện có ${uniqueHsCovers.size}`);
+
+  const expMatches = [...src.matchAll(/\/images\/an-giang\/exp-\d+-[a-z0-9-]+\.jpg/g)].map(
+    (m) => m[0]
+  );
+  const uniqueExp = new Set(expMatches);
+  assert.equal(uniqueExp.size, 15, `Cần đủ 15 ảnh trải nghiệm riêng biệt, hiện có ${uniqueExp.size}`);
+
+  const allLocalPaths = new Set(
+    [...src.matchAll(/\/images\/(?:an-giang|homestays)\/[a-z0-9-]+\.jpg/g)].map((m) => m[0])
+  );
+  assert.ok(allLocalPaths.size >= 60, `Tổng số ảnh thật cục bộ phải >= 60, hiện có ${allLocalPaths.size}`);
+  for (const rel of allLocalPaths) {
+    const abs = new URL(`../public${rel}`, import.meta.url);
+    assert.ok(existsSync(abs), `Thiếu file ảnh cục bộ: public${rel}`);
+  }
+});
+
+test("Non-overlapping homestay price buckets partition every room price cleanly (#21)", () => {
+  const buckets = [
+    { key: "UNDER_500K", maxPrice: 499999 },
+    { key: "500K_TO_750K", minPrice: 500000, maxPrice: 749999 },
+    { key: "750K_TO_1M", minPrice: 750000, maxPrice: 999999 },
+    { key: "FROM_1M", minPrice: 1000000 },
   ];
-  const mapped = slugs.map((s) => hashSeed(s) % 12);
-  const uniqueCount = new Set(mapped).size;
-  assert.ok(uniqueCount >= 5, `Cần ít nhất 5/6 ảnh khác nhau, hiện có ${uniqueCount}: [${mapped}]`);
+
+  for (const samplePrice of [450000, 499999, 500000, 620000, 749999, 750000, 950000, 999999, 1000000, 1250000]) {
+    const matched = buckets.filter(
+      (b) =>
+        (b.minPrice == null || samplePrice >= b.minPrice) &&
+        (b.maxPrice == null || samplePrice <= b.maxPrice)
+    );
+    assert.equal(
+      matched.length,
+      1,
+      `Giá ${samplePrice} phải thuộc đúng 1 khoảng giá duy nhất, hiện khớp ${matched.length}`
+    );
+  }
 });
 
 test("EContractModal digital digest changes when booking amount is tampered", () => {

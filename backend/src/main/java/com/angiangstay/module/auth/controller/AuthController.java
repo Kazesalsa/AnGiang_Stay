@@ -69,11 +69,15 @@ public class AuthController {
     @GetMapping("/api/v1/admin/users")
     public ResponseEntity<ApiResponse<PageResponse<UserProfileResponse>>> listUsers(
             @RequestParam(required = false) Role role,
+            @RequestParam(required = false) Boolean locked,
+            @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) Integer limit
     ) {
-        Pageable pageable = PageRequest.of(page, Math.min(size, 100), Sort.by(Sort.Direction.DESC, "createdAt"));
-        return ResponseEntity.ok(ApiResponse.ok(PageResponse.from(authService.listUsers(role, pageable))));
+        int pageSize = Math.max(1, Math.min(limit != null ? limit : size, 100));
+        Pageable pageable = PageRequest.of(Math.max(0, page), pageSize, Sort.by(Sort.Direction.DESC, "createdAt"));
+        return ResponseEntity.ok(ApiResponse.ok(PageResponse.from(authService.listUsers(role, locked, q, pageable))));
     }
 
     @PatchMapping("/api/v1/admin/users/{id}/lock")

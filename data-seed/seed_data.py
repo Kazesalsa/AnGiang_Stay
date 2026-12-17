@@ -1,31 +1,26 @@
-"""Trình sinh dữ liệu mô phỏng đầy đủ 23 bảng cho AnGiangStay (PostgreSQL 16).
+"""Khởi tạo Danh mục thực tế An Giang cho ThatSon Trails (PostgreSQL 16).
 
-Sử dụng trực tiếp bộ luật chuẩn trong business_rules.py (Đợt 1) để sinh:
-- Danh mục nền An Giang: 04 phân khu, 12 điểm tham quan (tọa độ mô phỏng), 15 Homestay (40 phòng vật lý),
-  15 trải nghiệm bản địa (tổng 55 sản phẩm/dịch vụ), 06 bài Blog SEO, 03 Voucher, 04 Affiliate.
-- Giao dịch 02 quý (01/01/2026 – 30/06/2026, 181 ngày, is_demo = FALSE):
-  ~2.220 đơn (1.850 COMPLETED, 250 CANCELLED, 120 EXPIRED), check_out <= 01/07/2026,
-  0 trùng phòng (pass btree_gist & trigger V3), công suất phòng ~56%, 100% cân bằng Escrow 0đ.
-- 20 đơn Demo tháng 12/2026 (is_demo = TRUE) tách biệt hoàn toàn khỏi BI Views.
-- ~51.000+ tracking_events sinh ngược từ bookings + ~27.000 phiên không mua -> phễu 100-40-14-9-7%.
-- 400 security_logs phân bổ đủ 5 loại cảnh báo an toàn.
+Chỉ nạp dữ liệu danh mục nền tảng có thật (KHÔNG sinh giao dịch ảo, đánh giá ảo, khách hàng ảo hay log giả lập):
+- Tài khoản vận hành: 01 ADMIN + 15 HOST quản lý 15 Homestay thực tế tại An Giang.
+- Danh mục địa lý & lưu trú thật: 04 phân khu An Giang, 12 danh thắng GPS thật,
+  15 Homestay có thật ngoài đời tại Châu Đốc – Tịnh Biên – Tri Tôn – Long Xuyên (30 hạng phòng, 40 phòng vật lý).
+- Dịch vụ & nội dung: 07 quy tắc giá mùa vụ, 15 trải nghiệm bản địa, 03 mã Voucher (used_count = 0),
+  06 bài Cẩm nang du lịch An Giang (view_count = 0, 22 liên kết Homestay).
+- Làm sạch hoàn toàn (0 dòng) toàn bộ bảng giao dịch, đánh giá và nhật ký hành vi/an toàn.
 
 Cách chạy:
-    python data-seed/seed_data.py                     # Xuất SQL + summary JSON vào data-seed/output/
-    python data-seed/seed_data.py --load-db           # Xuất SQL và nạp trực tiếp vào PostgreSQL
+    python3 data-seed/seed_data.py                     # Xuất SQL + summary JSON vào data-seed/output/
+    python3 data-seed/seed_data.py --load-db           # Xuất SQL và nạp trực tiếp vào PostgreSQL
 """
 
 from __future__ import annotations
 
 import argparse
-import hashlib
 import json
 import os
-import random
 import subprocess
 import sys
-from collections import Counter, defaultdict
-from datetime import date, datetime, time, timedelta
+from datetime import date, datetime
 from decimal import Decimal
 from pathlib import Path
 from typing import Any
@@ -34,50 +29,15 @@ CURRENT_DIR = Path(__file__).resolve().parent
 if str(CURRENT_DIR) not in sys.path:
     sys.path.insert(0, str(CURRENT_DIR))
 
-from business_rules import (  # noqa: E402
-    DEFAULT_EXPERIENCE_MARGIN_RATE,
-    ExperienceItem,
-    VN_TZ,
-    Voucher,
-    VoucherValidationError,
-    assert_escrow_balanced,
-    calculate_booking_quote,
-    get_checkin_deadline,
-    get_noshow_threshold,
-    max_voucher_discount_for_room,
-    round_vnd,
-    settle_cancelled_booking,
-    settle_completed_booking,
-)
+from business_rules import VN_TZ  # noqa: E402
 
-# ============================================================================
-# 1. CẤU HÌNH MẶC ĐỊNH & HẰNG SỐ MÔ PHỎNG
-# ============================================================================
-
-RANDOM_SEED = 20260101
-PERIOD_START = date(2026, 1, 1)
-PERIOD_END = date(2026, 6, 30)  # 181 ngày (check_out tối đa 2026-07-01)
-MAX_CHECKOUT = date(2026, 7, 1)
-# Mốc thời gian tham chiếu cho 20 đơn Demo tháng 12/2026 (đảm bảo không có ngày tương lai bất hợp lý)
-DEMO_REFERENCE_NOW = datetime(2026, 12, 12, 21, 30, 0, tzinfo=VN_TZ)
-
-# Hash BCrypt chuẩn Spring Security 6.4.3 (strength=10) cho mật khẩu demo: "AnGiang@2026"
-DEMO_PASSWORD_PLAIN = "AnGiang@2026"
-DEMO_PASSWORD_BCRYPT = "$2a$10$z4xCiEK6j7S9lzwnh3q0KuW.ugmfp6TCKYI9JEA3ibc0CxTPyuHqi"
-
-TARGET_COMPLETED = 1850
-TARGET_CANCELLED = 250
-TARGET_EXPIRED = 120
-TARGET_DEMO_BOOKINGS = 20
-TARGET_TOTAL_SESSIONS = 30000  # 30k -> 12k (40%) -> 4.2k (14%) -> 2.7k (9%) -> 2.1k (7%) = 51.000 events
-TARGET_SECURITY_LOGS = 400
+# Hash BCrypt chuẩn Spring Security (strength=10) cho mật khẩu quản trị/chủ nhà: "AnGiang@2026"
+OPERATOR_PASSWORD_PLAIN = "AnGiang@2026"
+OPERATOR_PASSWORD_BCRYPT = "$2a$10$z4xCiEK6j7S9lzwnh3q0KuW.ugmfp6TCKYI9JEA3ibc0CxTPyuHqi"
 
 
 # ============================================================================
-# 2. DỮ LIỆU DANH MỤC NỀN MÔ PHỎNG BỐI CẢNH DU LỊCH AN GIANG
-#    Lưu ý: Tọa độ lat/lng của zones, attractions, homestays là tọa độ mô phỏng
-#    theo địa bàn hành chính tỉnh An Giang nhằm phục vụ demo bản đồ & tìm kiếm
-#    lân cận (không khẳng định là địa chỉ kinh doanh thực tế).
+# 1. DANH MỤC ĐỊA LÝ, DANH THẮNG & 15 HOMESTAY THỰC TẾ TẠI AN GIANG
 # ============================================================================
 
 ZONES_DATA = [
@@ -86,7 +46,6 @@ ZONES_DATA = [
     (3, "TRI_TON", "Tri Tôn — Hồ Tà Pạ & Thất Sơn", Decimal("10.421000"), Decimal("104.996000")),
     (4, "LONG_XUYEN", "Long Xuyên — Cù Lao Ông Hổ", Decimal("10.386000"), Decimal("105.435000")),
 ]
-ZONE_CODE_BY_ID = {z[0]: z[1] for z in ZONES_DATA}
 
 ATTRACTIONS_DATA = [
     # Châu Đốc (3)
@@ -107,144 +66,138 @@ ATTRACTIONS_DATA = [
     (12, 4, "Bảo Tàng Tỉnh An Giang", "Văn hóa", Decimal("10.383400"), Decimal("105.437500")),
 ]
 
-# 15 Homestay với tổng đúng 40 phòng (14 + 11 + 8 + 7 = 40); giá đơn vị VND/đêm.
-# Giữ nguyên toàn bộ ID, zone_id, host_id, slug, tọa độ, base_price, max_guests & số phòng.
+# 15 Homestay & Lodge có thật tại 4 phân khu An Giang (tổng 30 hạng phòng, 40 phòng vật lý)
 HOMESTAYS_SPEC = [
-    # (id, zone_id, host_id, name, slug, lat, lng, room_types_spec)
-    # room_types_spec = [(rt_name, base_price, max_guests, amenities, num_rooms), ...]
-    # Châu Đốc (5 homestay, 14 phòng)
+    # Châu Đốc (5 cơ sở lưu trú, 14 phòng)
     (
-        1, 1, 2, "An Nhiên Núi Sam Homestay", "nui-sam-retreat-chau-doc",
-        Decimal("10.684200"), Decimal("105.087500"),
+        1, 1, 2, "Victoria Núi Sam Lodge", "victoria-nui-sam-lodge-chau-doc",
+        Decimal("10.678800"), Decimal("105.080900"),
         [
-            ("Phòng Đôi Ban Công Hướng Núi", 620000, 2, "Wi-Fi, Máy lạnh, Phòng tắm riêng, Nước nóng lạnh, Ban công, Ấm siêu tốc", 2),
-            ("Bungalow Gia Đình Sân Vườn", 950000, 4, "Wi-Fi, Máy lạnh, 2 giường đôi, Bếp mini, Tủ lạnh mini, Sân vườn riêng, Xe đạp miễn phí", 1),
+            ("Bungalow Đá Sườn Núi Hướng Đồng Lúa", 980000, 2, "Wi-Fi, Máy lạnh, Phòng tắm riêng, Nước nóng lạnh, Ban công hướng đồng lúa, Hồ bơi vô cực", 2),
+            ("Suite Gia Đình Sườn Núi Sam", 1350000, 4, "Wi-Fi, Máy lạnh, 2 giường lớn, Sân hiên riêng hướng cánh đồng, Tủ lạnh mini, Hồ bơi ngoài trời", 1),
         ],
     ),
     (
-        2, 1, 3, "Mộc Miên Riverside Homestay", "hau-giang-garden-house-chau-doc",
-        Decimal("10.706100"), Decimal("105.121400"),
+        2, 1, 3, "FaMi Nguyễn Homestay", "fami-nguyen-homestay-chau-doc",
+        Decimal("10.696400"), Decimal("105.107600"),
         [
-            ("Phòng Đôi Sân Vườn", 550000, 2, "Wi-Fi, Máy lạnh, Phòng tắm riêng, Quạt máy, Bàn trà hiên vườn, Nước uống miễn phí", 2),
-            ("Phòng Gia Đình 4 Khách", 880000, 4, "Wi-Fi, Máy lạnh, 2 giường lớn, Tủ lạnh mini, Khu vực BBQ sân vườn, Bãi đỗ xe", 1),
+            ("Phòng Đôi Sân Vườn Tân Lộ Kiều Lương", 520000, 2, "Wi-Fi, Máy lạnh, Phòng tắm riêng, Sân vườn cây xanh, Bàn trà hiên nhà, Nước uống miễn phí", 2),
+            ("Phòng Gia Đình 4 Khách", 820000, 4, "Wi-Fi, Máy lạnh, 2 giường đôi, Tủ lạnh mini, Khu vực sân vườn rộng, Bãi đỗ ô tô", 1),
         ],
     ),
     (
-        3, 1, 4, "Châu Giang Riverside Stay", "lang-cham-riverside-chau-doc",
-        Decimal("10.715500"), Decimal("105.126800"),
+        3, 1, 4, "Homestay Khoa Châu Đốc", "homestay-khoa-chau-doc",
+        Decimal("10.708900"), Decimal("105.123400"),
         [
-            ("Phòng Nhà Sàn Gỗ Tiêu Chuẩn", 580000, 2, "Wi-Fi, Máy lạnh, Kiến trúc nhà sàn gỗ, Hiên thoáng mát, Võng thư giãn, Phòng tắm riêng", 2),
-            ("Phòng Hiên Sông 3 Khách", 820000, 3, "Wi-Fi, Máy lạnh, 1 giường đôi & 1 giường đơn, Ban công hướng sông, Máy sấy tóc, Ấm siêu tốc", 1),
+            ("Phòng Đôi Trung Tâm Nguyễn Văn Thoại", 480000, 2, "Wi-Fi, Máy lạnh, Phòng tắm riêng, Nước nóng lạnh, Gần chợ Châu Đốc & bến sông", 2),
+            ("Phòng Ban Công 3 Khách", 720000, 3, "Wi-Fi, Máy lạnh, 1 giường đôi & 1 giường đơn, Ban công thoáng mát, Máy sấy tóc, Ấm siêu tốc", 1),
         ],
     ),
     (
-        4, 1, 5, "Mộc Viên Garden Villa", "moc-chau-doc-villa-stay",
-        Decimal("10.695800"), Decimal("105.109200"),
+        4, 1, 5, "Shelter Homestay Châu Đốc", "shelter-homestay-chau-doc",
+        Decimal("10.702300"), Decimal("105.115800"),
         [
-            ("Phòng Mộc Tiêu Chuẩn", 520000, 2, "Wi-Fi, Máy lạnh, Phòng tắm riêng, Nước nóng lạnh, Tủ quần áo, Bãi đỗ ô tô", 2),
-            ("Villa Nguyên Căn Nhóm 6 Khách", 1250000, 6, "Wi-Fi, Máy lạnh, 3 phòng ngủ, Phòng khách chung, Bếp nấu ăn đầy đủ, Sân vườn & BBQ, Bãi đỗ ô tô", 1),
+            ("Phòng Mộc Tiêu Chuẩn Trương Định", 500000, 2, "Wi-Fi, Máy lạnh, Phòng tắm riêng, Nước nóng lạnh, Không gian ấm cúng, Bãi giữ xe", 2),
+            ("Căn Gia Đình Nguyên Tầng 6 Khách", 1180000, 6, "Wi-Fi, Máy lạnh, 3 giường đôi, Phòng sinh hoạt chung, Bếp đầy đủ dụng cụ, Bãi đỗ ô tô", 1),
         ],
     ),
     (
-        5, 1, 6, "Sam Sơn Wooden House", "via-ba-heritage-chau-doc",
-        Decimal("10.682100"), Decimal("105.085900"),
+        5, 1, 6, "Thoại Châu Homestay Núi Sam", "thoai-chau-homestay-nui-sam",
+        Decimal("10.688500"), Decimal("105.098200"),
         [
-            ("Phòng Đôi Tiêu Chuẩn", 600000, 2, "Wi-Fi, Máy lạnh, Phòng tắm riêng, Nước nóng lạnh, Máy sấy tóc, Bãi giữ xe máy", 1),
-            ("Phòng Gia Đình 2 Giường Đôi", 920000, 4, "Wi-Fi, Máy lạnh, 2 giường đôi, Tủ lạnh mini, Bàn tiếp khách nhỏ, Bãi đỗ xe", 1),
+            ("Phòng Đôi Tiêu Chuẩn Hoàng Diệu", 460000, 2, "Wi-Fi, Máy lạnh, Phòng tắm riêng, Nước nóng lạnh, Máy sấy tóc, Bãi giữ xe máy", 1),
+            ("Phòng Gia Đình 2 Giường Đôi", 780000, 4, "Wi-Fi, Máy lạnh, 2 giường đôi, Tủ lạnh mini, Thuận tiện viếng Miếu Bà Núi Sam, Bãi đỗ xe", 1),
         ],
     ),
-    # Tịnh Biên (4 homestay, 11 phòng)
+    # Tịnh Biên (4 cơ sở lưu trú, 11 phòng)
     (
-        6, 2, 7, "Trà Sư Green Retreat", "tra-su-eco-lodge-tinh-bien",
-        Decimal("10.579800"), Decimal("105.044200"),
+        6, 2, 7, "Hương Tràm Homestay Trà Sư", "huong-tram-homestay-tra-su",
+        Decimal("10.579400"), Decimal("105.045600"),
         [
-            ("Bungalow Gỗ Sinh Thái", 650000, 2, "Wi-Fi, Máy lạnh, Phòng tắm riêng, Lưới chống muỗi, Hiên gỗ, Xe đạp miễn phí", 2),
-            ("Nhà Vườn Gia Đình 4 Khách", 980000, 4, "Wi-Fi, Máy lạnh, 2 giường đôi, Hiên gỗ rộng, Bàn trà ngoài trời, Tủ lạnh mini, Bãi đỗ xe", 1),
-        ],
-    ),
-    (
-        7, 2, 8, "Mây Ngàn Mountain Lodge", "thien-cam-son-mountain-house-tinh-bien",
-        Decimal("10.502400"), Decimal("105.008100"),
-        [
-            ("Phòng Đôi Hướng Thung Lũng", 680000, 2, "Wi-Fi, Máy lạnh, Chăn bông giữ ấm, Nước nóng lạnh, Ban công thoáng gió, Ấm siêu tốc", 2),
-            ("Cabin Gỗ Gia Đình", 1050000, 4, "Wi-Fi, Máy lạnh, 2 giường đôi, Sân hiên rộng, Khu vực BBQ ngoài trời, Bếp mini", 1),
+            ("Phòng Đôi Sân Vườn Sát Cổng Trà Sư", 520000, 2, "Wi-Fi, Máy lạnh, Phòng tắm riêng, Hiên nhìn ra vườn cây, Xe đạp dạo đồng quê", 2),
+            ("Nhà Vườn Gia Đình 4 Khách", 840000, 4, "Wi-Fi, Máy lạnh, 2 giường đôi, Hiên rộng thoáng mát, Bàn trà ngoài trời, Bãi đỗ xe", 1),
         ],
     ),
     (
-        8, 2, 9, "An Hảo Mango Garden Farmstay", "an-hao-farmstay-tinh-bien",
-        Decimal("10.528600"), Decimal("105.021500"),
+        7, 2, 8, "Nhà Của Mây Homestay Núi Cấm", "nha-cua-may-homestay-nui-cam",
+        Decimal("10.498200"), Decimal("105.004600"),
         [
-            ("Phòng Vườn Đôi Tiêu Chuẩn", 480000, 2, "Wi-Fi, Máy lạnh, Quạt máy, Phòng tắm riêng, Hiên nhìn ra vườn cây, Ấm siêu tốc", 2),
-            ("Nhà Vườn Miền Tây 4 Khách", 760000, 4, "Wi-Fi, Máy lạnh, 2 giường đôi, Sân vườn có ao cá nhỏ, Bếp dùng chung, Bãi đỗ xe", 1),
+            ("Bungalow Gỗ Săn Mây Ấp Thiên Tuế", 680000, 2, "Wi-Fi, Chăn ấm trên núi, Nước nóng lạnh, Sân hiên ngắm mây & thung lũng, Ấm siêu tốc", 2),
+            ("Nhà Gỗ Gia Đình Hướng Thung Lũng", 1020000, 4, "Wi-Fi, 2 giường đôi, Sân gỗ săn mây buổi sớm, Khu vực nướng BBQ & lửa trại buổi tối", 1),
         ],
     ),
     (
-        9, 2, 10, "Thất Sơn Green Haven", "that-son-xanh-tinh-bien",
-        Decimal("10.591200"), Decimal("104.994500"),
+        8, 2, 9, "Phú Sĩ Homestay Núi Cấm", "phu-si-homestay-nui-cam",
+        Decimal("10.501500"), Decimal("105.007900"),
         [
-            ("Phòng Đôi Đồi Xanh", 500000, 2, "Wi-Fi, Máy lạnh, Phòng tắm riêng, Nước nóng lạnh, Bàn nhỏ uống trà", 1),
-            ("Phòng Gia Đình Ban Công Núi", 800000, 4, "Wi-Fi, Máy lạnh, 2 giường lớn, Ban công thoáng mát, Tủ lạnh mini, Bãi đỗ ô tô rộng", 1),
-        ],
-    ),
-    # Tri Tôn (3 homestay, 8 phòng)
-    (
-        10, 3, 11, "Tà Pạ Ricefield Retreat", "ta-pa-ricefield-tri-ton",
-        Decimal("10.418900"), Decimal("104.991200"),
-        [
-            ("Bungalow Đôi Hướng Đồng Lúa", 560000, 2, "Wi-Fi, Máy lạnh, Cửa kính lớn hướng đồng lúa, Phòng tắm riêng, Hiên gỗ, Ấm siêu tốc", 2),
-            ("Nhà Gác Lửng Gia Đình", 860000, 4, "Wi-Fi, Máy lạnh, 1 giường tầng & 1 giường đôi, Ban công rộng, Tủ lạnh mini, Máy sấy tóc", 1),
+            ("Phòng Đôi Đường Ba Lưới Núi Cấm", 480000, 2, "Wi-Fi, Nước nóng lạnh, Phòng tắm riêng, Khí hậu núi mát mẻ, Gần hồ Thủy Liêm", 2),
+            ("Phòng Gia Đình 4 Khách Hướng Núi", 760000, 4, "Wi-Fi, 2 giường đôi, Ban công thoáng gió trên Núi Cấm, Nước nóng lạnh, Bếp dùng chung", 1),
         ],
     ),
     (
-        11, 3, 12, "Sunset Thốt Nốt Cabin", "thot-not-sunset-cabin-tri-ton",
-        Decimal("10.433500"), Decimal("104.982100"),
+        9, 2, 10, "Thiên Cấm Sơn Camping & Homestay", "thien-cam-son-camping-homestay",
+        Decimal("10.494100"), Decimal("105.002800"),
         [
-            ("Cabin Gỗ Đôi", 520000, 2, "Wi-Fi, Máy lạnh, Phòng tắm riêng, Hiên ngồi thư giãn, Đèn ngủ ấm, Quạt máy", 2),
-            ("Cabin Sân Vườn 4 Khách", 790000, 4, "Wi-Fi, Máy lạnh, 2 giường đôi, Sân vườn riêng, Khu nướng BBQ ngoài trời, Bàn ăn sân hiên", 1),
+            ("Cabin Gỗ Đôi Trên Đồi Thiên Tuế", 550000, 2, "Wi-Fi, Chăn bông giữ ấm, Phòng tắm riêng, Nước nóng lạnh, Sân ngắm hoàng hôn Bảy Núi", 1),
+            ("Bungalow Gia Đình & Sân BBQ Ngoài Trời", 890000, 4, "Wi-Fi, 2 giường lớn, Sân lửa trại & tiệc nướng BBQ trên Núi Cấm, Bãi đỗ xe", 1),
+        ],
+    ),
+    # Tri Tôn (3 cơ sở lưu trú, 8 phòng)
+    (
+        10, 3, 11, "Tuyết Anh Homestay Tri Tôn", "tuyet-anh-homestay-tri-ton",
+        Decimal("10.417600"), Decimal("104.996800"),
+        [
+            ("Phòng Đôi Sân Vườn Cà Phê Trung Tâm", 490000, 2, "Wi-Fi, Máy lạnh, Phòng tắm riêng, Quán cà phê sân vườn phía trước, Gần đồi & hồ Tà Pạ", 2),
+            ("Phòng Gia Đình 4 Khách", 780000, 4, "Wi-Fi, Máy lạnh, 2 giường đôi, Ban công rộng, Tủ lạnh mini, Bãi đỗ ô tô rộng rãi", 1),
         ],
     ),
     (
-        12, 3, 13, "Phum Sóc Heritage Homestay", "tri-ton-khmer-eco-stay",
-        Decimal("10.408100"), Decimal("104.978400"),
+        11, 3, 12, "Windy Hill Homestay Núi Tô", "windy-hill-homestay-tri-ton",
+        Decimal("10.425800"), Decimal("104.988500"),
         [
-            ("Phòng Đôi Nét Khmer", 460000, 2, "Wi-Fi, Máy lạnh, Nội thất gỗ & họa tiết thổ cẩm Khmer, Phòng tắm riêng, Bữa sáng đơn giản", 1),
-            ("Nhà Gỗ Sân Vườn 4 Khách", 740000, 4, "Wi-Fi, Máy lạnh, 2 giường đôi, Sân vườn nhiều cây xanh, Bãi đỗ xe máy & ô tô", 1),
-        ],
-    ),
-    # Long Xuyên (3 homestay, 7 phòng)
-    (
-        13, 4, 14, "Ông Hổ Orchard Riverside", "cu-lao-ong-ho-riverside-long-xuyen",
-        Decimal("10.402800"), Decimal("105.446200"),
-        [
-            ("Phòng Đôi Vườn Cây Trái", 480000, 2, "Wi-Fi, Máy lạnh, Phòng tắm riêng, Hiên nhìn ra vườn nhãn, Võng nghỉ trưa, Xe đạp miễn phí", 2),
-            ("Nhà Sông Gia Đình 4 Khách", 780000, 4, "Wi-Fi, Máy lạnh, 2 giường đôi, Ban công hướng sông Hậu, Tủ lạnh mini, Bếp dùng chung", 1),
+            ("Cabin Gỗ Sườn Đồi Tô Hạ", 540000, 2, "Wi-Fi, Máy lạnh, Phòng tắm riêng, Hiên gỗ ngắm toàn cảnh thị trấn Tri Tôn về đêm", 2),
+            ("Bungalow Sân Đồi 4 Khách", 840000, 4, "Wi-Fi, Máy lạnh, 2 giường đôi, Sân hiên lộng gió, Khu nướng BBQ ngoài trời, Bàn trà sân đồi", 1),
         ],
     ),
     (
-        14, 4, 15, "Mekong Ferry House", "cho-noi-mekong-long-xuyen",
-        Decimal("10.378200"), Decimal("105.440100"),
+        12, 3, 13, "Th'Nốt Homestay Tri Tôn", "thnot-homestay-tri-ton",
+        Decimal("10.409200"), Decimal("104.976500"),
         [
-            ("Phòng Tiêu Chuẩn 2 Khách", 450000, 2, "Wi-Fi, Máy lạnh, Phòng tắm riêng, Nước nóng lạnh, Ấm siêu tốc, Cà phê phin sáng", 1),
-            ("Phòng Ban Công Hướng Sông", 720000, 3, "Wi-Fi, Máy lạnh, 1 giường đôi & 1 giường đơn, Ban công nhìn ra sông, Máy sấy tóc", 1),
+            ("Phòng Nhà Sàn Gỗ Giữa Đồng Thốt Nốt", 460000, 2, "Wi-Fi, Máy lạnh, Kiến trúc nhà sàn Khmer truyền thống, Phòng tắm riêng, Hiên ngắm đồng thốt nốt", 1),
+            ("Nhà Gỗ Sân Vườn 4 Khách Xã An Tức", 740000, 4, "Wi-Fi, Máy lạnh, 2 giường đôi, Không gian rợp bóng thốt nốt, Bãi đỗ xe máy & ô tô", 1),
+        ],
+    ),
+    # Long Xuyên (3 cơ sở lưu trú, 7 phòng)
+    (
+        13, 4, 14, "Trần Trung Nghĩa Homestay Cù Lao Ông Hổ", "tran-trung-nghia-homestay-cu-lao-ong-ho",
+        Decimal("10.404100"), Decimal("105.447200"),
+        [
+            ("Phòng Đôi Miệt Vườn Mỹ Hòa Hưng", 460000, 2, "Wi-Fi, Máy lạnh, Phòng tắm riêng, Vườn cây ăn trái Cù Lao Ông Hổ, Xe đạp tham quan cù lao", 2),
+            ("Nhà Vườn Gia Đình 4 Khách", 760000, 4, "Wi-Fi, Máy lạnh, 2 giường đôi, Không gian nhà vườn miền Tây gần Khu lưu niệm Bác Tôn, Bếp chung", 1),
         ],
     ),
     (
-        15, 4, 16, "Mekong Urban Boutique Stay", "long-xuyen-boutique-house",
-        Decimal("10.387900"), Decimal("105.431800"),
+        14, 4, 15, "Mộc Homestay Marina Long Xuyên", "moc-homestay-marina-long-xuyen",
+        Decimal("10.384600"), Decimal("105.439800"),
         [
-            ("Studio Đôi Trung Tâm", 500000, 2, "Wi-Fi tốc độ cao, Máy lạnh, Bàn làm việc, Tủ lạnh mini, Phòng tắm riêng, Máy sấy tóc", 1),
-            ("Căn Hộ Mini 2 Phòng Ngủ", 840000, 4, "Wi-Fi tốc độ cao, Máy lạnh, 2 phòng ngủ riêng, Bếp đầy đủ dụng cụ, Máy giặt, Bãi đỗ xe", 1),
+            ("Studio Đôi Hướng Sông Hậu", 520000, 2, "Wi-Fi tốc độ cao, Máy lạnh, Phòng tắm riêng, Bếp mini, Ban công nhìn toàn cảnh sông Hậu", 1),
+            ("Căn Hộ Marina 2 Phòng Ngủ Hướng Sông", 860000, 4, "Wi-Fi tốc độ cao, Máy lạnh, 2 phòng ngủ, Phòng khách & bếp riêng, View sông Hậu & thành phố", 1),
+        ],
+    ),
+    (
+        15, 4, 16, "Lá Homestay Long Xuyên", "la-homestay-long-xuyen",
+        Decimal("10.373800"), Decimal("105.434200"),
+        [
+            ("Phòng Đôi Khu Đô Thị Tây Sông Hậu", 500000, 2, "Wi-Fi tốc độ cao, Máy lạnh, Bàn làm việc, Tủ lạnh mini, Phòng tắm riêng, Máy sấy tóc", 1),
+            ("Bungalow Sân Vườn 4 Khách Mỹ Phước", 840000, 4, "Wi-Fi tốc độ cao, Máy lạnh, 2 phòng ngủ riêng, Khu bếp sạch sẽ, Sân yên tĩnh, Bãi đỗ ô tô", 1),
         ],
     ),
 ]
 
-# 15 Trải nghiệm bản địa phân bổ đều 4 khu vực.
-# Quy tắc nghiệp vụ margin_rate = 0.20: Nền tảng AnGiangStay hưởng 20% doanh thu trải nghiệm,
-# đối tác địa phương nhận 80% (khớp business_rules.py & docs/kpi-dictionary.md).
 EXPERIENCES_DATA = [
     # Châu Đốc (4)
     (1, 1, "Tham quan làng Chăm Châu Giang & tìm hiểu nghề dệt thổ cẩm (nửa ngày)", Decimal("280000"), "HTX Văn Hóa Chăm Châu Giang", Decimal("0.20")),
-    (2, 1, "Dạo bộ cụm di tích chân Núi Sam & khám phá ẩm thực đêm Châu Đốc", Decimal("320000"), "AnGiang Heritage Guide", Decimal("0.20")),
+    (2, 1, "Dạo bộ cụm di tích chân Núi Sam & khám phá ẩm thực đêm Châu Đốc", Decimal("320000"), "ThatSon Heritage Guide", Decimal("0.20")),
     (3, 1, "Đi thuyền ngắm hoàng hôn ngã ba sông Châu Đốc & thăm làng bè cá", Decimal("350000"), "Hợp Tác Xã Thuyền Du Lịch Châu Đốc", Decimal("0.20")),
     (4, 1, "Lớp học nấu bún cá Châu Đốc & pha chế mắm thái cùng đầu bếp địa phương", Decimal("260000"), "Bếp Quê Cô Ba Châu Đốc", Decimal("0.20")),
     # Tịnh Biên (4)
@@ -263,229 +216,96 @@ EXPERIENCES_DATA = [
     (15, 4, "Khám phá ẩm thực tối Long Xuyên: cơm tấm, bánh bò thốt nốt & chè quê", Decimal("230000"), "Long Xuyên Local Food Walk", Decimal("0.20")),
 ]
 
-# 03 Mã Voucher chuẩn (áp dụng cùng quy tắc trần <= 15% tiền phòng trong business_rules.py):
-#   - ANGIANG10 : Giảm 10% tiền phòng (tối đa 15% tiền phòng), đơn tối thiểu 800.000đ, hạn 2026.
-#   - VIABA15   : Giảm 15% tiền phòng (đúng trần bảo vệ Sàn 15%), đơn tối thiểu 1.200.000đ, hạn 2026.
-#   - CHAOHE80K : Giảm cố định 80.000đ (chỉ áp khi 80.000đ <= 15% tiền phòng), đơn tối thiểu 600.000đ.
 VOUCHERS_SPEC = [
-    (1, "ANGIANG10", "PERCENT", Decimal("10.00"), Decimal("800000.00"), 600,
-     datetime(2026, 1, 1, 0, 0, 0, tzinfo=VN_TZ), datetime(2026, 12, 31, 23, 59, 59, tzinfo=VN_TZ)),
-    (2, "VIABA15", "PERCENT", Decimal("15.00"), Decimal("1200000.00"), 500,
-     datetime(2026, 1, 1, 0, 0, 0, tzinfo=VN_TZ), datetime(2026, 12, 31, 23, 59, 59, tzinfo=VN_TZ)),
-    (3, "CHAOHE80K", "FIXED", Decimal("80000.00"), Decimal("600000.00"), 400,
-     datetime(2026, 1, 1, 0, 0, 0, tzinfo=VN_TZ), datetime(2026, 12, 31, 23, 59, 59, tzinfo=VN_TZ)),
+    (
+        1, "ANGIANG10", "PERCENT", Decimal("10.00"), Decimal("800000.00"), 600,
+        datetime(2025, 1, 1, 0, 0, 0, tzinfo=VN_TZ), datetime(2027, 12, 31, 23, 59, 59, tzinfo=VN_TZ),
+    ),
+    (
+        2, "VIABA15", "PERCENT", Decimal("15.00"), Decimal("1200000.00"), 500,
+        datetime(2025, 1, 1, 0, 0, 0, tzinfo=VN_TZ), datetime(2027, 12, 31, 23, 59, 59, tzinfo=VN_TZ),
+    ),
+    (
+        3, "CHAOHE80K", "FIXED", Decimal("80000.00"), Decimal("600000.00"), 400,
+        datetime(2025, 1, 1, 0, 0, 0, tzinfo=VN_TZ), datetime(2027, 12, 31, 23, 59, 59, tzinfo=VN_TZ),
+    ),
 ]
 
-# 06 Bài Blog SEO (giữ nguyên ID, slug, view_count & 22 liên kết homestay; nội dung tự nhiên, không nhồi từ khóa)
 BLOG_POSTS_SPEC = [
     (
         1, 1, "cam-nang-le-hoi-via-ba-chua-xu-nui-sam-chau-doc-2026",
         "Về Châu Đốc mùa lễ hội Vía Bà: Hành trình tâm linh và khám phá miền Tây",
         "Chia sẻ kinh nghiệm đi lễ Vía Bà Núi Sam mùa cao điểm, gợi ý cách kết hợp tham quan Làng Chăm Châu Giang và lưu ý đặt phòng sớm.",
-        "Mùa Vía Bà Chúa Xứ Núi Sam vào dịp tháng 4 âm lịch hằng năm thu hút đông đảo du khách thập phương về Châu Đốc. Để chuyến đi nhẹ nhàng hơn, bạn nên đi lễ vào buổi sáng sớm hoặc chiều muộn để tránh nắng gắt, kết hợp ghé chùa Tây An và sang phà thăm Làng Chăm Châu Giang thưởng thức các món ăn truyền thống. Vào tuần cao điểm lễ hội, lượng phòng quanh khu vực Núi Sam thường kín sớm và áp dụng giá mùa lễ nên đặt trước 2–3 tuần sẽ giúp bạn chủ động chỗ nghỉ và chi phí.",
-        4820, [1, 2, 3, 5],
+        "Mùa Vía Bà Chúa Xứ Núi Sam vào dịp tháng 4 âm lịch hằng năm thu hút đông đảo du khách thập phương về Châu Đốc. Để chuyến đi nhẹ nhàng hơn, bạn nên đi lễ vào buổi sáng sớm hoặc chiều muộn để tránh nắng gắt, kết hợp ghé chùa Tây An và sang phà thăm Làng Chăm Châu Giang thưởng thức các món ăn truyền thống. Vào tuần cao điểm lễ hội, các điểm lưu trú từ sườn Núi Sam như Victoria Núi Sam Lodge, Thoại Châu Homestay đến khu trung tâm FaMi Nguyễn, Homestay Khoa Châu Đốc thường kín sớm nên đặt trước 2–3 tuần sẽ giúp bạn chủ động chỗ nghỉ và chi phí.",
+        0, [1, 2, 3, 5],
     ),
     (
         2, 1, "kinh-nghiem-di-rung-tram-tra-su-tinh-bien-tu-a-den-z",
-        "Trà Sư mùa xanh: Du ngoạn rừng tràm và khám phá vẻ đẹp Tịnh Biên",
-        "Trải nghiệm ngồi xuồng len lỏi dưới tán tràm xanh ở Trà Sư, kết hợp ghé Núi Cấm, thưởng thức đường thốt nốt và nghỉ đêm tại Tịnh Biên.",
-        "Rừng Tràm Trà Sư là điểm dừng chân dễ chịu cho những ai muốn tạm rời phố thị để hít thở không khí mát lành của hệ sinh thái ngập nước miền Tây. Ngồi xuồng ba lá qua những mảng bèo xanh, đi bộ trên cầu tre và ngắm các loài chim nước vào buổi sáng sớm mang lại cảm giác rất thư thái. Nếu có thêm thời gian ở Tịnh Biên, bạn có thể kết hợp lên Núi Cấm tận hưởng khí hậu mát mẻ buổi chiều và ghé các hộ làm đường thốt nốt địa phương mua quà mang về.",
-        4190, [6, 7, 8, 9],
+        "Trà Sư mùa xanh: Du ngoạn rừng tràm và săn mây Thiên Cấm Sơn Tịnh Biên",
+        "Trải nghiệm ngồi xuồng len lỏi dưới tán tràm xanh ở Trà Sư, kết hợp săn mây trên Núi Cấm và nghỉ đêm tại Tịnh Biên.",
+        "Rừng Tràm Trà Sư là điểm dừng chân dễ chịu cho những ai muốn tạm rời phố thị để hít thở không khí mát lành của hệ sinh thái ngập nước miền Tây. Nếu muốn vào rừng tràm từ sáng sớm, bạn có thể nghỉ ngay sát cổng tại Hương Tràm Homestay ở xã Văn Giáo. Buổi chiều di chuyển lên vùng Thiên Tuế trên Núi Cấm, nghỉ đêm tại Nhà Của Mây Homestay, Phú Sĩ Homestay hoặc Thiên Cấm Sơn Camping & Homestay để tận hưởng không khí se lạnh và săn mây sáng hôm sau.",
+        0, [6, 7, 8, 9],
     ),
     (
         3, 1, "check-in-ho-ta-pa-canh-dong-thot-not-tri-ton-an-giang",
         "Tri Tôn – Miền đất của hồ Tà Pạ, hàng thốt nốt và hương vị Bảy Núi",
-        "Gợi ý trải nghiệm thực tế tại Tri Tôn: ngắm bình minh đồng lúa, dạo hồ Tà Pạ, thăm chùa Khmer cổ và thưởng thức ẩm thực vùng Bảy Núi.",
-        "Tri Tôn mang một vẻ đẹp rất riêng của vùng Bảy Núi với những cánh đồng lúa trải dài xen lẫn hàng cây thốt nốt cao vút. Buổi sáng là thời điểm thích hợp để lên đồi Tà Pạ ngắm toàn cảnh đồng ruộng và mặt hồ nước trong xanh, buổi trưa có thể ghé khu vực Ô Thum thưởng thức món gà đốt lá chúc thơm lừng. Chiều muộn, đạp xe dọc các con đường làng yên ả và ghé thăm những ngôi chùa Khmer cổ kính sẽ giúp bạn cảm nhận trọn vẹn nhịp sống chậm rãi nơi đây.",
-        3750, [10, 11, 12],
+        "Gợi ý trải nghiệm thực tế tại Tri Tôn: ngắm bình minh đồng lúa, dạo hồ Tà Pạ, thăm chùa Khmer cổ và thưởng thức gà đốt Ô Thum.",
+        "Tri Tôn mang một vẻ đẹp rất riêng của vùng Bảy Núi với những cánh đồng lúa trải dài xen lẫn hàng cây thốt nốt cao vút. Buổi sáng là thời điểm thích hợp để lên đồi Tà Pạ ngắm mặt hồ trong xanh, buổi trưa ghé khu vực Ô Thum thưởng thức món gà đốt lá chúc thơm lừng. Du khách thích ở gần trung tâm thị trấn có thể chọn Tuyết Anh Homestay, thích ngắm cảnh từ sườn đồi có Windy Hill Homestay Núi Tô, hoặc muốn trải nghiệm nhà sàn bản địa giữa cánh đồng thốt nốt xã An Tức có thể ghé Th'Nốt Homestay.",
+        0, [10, 11, 12],
     ),
     (
         4, 1, "cho-noi-long-xuyen-va-cu-lao-ong-ho-net-dep-song-nuoc",
         "Long Xuyên – Chạm nhịp sông nước, tìm về miền quê Cù Lao Ông Hổ",
         "Cảm nhận nét sinh hoạt mộc mạc của thương hồ trên sông Hậu buổi sớm và không gian miệt vườn yên bình tại Cù Lao Ông Hổ.",
-        "Chợ nổi Long Xuyên giữ được nhịp sống chân chất của người dân miền sông nước, nơi ghe xuồng trao đổi nông sản từ tờ mờ sáng. Ngồi trên ghe thưởng thức tô hủ tiếu nóng và ly cà phê sữa đá giữa sông Hậu là trải nghiệm rất đáng thử khi đến trung tâm tỉnh. Sau khi rời chợ nổi, chỉ cần qua một chuyến phà ngắn sang Cù Lao Ông Hổ, bạn sẽ bắt gặp những con đường rợp bóng vườn cây ăn trái, không gian thoáng đãng và khu lưu niệm Chủ tịch Tôn Đức Thắng yên bình.",
-        3120, [13, 14, 15],
+        "Chợ nổi Long Xuyên giữ được nhịp sống chân chất của người dân miền sông nước, nơi ghe xuồng trao đổi nông sản từ tờ mờ sáng. Ngồi trên ghe thưởng thức tô bún cá hoặc hủ tiếu nóng và ly cà phê sữa đá giữa sông Hậu là trải nghiệm rất đáng thử. Rời chợ nổi, bạn có thể qua phà sang xã Mỹ Hòa Hưng (Cù Lao Ông Hổ) nghỉ dưỡng miệt vườn tại Trần Trung Nghĩa Homestay, hoặc lưu trú tiện nghi bên bờ sông Hậu tại Mộc Homestay Marina và Lá Homestay Long Xuyên.",
+        0, [13, 14, 15],
     ),
     (
         5, 1, "lich-trinh-du-lich-an-giang-3-ngay-2-dem-tu-tuc",
         "Khám phá An Giang 3 ngày 2 đêm: Một hành trình, trọn miền Bảy Núi",
-        "Gợi ý tuyến đường nối liền Long Xuyên – Tri Tôn – Tịnh Biên – Châu Đốc trong 3N2Đ kèm phân bổ thời gian và dự trù chi phí hợp lý.",
-        "Tuyến đi thuận tiện nhất cho chuyến 3 ngày 2 đêm là xuất phát từ Long Xuyên (Ngày 1: chợ nổi buổi sáng, Cù Lao Ông Hổ buổi trưa rồi di chuyển về Tri Tôn nghỉ đêm), sang Ngày 2 khám phá hồ Tà Pạ, ăn trưa Ô Thum rồi chạy qua Tịnh Biên đi Rừng Tràm Trà Sư và nghỉ tại vùng Bảy Núi, Ngày 3 di chuyển lên Châu Đốc viếng Núi Sam, thăm Làng Chăm Châu Giang trước khi quay về. Với nhóm 2–4 người, chi phí lưu trú homestay dao động khoảng 450.000–980.000 VNĐ/đêm, cộng thêm chi phí ăn uống và 1–2 trải nghiệm bản địa (200.000–380.000 VNĐ/người) thì tổng ngân sách cả chuyến khá dễ cân đối.",
-        5340, [1, 6, 10, 13],
+        "Gợi ý tuyến đường nối liền Long Xuyên – Tri Tôn – Tịnh Biên – Châu Đốc trong 3N2Đ kèm phân bổ thời gian và dự trù chi phí thực tế.",
+        "Tuyến đi thuận tiện nhất cho chuyến 3 ngày 2 đêm là xuất phát từ Long Xuyên (Ngày 1: chợ nổi buổi sáng, Cù Lao Ông Hổ buổi trưa rồi di chuyển về Tri Tôn nghỉ đêm), sang Ngày 2 khám phá hồ Tà Pạ, ăn trưa Ô Thum rồi chạy qua Tịnh Biên đi Rừng Tràm Trà Sư và nghỉ đêm tại vùng Bảy Núi, Ngày 3 di chuyển lên Châu Đốc viếng Núi Sam, thăm Làng Chăm Châu Giang trước khi quay về. Chi phí lưu trú thực tế tại các homestay địa phương dao động khoảng 460.000–1.020.000 VNĐ/đêm tùy hạng phòng đôi hoặc phòng gia đình.",
+        0, [1, 6, 10, 13],
     ),
     (
         6, 1, "top-homestay-an-giang-view-dep-cho-gia-dinh-va-nhom-ban",
-        "Ở đâu khi đến An Giang? Gợi ý homestay cho cặp đôi, gia đình và nhóm bạn",
-        "So sánh nhanh các dòng phòng homestay tại Châu Đốc, Tịnh Biên, Tri Tôn và Long Xuyên theo tiện nghi, sức chứa, khung giá và khu vực.",
-        "Tùy vào lịch trình và số lượng thành viên, bạn có thể chọn kiểu lưu trú phù hợp tại từng khu vực ở An Giang. Các cặp đôi hoặc người đi công tác thường ưu tiên phòng đôi tiêu chuẩn hoặc studio trung tâm Long Xuyên (450.000–620.000 VNĐ/đêm) với Wi-Fi ổn định và bàn làm việc. Gia đình 3–4 người sẽ thoải mái hơn với bungalow sân vườn hoặc nhà gỗ 2 giường đôi tại Trà Sư, Núi Cấm hay Tà Pạ (740.000–1.050.000 VNĐ/đêm) có bếp mini và khoảng sân sinh hoạt chung. Nếu đi theo nhóm 5–6 người tại Châu Đốc, villa nguyên căn 3 phòng ngủ (1.250.000 VNĐ/đêm) có sân BBQ riêng giúp tối ưu chi phí bình quân mỗi người.",
-        4510, [4, 7, 11, 15],
+        "Ở đâu khi đến An Giang? Gợi ý điểm lưu trú thật tại Châu Đốc, Tịnh Biên, Tri Tôn và Long Xuyên",
+        "Tổng hợp các địa chỉ homestay thực tế tại 4 khu vực du lịch trọng điểm của An Giang theo nhu cầu cặp đôi, gia đình và nhóm bạn.",
+        "Tùy vào lịch trình di chuyển và số lượng thành viên, bạn có thể dễ dàng chọn điểm dừng chân phù hợp tại An Giang. Khu vực trung tâm Long Xuyên và Châu Đốc có Lá Homestay, Mộc Homestay Marina hay Shelter Homestay thuận tiện ăn uống và đi lại. Nếu yêu thích săn mây trên Núi Cấm (Tịnh Biên) và ngắm đồi núi Tri Tôn, Nhà Của Mây Homestay cùng Windy Hill Homestay Núi Tô mang lại không gian gỗ ấm cúng, có sân nướng BBQ buổi tối cho cả nhóm bạn và gia đình.",
+        0, [4, 7, 11, 15],
     ),
 ]
 
-HOST_NAMES = [
-    "Nguyễn Văn Minh", "Trần Thị Ngọc Lan", "Lê Hoàng Phúc", "Phạm Thị Thu Hà", "Huỳnh Quốc Bảo",
-    "Võ Thị Kim Anh", "Đặng Thành Nam", "Bùi Thị Mỹ Duyên", "Đỗ Minh Tuấn", "Ngô Thị Thanh Thảo",
-    "Châu Văn Sang", "Dương Thị Hồng Nhung", "Lý Gia Huy", "Phan Thanh Tùng", "Tô Thị Bích Trâm",
-]
-
-LAST_NAMES = ["Nguyễn", "Trần", "Lê", "Phạm", "Huỳnh", "Hoàng", "Phan", "Vũ", "Võ", "Đặng", "Bùi", "Đỗ", "Hồ", "Ngô", "Dương", "Lý"]
-MIDDLE_NAMES = ["Văn", "Thị", "Minh", "Hoàng", "Ngọc", "Thanh", "Quốc", "Anh", "Gia", "Thu", "Hữu", "Kim", "Bảo", "Phương"]
-FIRST_NAMES = ["An", "Bình", "Châu", "Dũng", "Duyên", "Giang", "Hà", "Hải", "Hân", "Hiếu", "Hòa", "Hùng", "Huy", "Khánh", "Khoa", "Lan", "Linh", "Long", "Mai", "My", "Nam", "Nga", "Ngân", "Nhân", "Nhi", "Phong", "Phúc", "Phương", "Quân", "Quỳnh", "Sơn", "Tâm", "Tân", "Thảo", "Thịnh", "Thư", "Trang", "Trí", "Trung", "Tú", "Tuấn", "Uyên", "Vân", "Việt", "Vy", "Yến"]
-
-# Kho nhận xét tự nhiên theo đúng văn phong khách du lịch Việt Nam (đủ 5 mức sao 1–5)
-REVIEW_COMMENTS_BY_RATING: dict[int, list[str]] = {
-    5: [
-        "Phòng sạch sẽ, không gian nhiều cây xanh và rất yên tĩnh. Sáng ngồi ngoài hiên uống cà phê nhìn ra vườn cảm giác thư giãn hẳn sau những ngày làm việc.",
-        "Gia đình mình chọn phòng gần khu Núi Sam để tiện đi lễ. Vị trí khá thuận lợi, chủ nhà còn hướng dẫn đường đi và gợi ý thời điểm tham quan để tránh đông.",
-        "Ấn tượng nhất là không gian nhà gỗ, thiết kế mộc mạc nhưng đầy đủ tiện nghi. Buổi tối nghe tiếng côn trùng ngoài vườn rất có cảm giác nghỉ dưỡng miền quê.",
-        "Ở đây hai đêm để khám phá Trà Sư và Núi Cấm. Không khí trong lành, phòng thoáng, chủ nhà thân thiện và tư vấn lịch trình địa phương rất nhiệt tình.",
-        "View đồng lúa buổi sáng đẹp hơn mình nghĩ, đặc biệt lúc có nắng nhẹ và những hàng thốt nốt phía xa. Rất thích hợp cho ai muốn tìm nơi nghỉ ngơi tránh xa thành phố.",
-        "Nhóm mình đi 5 người, đặt nguyên căn khá thoải mái. Có sân rộng để ngồi trò chuyện buổi tối, khu vực sinh hoạt chung sạch sẽ và được chuẩn bị đầy đủ.",
-        "Một trải nghiệm rất đáng nhớ ở vùng Bảy Núi. Chủ nhà giới thiệu cho tụi mình món gà đốt lá chúc ở Ô Thum, ăn ngon và giá cả hợp lý.",
-        "Phòng có ban công nhìn ra vườn, sáng sớm nghe tiếng chim rất dễ chịu. Giường ngủ êm, chăn ga sạch và nhà vệ sinh được vệ sinh kỹ.",
-        "Đi Châu Đốc đúng dịp cuối tuần, chỗ nghỉ có vị trí thuận tiện để di chuyển đến các điểm tham quan. Thủ tục nhận phòng nhanh, giá được thông báo rõ ràng từ đầu.",
-        "Không gian miệt vườn đúng như mong đợi, có nhiều cây ăn trái và lối đi thoáng mát. Cả nhà mình thích nhất là buổi sáng đi dạo quanh khu vườn.",
-        "Mình rất thích trải nghiệm ngồi uống nước bên bờ sông, không gian thoáng và có gió tự nhiên. Phòng sạch, nhân viên hỗ trợ nhanh khi cần thêm đồ dùng.",
-        "Phòng tuy thiết kế đơn giản nhưng rất chỉn chu. Wi-Fi ổn định, có bàn làm việc nên mình vừa nghỉ dưỡng vừa xử lý được công việc online.",
-        "Vị trí thuận tiện để đi chợ nổi Long Xuyên vào sáng sớm. Chủ nhà còn gợi ý giờ xuất phát và quán ăn địa phương, giúp chuyến đi của mình dễ dàng hơn nhiều.",
-        "Cả gia đình có người lớn tuổi và trẻ nhỏ nên ưu tiên nơi yên tĩnh. Phòng tầng trệt thuận tiện đi lại, sân vườn rộng và không gian rất dễ chịu.",
-        "Mình thích nhất phong cách thiết kế gần gũi thiên nhiên, nhiều góc chụp hình đẹp nhưng không bị cảm giác trang trí quá cầu kỳ. Sẽ quay lại nếu có dịp đến An Giang.",
-        "Đặt phòng qua website khá thuận tiện, thông tin giá và tiện nghi rõ ràng. Khi đến nơi phòng đã được chuẩn bị sẵn, không phải chờ đợi lâu.",
-    ],
-    4: [
-        "Phòng sạch, vị trí thuận tiện để đi Núi Sam. Cuối tuần có khá đông khách nên khu vực sinh hoạt chung hơi ồn, còn lại mọi thứ đều ổn.",
-        "Không gian vườn đẹp, nhiều cây xanh và thoáng mát. Tuy nhiên buổi tối có khá nhiều muỗi ngoài sân, nên chuẩn bị thêm thuốc chống côn trùng.",
-        "Mình thích căn phòng nhìn ra cánh đồng, sáng thức dậy có thể ngắm cảnh rất đẹp. Đường vào hơi nhỏ nhưng xe máy di chuyển bình thường.",
-        "Chủ nhà thân thiện, tư vấn các địa điểm ăn uống khá đúng nhu cầu. Phòng tắm hơi nhỏ nhưng sạch sẽ và có nước nóng đầy đủ.",
-        "Ở hai đêm để tham quan Trà Sư, vị trí khá phù hợp với lịch trình. Điểm trừ là buổi tối khu vực xung quanh ít hàng quán mở cửa.",
-        "Nhà gỗ được trang trí đẹp, nội thất sạch sẽ và có cảm giác ấm cúng. Cách âm chưa tốt lắm nên đôi lúc nghe tiếng khách ở phòng bên cạnh.",
-        "Nhóm mình đi đông nên chọn villa nguyên căn, không gian sinh hoạt rộng và có sân BBQ. Cần đặt trước khu vực nướng nếu đi vào cuối tuần.",
-        "Phòng đúng như hình ảnh giới thiệu, giường ngủ thoải mái. Tuy nhiên Wi-Fi buổi tối hơi chậm khi nhiều khách cùng sử dụng.",
-        "Vị trí gần khu dân cư nên khá dễ tìm quán ăn và mua đồ cần thiết. Phòng sạch nhưng bãi đậu ô tô hơi hạn chế nếu có nhiều đoàn cùng đến.",
-        "Không khí vùng quê rất dễ chịu, buổi sáng có thể đạp xe quanh những con đường nhỏ. Tuy nhiên phòng hơi ít ổ cắm điện so với nhu cầu của nhóm mình.",
-        "Nhận phòng nhanh, chủ nhà hỗ trợ nhiệt tình. Dịp lễ khách đông nên bữa sáng phục vụ hơi chậm, nhưng chất lượng món ăn khá ổn.",
-        "Trải nghiệm nhìn chung tốt, giá phù hợp với tiện nghi. Mong chỗ nghỉ bổ sung thêm móc treo quần áo và đèn ở khu vực ban công.",
-    ],
-    3: [
-        "Phòng đáp ứng được nhu cầu nghỉ qua đêm, vị trí tương đối thuận tiện. Tuy nhiên nội thất hơi cũ và chưa tạo được cảm giác nghỉ dưỡng như mong đợi.",
-        "Mình chọn nơi này để tiện đi tham quan Núi Sam. Khoảng cách di chuyển ổn nhưng vào giờ cao điểm hơi đông xe, phòng ở mức trung bình.",
-        "Cảnh quan bên ngoài khá đẹp, đặc biệt là khu vực nhìn ra đồng lúa. Phòng hơi nhỏ và thiếu không gian để hành lý nếu đi nhóm đông.",
-        "Ở gần khu vực Trà Sư nên thuận tiện cho lịch trình buổi sáng. Tuy nhiên xung quanh có nhiều côn trùng, cần chú ý đóng cửa phòng vào buổi tối.",
-        "Chủ nhà hỗ trợ tốt nhưng thời gian phản hồi tin nhắn đôi lúc hơi chậm. Phòng sạch ở mức cơ bản, tiện nghi đủ dùng cho chuyến đi ngắn ngày.",
-        "Không gian khá yên tĩnh nhưng vị trí hơi xa trung tâm ăn uống. Nếu không có phương tiện cá nhân thì việc di chuyển sẽ chưa được thuận tiện.",
-        "Phòng có cửa sổ nhìn ra vườn nhưng ánh sáng tự nhiên hơi ít. Nhà vệ sinh sử dụng ổn, chỉ có hệ thống thoát nước hơi chậm.",
-        "Giá phòng tương đối phù hợp vào ngày thường. Tuy nhiên dịp cuối tuần tăng khá nhiều nên mình nghĩ cần cân nhắc nếu ngân sách hạn chế.",
-    ],
-    2: [
-        "Mình đến đúng giờ nhận phòng nhưng vẫn phải chờ khá lâu mới được sắp xếp. Phòng sau khi nhận còn một số khu vực chưa được vệ sinh kỹ.",
-        "Phòng có vị trí đẹp nhưng cách âm chưa tốt, buổi tối nghe rõ tiếng nói chuyện ở khu vực sinh hoạt chung. Gia đình có trẻ nhỏ nên nghỉ ngơi hơi bất tiện.",
-        "Máy lạnh hoạt động không ổn định, phòng khá nóng vào buổi trưa. Đã báo chủ nhà nhưng việc xử lý chưa được nhanh chóng.",
-        "Không gian sân vườn có nhiều muỗi, cửa phòng cũng chưa kín nên buổi tối xuất hiện khá nhiều côn trùng bên trong.",
-        "Thông tin tiện nghi trên trang đặt phòng chưa khớp hoàn toàn với thực tế. Một số vật dụng được giới thiệu nhưng khi đến nơi phải hỏi thêm mới được cung cấp.",
-        "Vị trí khá xa các quán ăn và cửa hàng tiện lợi. Phòng ở mức tạm được nhưng giá cuối tuần chưa tương xứng với chất lượng dịch vụ.",
-    ],
-    1: [
-        "Trải nghiệm nhận phòng rất thất vọng. Phòng chưa được dọn dẹp kỹ, ga giường có vết bẩn và nhà vệ sinh còn mùi khó chịu. Mình đã phản ánh nhưng chưa được xử lý thỏa đáng.",
-        "Gia đình mình đặt phòng trước nhưng khi đến nơi lại được thông báo hết phòng đúng loại đã chọn. Việc sắp xếp phòng thay thế không phù hợp với nhu cầu ban đầu.",
-        "Buổi tối khu vực sinh hoạt chung có tiếng nhạc lớn kéo dài, ảnh hưởng nghiêm trọng đến việc nghỉ ngơi. Đã liên hệ nhờ hỗ trợ nhưng tình trạng không được cải thiện.",
-        "Thông tin giá và phụ phí khi nhận phòng không rõ ràng như lúc đặt. Quá trình giải quyết khiếu nại mất nhiều thời gian và khiến chuyến đi của cả nhóm bị ảnh hưởng.",
-    ],
-}
-
-# Ánh xạ từ khóa địa danh để đảm bảo review nhắc địa điểm nào chỉ gắn đúng homestay phân khu đó
-_REVIEW_ZONE_KEYWORDS: tuple[tuple[str, tuple[str, ...]], ...] = (
-    ("CHAU_DOC", ("Núi Sam", "Châu Đốc")),
-    ("TINH_BIEN", ("Trà Sư", "Núi Cấm")),
-    ("TRI_TON", ("Ô Thum", "thốt nốt", "đồng lúa", "cánh đồng")),
-    ("LONG_XUYEN", ("chợ nổi Long Xuyên",)),
-)
-
-
-def pick_review_comment(review_rng: random.Random, rating: int, zone_code: str) -> str:
-    """Chọn nhận xét theo đúng số sao và nhất quán địa danh với zone_code của homestay."""
-    candidates: list[str] = []
-    for text in REVIEW_COMMENTS_BY_RATING[rating]:
-        matched_zone = None
-        for z_code, keywords in _REVIEW_ZONE_KEYWORDS:
-            if any(kw in text for kw in keywords):
-                matched_zone = z_code
-                break
-        if matched_zone is None or matched_zone == zone_code:
-            candidates.append(text)
-    return review_rng.choice(candidates or REVIEW_COMMENTS_BY_RATING[rating])
-
-UTM_CHOICES = [
-    ("organic_seo", "seo_an_giang_2026", 0.38),
-    ("facebook", "fb_via_ba_tet_2026", 0.22),
-    ("tiktok", "tt_review_that_son", 0.16),
-    ("direct", "none", 0.15),
-    ("youtube", "yt_vlog_mien_tay", 0.05),
-    ("email", "email_tour_upsell", 0.04),
-]
-
-DEVICE_CHOICES = [
-    ("MOBILE", 0.64),
-    ("DESKTOP", 0.29),
-    ("TABLET", 0.07),
-]
-
-FUNNEL_STEPS = [
-    "page_view",
-    "homestay_view",
-    "select_room",
-    "start_checkout",
-    "booking_confirmed",
+HOST_OPERATORS = [
+    ("Ban Quản Lý Victoria Núi Sam", "02963865010"),
+    ("Nguyễn Thanh Thảo (FaMi Nguyễn)", "0918234501"),
+    ("Lê Minh Khoa (Khoa Homestay)", "0918234502"),
+    ("Trần Quốc Bảo (Shelter Châu Đốc)", "0918234503"),
+    ("Phạm Thoại Châu", "0918234504"),
+    ("Huỳnh Văn Giáo (Hương Tràm)", "0918234505"),
+    ("Đặng Ngọc Mây (Nhà Của Mây)", "0918234506"),
+    ("Võ Thành Phú (Phú Sĩ Núi Cấm)", "0918234507"),
+    ("Bùi Minh Sơn (Thiên Cấm Sơn)", "0918234508"),
+    ("Ngô Tuyết Anh", "0918234509"),
+    ("Châu Hoàng Phong (Windy Hill)", "0918234510"),
+    ("Chau Sóc Kha (Th'Nốt Homestay)", "0918234511"),
+    ("Trần Trung Nghĩa", "0918234512"),
+    ("Dương Mỹ Linh (Mộc Marina)", "0918234513"),
+    ("Phan Thanh Tùng (Lá Homestay)", "0918234514"),
 ]
 
 
 # ============================================================================
-# 3. HÀM HỖ TRỢ MÙA VỤ & SINH LỊCH KHÔNG TRÙNG PHÒNG
+# 2. TIỆN ÍCH ĐỊNH DẠNG SQL POSTGRESQL 16
 # ============================================================================
-
-def weighted_choice(rng: random.Random, items: list[tuple[Any, ...]]) -> tuple[Any, ...]:
-    """Chọn phần tử có trọng số ở phần tử cuối tuple."""
-    weights = [x[-1] for x in items]
-    return rng.choices(items, weights=weights, k=1)[0]
-
-
-def seasonal_demand_weight(d: date, zone_code: str) -> float:
-    """Trọng số nhu cầu theo mùa vụ du lịch An Giang 02 quý đầu 2026."""
-    w = 1.0
-    if d.weekday() in (4, 5):  # Đêm Thứ 6, Thứ 7
-        w *= 1.45
-    if date(2026, 2, 16) <= d <= date(2026, 2, 19):  # Đỉnh Tết Nguyên Đán
-        w *= 2.40
-    elif date(2026, 2, 14) <= d <= date(2026, 2, 22):  # Tuần Tết
-        w *= 1.85
-    elif date(2026, 4, 30) <= d <= date(2026, 5, 2):  # Nghỉ lễ 30/04 - 01/05
-        w *= 2.10
-    elif date(2026, 6, 6) <= d <= date(2026, 6, 12):  # Tuần lễ Vía Bà Chúa Xứ
-        w *= 2.50 if zone_code == "CHAU_DOC" else 1.55
-    elif d.month == 6:  # Mùa du lịch hè + hậu lễ Vía Bà
-        w *= 1.25
-    elif d.month == 1 and d.day <= 4:  # Tết Dương lịch
-        w *= 1.50
-    return w
-
-
-def make_sha256(payload: str) -> str:
-    return hashlib.sha256(payload.encode("utf-8")).hexdigest()
-
-
-def make_signature(payload_hash: str) -> str:
-    sig = hashlib.sha512(f"ANGIANGSTAY_RSA_SIM::{payload_hash}".encode("utf-8")).hexdigest()
-    return f"SIG_V1_{sig[:88]}"
-
 
 def fmt_ts(dt: datetime) -> str:
-    """Format timestamp theo giờ VN (bỏ offset cho cột TIMESTAMP không TZ trong V2)."""
     if dt.tzinfo is not None:
         dt = dt.astimezone(VN_TZ).replace(tzinfo=None)
     return dt.strftime("%Y-%m-%d %H:%M:%S")
 
 
 def sql_val(val: Any) -> str:
-    """Escape an toàn giá trị sang literal PostgreSQL."""
     if val is None:
         return "NULL"
     if isinstance(val, bool):
@@ -501,97 +321,43 @@ def sql_val(val: Any) -> str:
 
 
 # ============================================================================
-# 4. BỘ SINH DỮ LIỆU CHÍNH CHO 23 BẢNG
+# 3. Dựng DỮ LIỆU DANH MỤC THẬT (0 GIAO DỊCH / 0 REVIEW / 0 LOG ẢO)
 # ============================================================================
 
-def generate_all_data(seed: int = RANDOM_SEED) -> dict[str, Any]:
-    """Sinh trọn bộ dữ liệu nhất quán cho 23 bảng và trả về dict + thống kê."""
-    rng = random.Random(seed)
-    # Dùng RNG riêng cho review & affiliate weighting để KHÔNG làm lệch chuỗi bookings/GMV/RevPAR
-    review_rng = random.Random(seed + 7777)
-    aff_rng = random.Random(seed + 8888)
+def generate_all_data() -> dict[str, Any]:
+    created_base = datetime(2025, 12, 1, 8, 0, 0, tzinfo=VN_TZ)
 
-    # ------------------------------------------------------------------------
-    # 4.1. USERS (160 tài khoản: 1 ADMIN, 15 HOST, 144 CUSTOMER gồm 4 Affiliate)
-    # ------------------------------------------------------------------------
-    users: list[dict[str, Any]] = []
-    users.append({
-        "id": 1,
-        "email": "admin@angiangstay.vn",
-        "password_hash": DEMO_PASSWORD_BCRYPT,
-        "full_name": "Quản Trị Viên AnGiangStay",
-        "phone": "02963850001",
-        "role": "ADMIN",
-        "token_version": 1,
-        "is_locked": False,
-        "failed_login_count": 0,
-        "locked_until": None,
-        "created_at": datetime(2025, 11, 1, 8, 0, 0, tzinfo=VN_TZ),
-    })
+    users: list[dict[str, Any]] = [
+        {
+            "id": 1,
+            "email": "admin@angiangstay.vn",
+            "password_hash": OPERATOR_PASSWORD_BCRYPT,
+            "full_name": "Quản Trị Viên ThatSon Trails",
+            "phone": "02963850001",
+            "role": "ADMIN",
+            "token_version": 1,
+            "is_locked": False,
+            "failed_login_count": 0,
+            "locked_until": None,
+            "created_at": created_base,
+        }
+    ]
 
-    for idx, full_name in enumerate(HOST_NAMES, start=1):
-        uid = 1 + idx
+    for idx, (full_name, phone) in enumerate(HOST_OPERATORS, start=1):
         users.append({
-            "id": uid,
+            "id": 1 + idx,
             "email": f"host{idx:02d}@angiangstay.vn",
-            "password_hash": DEMO_PASSWORD_BCRYPT,
+            "password_hash": OPERATOR_PASSWORD_BCRYPT,
             "full_name": full_name,
-            "phone": f"0918{100000 + idx * 137:06d}"[:10],
+            "phone": phone,
             "role": "HOST",
             "token_version": 1,
             "is_locked": False,
             "failed_login_count": 0,
             "locked_until": None,
-            "created_at": datetime(2025, 11, 10 + (idx % 15), 9, 0, 0, tzinfo=VN_TZ),
+            "created_at": created_base,
         })
 
-    affiliate_users = [
-        (17, "khoa.review@angiangstay.vn", "Lê Đăng Khoa", "0909112201"),
-        (18, "mientay.travel@angiangstay.vn", "Nguyễn Ngọc Hân", "0909112202"),
-        (19, "angiang.foodie@angiangstay.vn", "Trần Quốc Khánh", "0909112203"),
-        (20, "blog.phuot.ag@angiangstay.vn", "Phạm Gia Bảo", "0909112204"),
-    ]
-    for uid, email, fname, phone in affiliate_users:
-        users.append({
-            "id": uid,
-            "email": email,
-            "password_hash": DEMO_PASSWORD_BCRYPT,
-            "full_name": fname,
-            "phone": phone,
-            "role": "CUSTOMER",
-            "token_version": 1,
-            "is_locked": False,
-            "failed_login_count": 0,
-            "locked_until": None,
-            "created_at": datetime(2025, 12, 1, 10, 0, 0, tzinfo=VN_TZ),
-        })
-
-    customer_ids: list[int] = [17, 18, 19, 20]
-    for i in range(1, 141):
-        uid = 20 + i
-        customer_ids.append(uid)
-        fname = f"{rng.choice(LAST_NAMES)} {rng.choice(MIDDLE_NAMES)} {rng.choice(FIRST_NAMES)}"
-        created = datetime(2025, 12, 1, 8, 0, 0, tzinfo=VN_TZ) + timedelta(
-            days=rng.randint(0, 160), hours=rng.randint(0, 14), minutes=rng.randint(0, 59)
-        )
-        is_locked = i in (138, 139, 140)
-        users.append({
-            "id": uid,
-            "email": f"khach{i:03d}@angiangstay.vn",
-            "password_hash": DEMO_PASSWORD_BCRYPT,
-            "full_name": fname,
-            "phone": f"09{rng.randint(10000000, 99999999)}",
-            "role": "CUSTOMER",
-            "token_version": 1,
-            "is_locked": is_locked,
-            "failed_login_count": 5 if is_locked else 0,
-            "locked_until": datetime(2026, 6, 25, 23, 59, 0, tzinfo=VN_TZ) if is_locked else None,
-            "created_at": created,
-        })
-
-    # ------------------------------------------------------------------------
-    # 4.2. ZONES, ATTRACTIONS, HOMESTAYS, ROOM_TYPES, ROOMS (40 phòng)
-    # ------------------------------------------------------------------------
     zones = [
         {"id": z[0], "code": z[1], "name": z[2], "center_lat": z[3], "center_lng": z[4]}
         for z in ZONES_DATA
@@ -607,8 +373,6 @@ def generate_all_data(seed: int = RANDOM_SEED) -> dict[str, Any]:
 
     rt_id = 0
     room_id = 0
-    room_meta: dict[int, dict[str, Any]] = {}
-
     for hs_id, zone_id, host_id, hs_name, slug, lat, lng, rt_specs in HOMESTAYS_SPEC:
         homestays.append({
             "id": hs_id,
@@ -642,31 +406,15 @@ def generate_all_data(seed: int = RANDOM_SEED) -> dict[str, Any]:
                     "room_type_id": rt_id,
                     "room_code": code,
                     "is_active": True,
-                    "created_at": datetime(2025, 12, 1, 8, 0, 0, tzinfo=VN_TZ),
+                    "created_at": created_base,
                 })
-                room_meta[room_id] = {
-                    "room_id": room_id,
-                    "room_type_id": rt_id,
-                    "homestay_id": hs_id,
-                    "host_id": host_id,
-                    "zone_id": zone_id,
-                    "zone_code": ZONE_CODE_BY_ID[zone_id],
-                    "base_price": Decimal(str(base_price)),
-                    "max_guests": max_guests,
-                }
 
-    assert len(homestays) == 15
-    assert len(rooms) == 40
-
-    # ------------------------------------------------------------------------
-    # 4.3. PRICING_RULES, EXPERIENCES, VOUCHERS, AFFILIATES, BLOGS
-    # ------------------------------------------------------------------------
     pricing_rules = [
         {"id": 1, "zone_id": 1, "rule_name": "Lễ Vía Bà Chúa Xứ — Châu Đốc", "priority": 5,
          "start_date": date(2026, 6, 6), "end_date": date(2026, 6, 12), "multiplier": Decimal("1.40")},
-        {"id": 2, "zone_id": None, "rule_name": "Cao điểm Tết Nguyên Đán 2026", "priority": 5,
+        {"id": 2, "zone_id": None, "rule_name": "Cao điểm Tết Nguyên Đán", "priority": 5,
          "start_date": date(2026, 2, 16), "end_date": date(2026, 2, 19), "multiplier": Decimal("1.40")},
-        {"id": 3, "zone_id": None, "rule_name": "Tuần lễ Tết Nguyên Đán 2026", "priority": 4,
+        {"id": 3, "zone_id": None, "rule_name": "Tuần lễ Tết Nguyên Đán", "priority": 4,
          "start_date": date(2026, 2, 14), "end_date": date(2026, 2, 22), "multiplier": Decimal("1.35")},
         {"id": 4, "zone_id": None, "rule_name": "Nghỉ lễ 30/04 – 01/05", "priority": 3,
          "start_date": date(2026, 4, 30), "end_date": date(2026, 5, 1), "multiplier": Decimal("1.30")},
@@ -683,13 +431,9 @@ def generate_all_data(seed: int = RANDOM_SEED) -> dict[str, Any]:
          "partner_name": e[4], "margin_rate": e[5], "is_active": True}
         for e in EXPERIENCES_DATA
     ]
-    exp_by_zone: dict[int, list[dict[str, Any]]] = defaultdict(list)
-    for exp in experiences:
-        exp_by_zone[exp["zone_id"]].append(exp)
 
-    voucher_rows: dict[int, dict[str, Any]] = {}
-    for vid, code, dtype, dval, min_ord, limit, vfrom, vto in VOUCHERS_SPEC:
-        voucher_rows[vid] = {
+    vouchers = [
+        {
             "id": vid,
             "code": code,
             "discount_type": dtype,
@@ -700,15 +444,8 @@ def generate_all_data(seed: int = RANDOM_SEED) -> dict[str, Any]:
             "valid_from": vfrom,
             "valid_to": vto,
         }
-
-    affiliates = [
-        {"id": 1, "user_id": 17, "code": "KHOA_REVIEW_AG", "channel": "tiktok", "click_count": 4800},
-        {"id": 2, "user_id": 18, "code": "MIENTAY_TRAVEL", "channel": "facebook", "click_count": 6600},
-        {"id": 3, "user_id": 19, "code": "ANGIANG_FOODIE", "channel": "youtube", "click_count": 1500},
-        {"id": 4, "user_id": 20, "code": "BLOG_PHUOT_AG", "channel": "organic_seo", "click_count": 11400},
+        for vid, code, dtype, dval, min_ord, limit, vfrom, vto in VOUCHERS_SPEC
     ]
-    aff_ids = [a["id"] for a in affiliates]
-    aff_weights = [a["click_count"] for a in affiliates]
 
     blog_posts = []
     blog_post_homestays = []
@@ -725,936 +462,42 @@ def generate_all_data(seed: int = RANDOM_SEED) -> dict[str, Any]:
         for hid in hs_ids:
             blog_post_homestays.append({"blog_post_id": bid, "homestay_id": hid})
 
-    # ------------------------------------------------------------------------
-    # 4.4. XẾP LỊCH & SINH ~2.220 ĐƠN 02 QUÝ (KHÔNG TRÙNG PHÒNG, CÔNG SUẤT ~56%)
-    # ------------------------------------------------------------------------
-    all_days = [PERIOD_START + timedelta(days=i) for i in range((PERIOD_END - PERIOD_START).days + 1)]
-    assert len(all_days) == 181
-
-    # Theo dõi lịch phòng đã chiếm (chỉ cho PENDING_HOLD, CONFIRMED, COMPLETED — khớp btree_gist)
-    occupied: dict[int, set[date]] = {r_id: set() for r_id in room_meta}
-
-    # Tạo danh sách ứng viên (room_id, check_in) có trọng số mùa vụ để phân bổ 1.850 đơn COMPLETED
-    # với tổng số đêm mục tiêu ~4.055 đêm / 7.240 = ~56.0%
-    all_room_ids = list(room_meta.keys())
-    completed_slots: list[tuple[int, date, int]] = []
-
-    # Phân bổ độ dài lưu trú ưu tiên 2-3 đêm để tổng occupied_room_nights ~4.055 / 7.240 (~56.0%)
-    night_length_pool = [(1, 0.17), (2, 0.38), (3, 0.35), (4, 0.10)]
-
-    # Xây trọng số theo từng ngày cho mỗi phòng
-    day_weights_by_zone: dict[str, list[float]] = {}
-    for zcode in ("CHAU_DOC", "TINH_BIEN", "TRI_TON", "LONG_XUYEN"):
-        day_weights_by_zone[zcode] = [seasonal_demand_weight(d, zcode) for d in all_days]
-
-    # Ưu tiên xếp lịch theo mùa vụ (random weighted sampling), kiểm tra trống hoàn toàn
-    attempts = 0
-    max_attempts = 180000
-    while len(completed_slots) < TARGET_COMPLETED and attempts < max_attempts:
-        attempts += 1
-        r_id = rng.choice(all_room_ids)
-        zcode = room_meta[r_id]["zone_code"]
-        check_in = rng.choices(all_days, weights=day_weights_by_zone[zcode], k=1)[0]
-        nights = int(weighted_choice(rng, night_length_pool)[0])
-        check_out = check_in + timedelta(days=nights)
-        if check_out > MAX_CHECKOUT:
-            nights = (MAX_CHECKOUT - check_in).days
-            if nights <= 0:
-                continue
-            check_out = MAX_CHECKOUT
-
-        stay_dates = [check_in + timedelta(days=k) for k in range(nights)]
-        if any(sd in occupied[r_id] for sd in stay_dates):
-            continue
-
-        for sd in stay_dates:
-            occupied[r_id].add(sd)
-        completed_slots.append((r_id, check_in, nights))
-
-    # Nếu gần đạt mà còn thiếu vài đơn do fragmentation, lấp bằng các khe trống 1-3 đêm còn lại
-    if len(completed_slots) < TARGET_COMPLETED:
-        free_gaps: list[tuple[int, date, int]] = []
-        for r_id in all_room_ids:
-            i = 0
-            while i < len(all_days):
-                if all_days[i] not in occupied[r_id]:
-                    start = all_days[i]
-                    run = 0
-                    while i < len(all_days) and all_days[i] not in occupied[r_id] and run < 3:
-                        run += 1
-                        i += 1
-                    free_gaps.append((r_id, start, run))
-                else:
-                    i += 1
-        rng.shuffle(free_gaps)
-        for r_id, start, run in free_gaps:
-            if len(completed_slots) >= TARGET_COMPLETED:
-                break
-            nights = min(run, rng.choice([1, 2, 2, 3]))
-            stay_dates = [start + timedelta(days=k) for k in range(nights)]
-            if any(sd in occupied[r_id] for sd in stay_dates):
-                continue
-            for sd in stay_dates:
-                occupied[r_id].add(sd)
-            completed_slots.append((r_id, start, nights))
-
-    assert len(completed_slots) == TARGET_COMPLETED, f"Chỉ xếp được {len(completed_slots)}/{TARGET_COMPLETED} đơn COMPLETED"
-
-    # Danh sách tổng các bảng giao dịch
-    bookings: list[dict[str, Any]] = []
-    booking_nights: list[dict[str, Any]] = []
-    booking_experiences: list[dict[str, Any]] = []
-    payments: list[dict[str, Any]] = []
-    payouts: list[dict[str, Any]] = []
-    contracts: list[dict[str, Any]] = []
-    reviews: list[dict[str, Any]] = []
-    email_logs: list[dict[str, Any]] = []
-    # Lưu metadata để sinh ngược tracking_events
-    booking_tracking_meta: list[dict[str, Any]] = []
-
-    booking_id = 0
-    bn_id = 0
-    be_id = 0
-    pay_id = 0
-    payout_id = 0
-    contract_id = 0
-    review_id = 0
-    email_id = 0
-
-    def try_pick_voucher(room_rev: Decimal, exp_rev: Decimal, now_dt: datetime) -> tuple[int | None, Decimal]:
-        """Thử áp 1 trong 3 mã Voucher (~28% đơn áp voucher) theo đúng business_rules."""
-        if rng.random() > 0.28:
-            return None, Decimal("0")
-        candidate_ids = [1, 2, 3]
-        rng.shuffle(candidate_ids)
-        for vid in candidate_ids:
-            vr = voucher_rows[vid]
-            if vr["used_count"] >= vr["usage_limit"]:
-                continue
-            v_obj = Voucher(
-                code=vr["code"],
-                discount_type=vr["discount_type"],
-                discount_value=vr["discount_value"],
-                min_order=vr["min_order"],
-                usage_limit=vr["usage_limit"],
-                used_count=vr["used_count"],
-                valid_from=vr["valid_from"],
-                valid_to=vr["valid_to"],
-            )
-            try:
-                # Dùng chính validate_and_apply_voucher qua quote check
-                from business_rules import validate_and_apply_voucher
-                disc = validate_and_apply_voucher(v_obj, room_rev, exp_rev, now=now_dt)
-                return vid, disc
-            except VoucherValidationError:
-                continue
-        return None, Decimal("0")
-
-    def build_experiences_for_booking(zone_id: int, guests: int) -> list[ExperienceItem]:
-        """~36% đơn mua kèm 1-2 trải nghiệm bản địa trong cùng phân khu."""
-        if rng.random() > 0.36:
-            return []
-        pool = exp_by_zone[zone_id]
-        chosen = rng.sample(pool, k=1 if rng.random() < 0.78 else min(2, len(pool)))
-        items: list[ExperienceItem] = []
-        for e in chosen:
-            qty = max(1, min(guests, rng.randint(1, guests)))
-            items.append(
-                ExperienceItem(
-                    experience_id=e["id"],
-                    quantity=qty,
-                    unit_price=e["price"],
-                    margin_rate=e["margin_rate"],
-                )
-            )
-        return items
-
-    def pick_lead_time_days(check_in_d: date, zone_code: str) -> int:
-        """Lead time đặt trước: mùa lễ đặt sớm 12-35 ngày, ngày thường 2-14 ngày."""
-        if (date(2026, 2, 14) <= check_in_d <= date(2026, 2, 22)
-                or date(2026, 4, 30) <= check_in_d <= date(2026, 5, 1)
-                or (date(2026, 6, 6) <= check_in_d <= date(2026, 6, 12) and zone_code == "CHAU_DOC")):
-            return rng.randint(10, 35)
-        return rng.randint(2, 16)
-
-    def register_booking(
-        *,
-        r_id: int,
-        check_in_d: date,
-        nights: int,
-        status: str,
-        is_demo: bool,
-        cancel_tier: str | None = None,
-        is_noshow: bool = False,
-        demo_created_at: datetime | None = None,
-        demo_cancelled_at: datetime | None = None,
-    ) -> None:
-        nonlocal booking_id, bn_id, be_id, pay_id, payout_id, contract_id, review_id, email_id
-
-        meta = room_meta[r_id]
-        check_out_d = check_in_d + timedelta(days=nights)
-        user_id = rng.choice(customer_ids)
-        guests = rng.randint(1, meta["max_guests"])
-        lead_days = pick_lead_time_days(check_in_d, meta["zone_code"]) if not is_demo else rng.randint(2, 10)
-        created_at = datetime.combine(
-            check_in_d - timedelta(days=lead_days),
-            time(rng.randint(7, 22), rng.randint(0, 59), rng.randint(0, 59)),
-            tzinfo=VN_TZ,
-        )
-        # Với đơn lịch sử Q1-Q2, giữ created_at không sớm hơn 01/12/2025
-        if not is_demo and created_at < datetime(2025, 12, 1, 0, 0, 0, tzinfo=VN_TZ):
-            created_at = datetime(2025, 12, 1, rng.randint(8, 20), rng.randint(0, 59), 0, tzinfo=VN_TZ)
-        if is_demo and demo_created_at is not None:
-            created_at = demo_created_at
-
-        hold_expires_at = created_at + timedelta(minutes=15)
-        exp_items = build_experiences_for_booking(meta["zone_id"], guests)
-
-        # Tính báo giá ban đầu (chưa voucher) để chọn voucher hợp lệ
-        base_quote = calculate_booking_quote(
-            base_price=meta["base_price"],
-            zone_code=meta["zone_code"],
-            check_in=check_in_d,
-            check_out=check_out_d,
-            experiences=exp_items,
-            voucher=None,
-            now=created_at,
-        )
-
-        # Chỉ áp voucher khi created_at nằm trong hiệu lực voucher (>= 2026-01-01)
-        voucher_id = None
-        voucher_obj = None
-        if created_at >= datetime(2026, 1, 1, 0, 0, 0, tzinfo=VN_TZ):
-            voucher_id, _ = try_pick_voucher(base_quote.room_revenue, base_quote.experience_revenue, created_at)
-            if voucher_id is not None:
-                vr = voucher_rows[voucher_id]
-                voucher_obj = Voucher(
-                    code=vr["code"],
-                    discount_type=vr["discount_type"],
-                    discount_value=vr["discount_value"],
-                    min_order=vr["min_order"],
-                    usage_limit=vr["usage_limit"],
-                    used_count=vr["used_count"],
-                    valid_from=vr["valid_from"],
-                    valid_to=vr["valid_to"],
-                )
-
-        quote = calculate_booking_quote(
-            base_price=meta["base_price"],
-            zone_code=meta["zone_code"],
-            check_in=check_in_d,
-            check_out=check_out_d,
-            experiences=exp_items,
-            voucher=voucher_obj,
-            now=created_at,
-        )
-
-        # Cập nhật lượt dùng voucher đúng vòng đời (EXPIRED nhả lượt, còn lại giữ lượt)
-        if voucher_id is not None and status != "EXPIRED":
-            voucher_rows[voucher_id]["used_count"] += 1
-
-        # Affiliate (~22% đơn đến từ KOL/Blog affiliate, phân bổ tỷ lệ thuận với click_count)
-        if rng.random() < 0.22:
-            _ = rng.randrange(4)  # giữ nguyên nhịp tiêu thụ rng chính
-            affiliate_id = aff_rng.choices(aff_ids, weights=aff_weights, k=1)[0]
-        else:
-            affiliate_id = None
-
-        booking_id += 1
-        prefix = "DEMO" if is_demo else "AG26"
-        booking_code = f"{prefix}-{booking_id:05d}"
-
-        checked_in_at = None
-        checked_out_at = None
-        checked_in_by = None
-        cancelled_at = None
-        refund_rate = None
-        refund_amount = None
-        settlement = None
-
-        if status == "COMPLETED":
-            checked_in_at = datetime.combine(
-                check_in_d, time(rng.randint(14, 17), rng.randint(0, 59), 0), tzinfo=VN_TZ
-            )
-            checked_out_at = datetime.combine(
-                check_out_d, time(rng.randint(9, 12), rng.randint(0, 59), 0), tzinfo=VN_TZ
-            )
-            checked_in_by = meta["host_id"]
-            settlement = settle_completed_booking(
-                room_revenue=quote.room_revenue,
-                experience_revenue=quote.experience_revenue,
-                experience_margin=quote.experience_margin,
-                voucher_discount=quote.voucher_discount,
-            )
-        elif status == "CANCELLED":
-            deadline = get_checkin_deadline(check_in_d)
-            if is_demo and demo_cancelled_at is not None:
-                cancelled_at = demo_cancelled_at
-                settlement = settle_cancelled_booking(
-                    room_revenue=quote.room_revenue,
-                    experience_revenue=quote.experience_revenue,
-                    voucher_discount=quote.voucher_discount,
-                    cancel_at=cancelled_at,
-                    check_in=check_in_d,
-                    is_noshow=is_noshow,
-                )
-            elif is_noshow:
-                cancelled_at = get_noshow_threshold(check_in_d) + timedelta(minutes=rng.randint(5, 45))
-                settlement = settle_cancelled_booking(
-                    room_revenue=quote.room_revenue,
-                    experience_revenue=quote.experience_revenue,
-                    voucher_discount=quote.voucher_discount,
-                    is_noshow=True,
-                )
-            else:
-                if cancel_tier == "80":
-                    cancelled_at = deadline - timedelta(hours=rng.randint(74, 140))
-                elif cancel_tier == "50":
-                    cancelled_at = deadline - timedelta(hours=rng.randint(25, 70))
-                else:
-                    cancelled_at = deadline - timedelta(hours=rng.randint(2, 23))
-                if cancelled_at <= created_at + timedelta(minutes=20):
-                    cancelled_at = created_at + timedelta(minutes=30)
-                settlement = settle_cancelled_booking(
-                    room_revenue=quote.room_revenue,
-                    experience_revenue=quote.experience_revenue,
-                    voucher_discount=quote.voucher_discount,
-                    cancel_at=cancelled_at,
-                    check_in=check_in_d,
-                )
-            refund_rate = settlement.refund_rate
-            refund_amount = settlement.refund_amount
-
-        bookings.append({
-            "id": booking_id,
-            "booking_code": booking_code,
-            "user_id": user_id,
-            "homestay_id": meta["homestay_id"],
-            "room_id": r_id,
-            "voucher_id": voucher_id,
-            "affiliate_id": affiliate_id,
-            "check_in": check_in_d,
-            "check_out": check_out_d,
-            "nights": quote.nights,
-            "guests": guests,
-            "created_at": created_at,
-            "room_revenue": quote.room_revenue,
-            "experience_revenue": quote.experience_revenue,
-            "voucher_discount": quote.voucher_discount,
-            "total_amount": quote.total_amount,
-            "status": status,
-            "hold_expires_at": hold_expires_at,
-            "checked_in_at": checked_in_at,
-            "checked_out_at": checked_out_at,
-            "checked_in_by": checked_in_by,
-            "cancelled_at": cancelled_at,
-            "refund_rate": refund_rate,
-            "refund_amount": refund_amount,
-            "is_demo": is_demo,
-        })
-
-        # booking_nights
-        for nq in quote.night_breakdown:
-            bn_id += 1
-            booking_nights.append({
-                "id": bn_id,
-                "booking_id": booking_id,
-                "room_id": r_id,
-                "stay_date": nq.stay_date,
-                "base_price": nq.base_price,
-                "factor": nq.factor,
-                "night_price": nq.night_price,
-            })
-
-        # booking_experiences
-        for eq in quote.experience_breakdown:
-            be_id += 1
-            booking_experiences.append({
-                "id": be_id,
-                "booking_id": booking_id,
-                "experience_id": eq.experience_id,
-                "quantity": eq.quantity,
-                "unit_price": eq.unit_price,
-                "subtotal": eq.subtotal,
-                "margin_rate_snapshot": eq.margin_rate_snapshot,
-                "platform_margin": eq.platform_margin,
-            })
-
-        # payments, contracts, payouts, emails, reviews
-        paid_at = created_at + timedelta(minutes=rng.randint(2, 12))
-        recipient_email = users[user_id - 1]["email"]
-
-        if status in ("CONFIRMED", "COMPLETED", "CANCELLED"):
-            pay_id += 1
-            pay_status = "REFUNDED" if (status == "CANCELLED" and refund_amount and refund_amount > 0) else "PAID"
-            payments.append({
-                "id": pay_id,
-                "booking_id": booking_id,
-                "tx_id": f"VQR{booking_id:07d}{rng.randint(100, 999)}",
-                "amount": quote.total_amount,
-                "payment_method": "VIETQR_SANDBOX",
-                "status": pay_status,
-                "hmac_verified": True,
-                "webhook_timestamp": paid_at,
-                "paid_at": paid_at,
-            })
-
-            contract_id += 1
-            c_code = f"HD-{booking_code}"
-            p_hash = make_sha256(f"{booking_code}|{user_id}|{r_id}|{check_in_d}|{quote.total_amount}")
-            contracts.append({
-                "id": contract_id,
-                "booking_id": booking_id,
-                "contract_code": c_code,
-                "payload_hash": p_hash,
-                "digital_signature": make_signature(p_hash),
-                "qr_verify_token": f"QR_{booking_code}_{p_hash[:16]}",
-                "signed_at": paid_at + timedelta(seconds=3),
-            })
-
-            # Email 1: E_CONTRACT (luôn gửi sau thanh toán)
-            email_id += 1
-            email_logs.append({
-                "id": email_id,
-                "booking_id": booking_id,
-                "recipient_email": recipient_email,
-                "email_type": "E_CONTRACT",
-                "status": "SENT",
-                "sent_at": paid_at + timedelta(seconds=10),
-            })
-
-            # Email 2: CHECKIN_GUIDE (gửi trước check-in 24h; với đơn demo không gửi ngày tương lai)
-            if status in ("COMPLETED", "CONFIRMED"):
-                guide_time = max(paid_at + timedelta(minutes=5), get_checkin_deadline(check_in_d) - timedelta(hours=24))
-                if not is_demo or guide_time <= DEMO_REFERENCE_NOW:
-                    email_id += 1
-                    email_logs.append({
-                        "id": email_id,
-                        "booking_id": booking_id,
-                        "recipient_email": recipient_email,
-                        "email_type": "CHECKIN_GUIDE",
-                        "status": "SENT",
-                        "sent_at": guide_time,
-                    })
-
-            # Email 3: TOUR_UPSELL (nếu chưa mua tour & đơn COMPLETED/CONFIRMED)
-            if status in ("COMPLETED", "CONFIRMED") and not exp_items and rng.random() < 0.50:
-                upsell_time = paid_at + timedelta(hours=6)
-                if not is_demo or upsell_time <= DEMO_REFERENCE_NOW:
-                    email_id += 1
-                    email_logs.append({
-                        "id": email_id,
-                        "booking_id": booking_id,
-                        "recipient_email": recipient_email,
-                        "email_type": "TOUR_UPSELL",
-                        "status": "SENT",
-                        "sent_at": upsell_time,
-                    })
-
-        elif status == "EXPIRED" and rng.random() < 0.35:
-            pay_id += 1
-            payments.append({
-                "id": pay_id,
-                "booking_id": booking_id,
-                "tx_id": f"VQR_FAIL_{booking_id:07d}",
-                "amount": quote.total_amount,
-                "payment_method": "VIETQR_SANDBOX",
-                "status": "FAILED",
-                "hmac_verified": False,
-                "webhook_timestamp": hold_expires_at,
-                "paid_at": None,
-            })
-
-        # payouts cho COMPLETED & CANCELLED
-        if settlement is not None:
-            assert_escrow_balanced(settlement)
-            payout_id += 1
-            is_released = (not is_demo and check_out_d <= date(2026, 6, 25)) or (is_demo and status == "COMPLETED" and booking_id % 2 == 0)
-            rel_base = checked_out_at if checked_out_at is not None else cancelled_at
-            released_at = (rel_base + timedelta(days=2)) if (is_released and rel_base is not None) else None
-            if is_demo and released_at is not None and released_at > DEMO_REFERENCE_NOW:
-                released_at = min(DEMO_REFERENCE_NOW - timedelta(hours=2), rel_base + timedelta(hours=6))
-            payouts.append({
-                "id": payout_id,
-                "booking_id": booking_id,
-                "host_id": meta["host_id"],
-                "payout_type": settlement.payout_type,
-                "base_room_amount": settlement.base_room_amount,
-                "commission_rate": Decimal("0.15"),
-                "platform_commission": settlement.platform_commission,
-                "host_amount": settlement.host_amount,
-                "status": "PAID" if is_released else "PENDING",
-                "released_by": 1 if is_released else None,
-                "released_at": released_at,
-            })
-
-        # reviews + Email REVIEW_REQUEST cho ~62% đơn COMPLETED
-        if status == "COMPLETED" and checked_out_at is not None:
-            email_id += 1
-            email_logs.append({
-                "id": email_id,
-                "booking_id": booking_id,
-                "recipient_email": recipient_email,
-                "email_type": "REVIEW_REQUEST",
-                "status": "SENT",
-                "sent_at": checked_out_at + timedelta(hours=3),
-            })
-            if rng.random() < 0.62:
-                review_id += 1
-                # Giữ nguyên bit tiêu thụ của rng chính để bảo toàn 100% chuỗi bookings / GMV / RevPAR
-                old_rating = rng.choices([5, 4, 3], weights=[0.64, 0.28, 0.08], k=1)[0]
-                _ = rng.randrange(5 if old_rating == 5 else (3 if old_rating == 4 else 2))
-                rating = review_rng.choices([5, 4, 3, 2, 1], weights=[0.62, 0.26, 0.08, 0.03, 0.01], k=1)[0]
-                comment = pick_review_comment(review_rng, rating, meta["zone_code"])
-                rev_created = checked_out_at + timedelta(days=rng.randint(1, 5))
-                if is_demo and rev_created > DEMO_REFERENCE_NOW:
-                    rev_created = min(DEMO_REFERENCE_NOW - timedelta(hours=1), checked_out_at + timedelta(hours=12))
-                reviews.append({
-                    "id": review_id,
-                    "booking_id": booking_id,
-                    "user_id": user_id,
-                    "homestay_id": meta["homestay_id"],
-                    "rating": rating,
-                    "comment": comment,
-                    "created_at": rev_created,
-                })
-
-        # Lưu thông tin để sinh ngược tracking_events
-        booking_tracking_meta.append({
-            "booking_id": booking_id,
-            "user_id": user_id,
-            "created_at": created_at,
-            "status": status,
-            "is_demo": is_demo,
-            "affiliate_id": affiliate_id,
-        })
-
-    # 1) Sinh 1.850 đơn COMPLETED
-    for r_id, check_in_d, nights in completed_slots:
-        register_booking(r_id=r_id, check_in_d=check_in_d, nights=nights, status="COMPLETED", is_demo=False)
-
-    # 2) Sinh 250 đơn CANCELLED (40% hoàn 80%, 35% hoàn 50%, 15% hoàn 0%, 10% No-show)
-    cancel_tiers = (
-        [("80", False)] * 100
-        + [("50", False)] * 88
-        + [("0", False)] * 37
-        + [("0", True)] * 25
-    )
-    rng.shuffle(cancel_tiers)
-    for tier, noshow_flag in cancel_tiers:
-        r_id = rng.choice(all_room_ids)
-        zcode = room_meta[r_id]["zone_code"]
-        check_in_d = rng.choices(all_days[:-2], weights=day_weights_by_zone[zcode][:-2], k=1)[0]
-        nights = rng.choice([1, 2, 2, 3])
-        if check_in_d + timedelta(days=nights) > MAX_CHECKOUT:
-            nights = max(1, (MAX_CHECKOUT - check_in_d).days)
-        register_booking(
-            r_id=r_id,
-            check_in_d=check_in_d,
-            nights=nights,
-            status="CANCELLED",
-            is_demo=False,
-            cancel_tier=tier,
-            is_noshow=noshow_flag,
-        )
-
-    # 3) Sinh 120 đơn EXPIRED (hết 15 phút giữ chỗ)
-    for _ in range(TARGET_EXPIRED):
-        r_id = rng.choice(all_room_ids)
-        zcode = room_meta[r_id]["zone_code"]
-        check_in_d = rng.choices(all_days[:-2], weights=day_weights_by_zone[zcode][:-2], k=1)[0]
-        nights = rng.choice([1, 2, 2, 3])
-        if check_in_d + timedelta(days=nights) > MAX_CHECKOUT:
-            nights = max(1, (MAX_CHECKOUT - check_in_d).days)
-        register_booking(r_id=r_id, check_in_d=check_in_d, nights=nights, status="EXPIRED", is_demo=False)
-
-    # 4) Sinh 20 đơn DEMO tháng 12/2026 (is_demo = TRUE), KHÔNG trùng phòng nhau
-    #    Mốc thời gian nhất quán với DEMO_REFERENCE_NOW (12/12/2026 21:30+07:00):
-    #    - 4 PENDING_HOLD : vừa tạo vài phút trước (hold_expires_at còn hiệu lực)
-    #    - 8 CONFIRMED    : đã đặt trong quá khứ (05–11/12), check-in sắp tới (13–26/12)
-    #    - 5 COMPLETED    : đã ở & trả phòng xong trước 12/12 (check_in 01–08/12, check_out <= 10/12)
-    #    - 3 CANCELLED    : đã hủy trước 12/12 21:30 đủ 3 mốc (80%, 50%, 0% No-show)
-    demo_occupied: dict[int, set[date]] = {r_id: set() for r_id in room_meta}
-    demo_plan = [
-        # (status, check_in, created_at, cancel_tier, is_noshow, cancelled_at)
-        ("PENDING_HOLD", date(2026, 12, 16), DEMO_REFERENCE_NOW - timedelta(minutes=3), None, False, None),
-        ("PENDING_HOLD", date(2026, 12, 18), DEMO_REFERENCE_NOW - timedelta(minutes=5), None, False, None),
-        ("PENDING_HOLD", date(2026, 12, 20), DEMO_REFERENCE_NOW - timedelta(minutes=7), None, False, None),
-        ("PENDING_HOLD", date(2026, 12, 22), DEMO_REFERENCE_NOW - timedelta(minutes=9), None, False, None),
-        ("CONFIRMED", date(2026, 12, 13), datetime(2026, 12, 5, 10, 15, 0, tzinfo=VN_TZ), None, False, None),
-        ("CONFIRMED", date(2026, 12, 14), datetime(2026, 12, 6, 14, 20, 0, tzinfo=VN_TZ), None, False, None),
-        ("CONFIRMED", date(2026, 12, 15), datetime(2026, 12, 7, 9, 45, 0, tzinfo=VN_TZ), None, False, None),
-        ("CONFIRMED", date(2026, 12, 17), datetime(2026, 12, 8, 16, 10, 0, tzinfo=VN_TZ), None, False, None),
-        ("CONFIRMED", date(2026, 12, 19), datetime(2026, 12, 9, 11, 30, 0, tzinfo=VN_TZ), None, False, None),
-        ("CONFIRMED", date(2026, 12, 21), datetime(2026, 12, 10, 15, 5, 0, tzinfo=VN_TZ), None, False, None),
-        ("CONFIRMED", date(2026, 12, 23), datetime(2026, 12, 11, 8, 50, 0, tzinfo=VN_TZ), None, False, None),
-        ("CONFIRMED", date(2026, 12, 25), datetime(2026, 12, 11, 19, 10, 0, tzinfo=VN_TZ), None, False, None),
-        ("COMPLETED", date(2026, 12, 1), datetime(2026, 11, 24, 10, 0, 0, tzinfo=VN_TZ), None, False, None),
-        ("COMPLETED", date(2026, 12, 2), datetime(2026, 11, 25, 14, 30, 0, tzinfo=VN_TZ), None, False, None),
-        ("COMPLETED", date(2026, 12, 4), datetime(2026, 11, 27, 9, 20, 0, tzinfo=VN_TZ), None, False, None),
-        ("COMPLETED", date(2026, 12, 6), datetime(2026, 11, 29, 16, 40, 0, tzinfo=VN_TZ), None, False, None),
-        ("COMPLETED", date(2026, 12, 8), datetime(2026, 12, 1, 11, 15, 0, tzinfo=VN_TZ), None, False, None),
-        ("CANCELLED", date(2026, 12, 20), datetime(2026, 12, 2, 10, 0, 0, tzinfo=VN_TZ), "80", False, datetime(2026, 12, 10, 10, 0, 0, tzinfo=VN_TZ)),
-        ("CANCELLED", date(2026, 12, 14), datetime(2026, 12, 3, 15, 0, 0, tzinfo=VN_TZ), "50", False, datetime(2026, 12, 12, 10, 0, 0, tzinfo=VN_TZ)),
-        ("CANCELLED", date(2026, 12, 11), datetime(2026, 12, 1, 9, 0, 0, tzinfo=VN_TZ), "0", True, datetime(2026, 12, 11, 22, 20, 0, tzinfo=VN_TZ)),
-    ]
-    assert len(demo_plan) == TARGET_DEMO_BOOKINGS
-    for idx_demo, (d_status, check_in_d, d_created, d_tier, d_noshow, d_cancelled) in enumerate(demo_plan):
-        r_id = all_room_ids[idx_demo % len(all_room_ids)]
-        nights = 2
-        if d_status in ("PENDING_HOLD", "CONFIRMED", "COMPLETED"):
-            while any((check_in_d + timedelta(days=k)) in demo_occupied[r_id] for k in range(nights)):
-                check_in_d += timedelta(days=1)
-            for k in range(nights):
-                demo_occupied[r_id].add(check_in_d + timedelta(days=k))
-        register_booking(
-            r_id=r_id,
-            check_in_d=check_in_d,
-            nights=nights,
-            status=d_status,
-            is_demo=True,
-            cancel_tier=d_tier,
-            is_noshow=d_noshow,
-            demo_created_at=d_created,
-            demo_cancelled_at=d_cancelled,
-        )
-
-    # Cập nhật lại avg_rating và review_count trên homestays cho khớp 100% với bảng reviews
-    ratings_by_hs: dict[int, list[int]] = defaultdict(list)
-    for rev in reviews:
-        ratings_by_hs[rev["homestay_id"]].append(rev["rating"])
-    for hs in homestays:
-        r_list = ratings_by_hs[hs["id"]]
-        if r_list:
-            avg = (Decimal(sum(r_list)) / Decimal(len(r_list))).quantize(Decimal("0.01"))
-            hs["avg_rating"] = avg
-            hs["review_count"] = len(r_list)
-
-    # ------------------------------------------------------------------------
-    # 4.5. ROOM_LOCKS (~50 ngày khóa thủ công từ Host, KHÔNG trùng lịch đơn)
-    # ------------------------------------------------------------------------
-    room_locks: list[dict[str, Any]] = []
-    lock_reasons = [
-        "Khách đặt trực tiếp tại Homestay (Walk-in)",
-        "Bảo trì máy lạnh và tổng vệ sinh định kỳ",
-        "Gia đình chủ Homestay sử dụng phòng",
-        "Nâng cấp nội thất gỗ & rèm cửa",
-    ]
-    lock_used: set[tuple[int, date]] = set()
-    lock_id = 0
-    for r_id in all_room_ids:
-        free_days = [d for d in all_days if d not in occupied[r_id]]
-        if not free_days:
-            continue
-        k_locks = 1 if r_id % 3 != 0 else 2
-        picked = rng.sample(free_days, k=min(k_locks, len(free_days)))
-        for ld in picked:
-            if (r_id, ld) in lock_used:
-                continue
-            lock_used.add((r_id, ld))
-            lock_id += 1
-            room_locks.append({
-                "id": lock_id,
-                "room_id": r_id,
-                "locked_by": room_meta[r_id]["host_id"],
-                "lock_date": ld,
-                "reason": rng.choice(lock_reasons),
-            })
-
-    # ------------------------------------------------------------------------
-    # 4.6. TRACKING_EVENTS (~51.000 dòng BI + ~80 demo, SINH NGƯỢC TỪ BOOKINGS)
-    # Phễu chuẩn 30.000 sessions:
-    #   page_view         = 30.000 (100%)
-    #   homestay_view     = 12.000 ( 40%)
-    #   select_room       =  4.200 ( 14%)
-    #   start_checkout    =  2.700 (  9%)
-    #   booking_confirmed =  2.100 (  7%)  <-- khớp 1.850 COMPLETED + 250 CANCELLED
-    # ------------------------------------------------------------------------
-    tracking_events: list[dict[str, Any]] = []
-    te_id = 0
-    session_counter = 0
-
-    aff_utm_map = {
-        1: ("tiktok", "aff_khoa_review_ag"),
-        2: ("facebook", "aff_mientay_travel"),
-        3: ("youtube", "aff_angiang_foodie"),
-        4: ("organic_seo", "aff_blog_phuot_ag"),
+    tables: dict[str, list[dict[str, Any]]] = {
+        "users": users,
+        "zones": zones,
+        "attractions": attractions,
+        "homestays": homestays,
+        "room_types": room_types,
+        "rooms": rooms,
+        "pricing_rules": pricing_rules,
+        "room_locks": [],
+        "experiences": experiences,
+        "vouchers": vouchers,
+        "affiliates": [],
+        "bookings": [],
+        "booking_nights": [],
+        "booking_experiences": [],
+        "payments": [],
+        "payouts": [],
+        "contracts": [],
+        "blog_posts": blog_posts,
+        "blog_post_homestays": blog_post_homestays,
+        "reviews": [],
+        "email_logs": [],
+        "tracking_events": [],
+        "security_logs": [],
     }
-
-    def pick_utm_and_device(aff_id: int | None) -> tuple[str, str, str]:
-        if aff_id is not None:
-            utm_src, utm_camp = aff_utm_map[aff_id]
-        else:
-            utm_src, utm_camp, _ = weighted_choice(rng, UTM_CHOICES)
-        dev, _ = weighted_choice(rng, DEVICE_CHOICES)
-        return utm_src, utm_camp, dev
-
-    def append_funnel_session(
-        max_step_idx: int,  # 0..4
-        end_time: datetime,
-        user_id: int | None,
-        booking_id_ref: int | None,
-        aff_id: int | None,
-        is_demo: bool,
-    ) -> None:
-        nonlocal te_id, session_counter
-        session_counter += 1
-        sid = f"SES_{'DEMO' if is_demo else '2026'}_{session_counter:06d}"
-        utm_src, utm_camp, dev = pick_utm_and_device(aff_id)
-
-        # Sinh chuỗi thời gian tăng dần kết thúc tại <= end_time (bắt buộc event_time <= booking.created_at)
-        offsets_sec = [0]
-        for _ in range(max_step_idx):
-            offsets_sec.append(offsets_sec[-1] + rng.randint(45, 360))
-        total_span = offsets_sec[-1]
-        start_time = end_time - timedelta(seconds=total_span)
-
-        for step_i in range(max_step_idx + 1):
-            te_id += 1
-            ev_time = start_time + timedelta(seconds=offsets_sec[step_i])
-            tracking_events.append({
-                "id": te_id,
-                "session_id": sid,
-                "user_id": user_id,
-                "booking_id": booking_id_ref,
-                "event_name": FUNNEL_STEPS[step_i],
-                "utm_source": utm_src,
-                "utm_campaign": utm_camp,
-                "device_type": dev,
-                "event_time": ev_time,
-                "is_demo": is_demo,
-            })
-
-    # (A) Sinh ngược từ 2.100 đơn BI đã xác nhận thanh toán (COMPLETED + CANCELLED) -> đủ 5 bước
-    confirmed_bi_count = 0
-    expired_bi_count = 0
-    for bm in booking_tracking_meta:
-        if bm["is_demo"]:
-            max_step = 4 if bm["status"] != "PENDING_HOLD" else 3
-            append_funnel_session(
-                max_step_idx=max_step,
-                end_time=bm["created_at"],
-                user_id=bm["user_id"],
-                booking_id_ref=bm["booking_id"],
-                aff_id=bm["affiliate_id"],
-                is_demo=True,
-            )
-            continue
-
-        anchor_ts = bm["created_at"]
-
-        if bm["status"] in ("COMPLETED", "CANCELLED"):
-            confirmed_bi_count += 1
-            append_funnel_session(
-                max_step_idx=4,
-                end_time=anchor_ts,
-                user_id=bm["user_id"],
-                booking_id_ref=bm["booking_id"],
-                aff_id=bm["affiliate_id"],
-                is_demo=False,
-            )
-        elif bm["status"] == "EXPIRED":
-            expired_bi_count += 1
-            append_funnel_session(
-                max_step_idx=3,
-                end_time=anchor_ts,
-                user_id=bm["user_id"],
-                booking_id_ref=bm["booking_id"],
-                aff_id=bm["affiliate_id"],
-                is_demo=False,
-            )
-
-    assert confirmed_bi_count == TARGET_COMPLETED + TARGET_CANCELLED  # 2.100
-
-    # (B) Sinh thêm các phiên KHÔNG MUA dừng ở bước 1..4 để khớp tuyệt đối phễu 100-40-14-9-7%
-    #   Dừng ở start_checkout (step 3): 2.700 - 2.100 - 120(EXPIRED) = 480 phiên
-    #   Dừng ở select_room    (step 2): 4.200 - 2.700 = 1.500 phiên
-    #   Dừng ở homestay_view  (step 1): 12.000 - 4.200 = 7.800 phiên
-    #   Dừng ở page_view      (step 0): 30.000 - 12.000 = 18.000 phiên
-    # Tổng phiên không mua = 18.000 + 7.800 + 1.500 + 480 = 27.780 phiên!
-    non_buying_plan = [
-        (3, 2700 - confirmed_bi_count - expired_bi_count),
-        (2, 4200 - 2700),
-        (1, 12000 - 4200),
-        (0, TARGET_TOTAL_SESSIONS - 12000),
-    ]
-    global_day_weights = [seasonal_demand_weight(d, "CHAU_DOC") for d in all_days]
-
-    for stop_step, count in non_buying_plan:
-        for _ in range(count):
-            ev_day = rng.choices(all_days, weights=global_day_weights, k=1)[0]
-            end_ts = datetime.combine(
-                ev_day,
-                time(rng.randint(6, 23), rng.randint(0, 59), rng.randint(0, 59)),
-                tzinfo=VN_TZ,
-            )
-            uid = rng.choice(customer_ids) if (stop_step >= 2 and rng.random() < 0.45) else None
-            append_funnel_session(
-                max_step_idx=stop_step,
-                end_time=end_ts,
-                user_id=uid,
-                booking_id_ref=None,
-                aff_id=None,
-                is_demo=False,
-            )
-
-    # ------------------------------------------------------------------------
-    # 4.7. SECURITY_LOGS (400 bản ghi đủ 5 loại cảnh báo an toàn)
-    # ------------------------------------------------------------------------
-    security_plan = [
-        ("BRUTE_FORCE", 130, "/api/v1/auth/login",
-         "Phát hiện đăng nhập sai mật khẩu quá 5 lần liên tiếp; đã kích hoạt khóa tạm tài khoản."),
-        ("BOOKING_SPAM", 95, "/api/v1/bookings/hold",
-         "IP gửi yêu cầu giữ chỗ liên tục vượt ngưỡng rate-limit (>10 yêu cầu/phút)."),
-        ("UNAUTHORIZED_ACCESS", 75, "/api/v1/host/homestays/manage",
-         "Truy cập trái phép tài nguyên thuộc Host khác hoặc Admin endpoint (chặn Ownership/RBAC)."),
-        ("ABNORMAL_CANCELLATION", 55, "/api/v1/bookings/cancel",
-         "Tài khoản có tỷ lệ hủy đơn bất thường trong 7 ngày; đánh dấu theo dõi."),
-        ("WEBHOOK_SIGNATURE_ERROR", 45, "/api/v1/payments/webhook/vietqr",
-         "Chữ ký HMAC-SHA256 không hợp lệ hoặc timestamp webhook quá hạn chống replay."),
-    ]
-    security_logs: list[dict[str, Any]] = []
-    sec_id = 0
-    for ev_type, count, resource, detail in security_plan:
-        for _ in range(count):
-            sec_id += 1
-            log_day = rng.choices(all_days, weights=global_day_weights, k=1)[0]
-            ts = datetime.combine(
-                log_day, time(rng.randint(0, 23), rng.randint(0, 59), rng.randint(0, 59)), tzinfo=VN_TZ
-            )
-            uid = rng.choice(customer_ids) if ev_type != "WEBHOOK_SIGNATURE_ERROR" else None
-            role_snap = "CUSTOMER" if uid is not None else "ANONYMOUS"
-            ip = f"{rng.choice(['113.161', '14.169', '171.244', '42.118', '27.72'])}.{rng.randint(1, 254)}.{rng.randint(1, 254)}"
-            security_logs.append({
-                "id": sec_id,
-                "event_type": ev_type,
-                "user_id": uid,
-                "role_snapshot": role_snap,
-                "ip_address": ip,
-                "target_resource": resource,
-                "detail": detail,
-                "created_at": ts,
-            })
-
-    assert len(security_logs) == TARGET_SECURITY_LOGS
-
-    # ------------------------------------------------------------------------
-    # 4.7b. CHUẨN HÓA MỐC users.created_at LUÔN SỚM HƠN MỌI HOẠT ĐỘNG CỦA USER
-    #       (đảm bảo 0 đơn, 0 tracking_events và 0 security_logs xảy ra trước khi
-    #        tài khoản tồn tại, đồng thời bảo toàn 100% chỉ số BI).
-    # ------------------------------------------------------------------------
-    earliest_activity: dict[int, datetime] = {}
-    for b in bookings:
-        uid = b["user_id"]
-        if uid not in earliest_activity or b["created_at"] < earliest_activity[uid]:
-            earliest_activity[uid] = b["created_at"]
-    for te in tracking_events:
-        uid = te["user_id"]
-        if uid is not None and (uid not in earliest_activity or te["event_time"] < earliest_activity[uid]):
-            earliest_activity[uid] = te["event_time"]
-    for sl in security_logs:
-        uid = sl["user_id"]
-        if uid is not None and (uid not in earliest_activity or sl["created_at"] < earliest_activity[uid]):
-            earliest_activity[uid] = sl["created_at"]
-
-    for u in users:
-        uid = u["id"]
-        if uid in earliest_activity and u["created_at"] >= earliest_activity[uid]:
-            u["created_at"] = earliest_activity[uid] - timedelta(
-                days=review_rng.randint(1, 7),
-                hours=review_rng.randint(1, 12),
-            )
-
-    # ------------------------------------------------------------------------
-    # 4.8. THỐNG KÊ TỔNG HỢP
-    # ------------------------------------------------------------------------
-    bi_completed_nights = sum(
-        b["nights"] for b in bookings if not b["is_demo"] and b["status"] == "COMPLETED"
-    )
-    occupancy_rate = bi_completed_nights / (len(rooms) * len(all_days))
-
-    funnel_sessions: dict[str, set[str]] = defaultdict(set)
-    for te in tracking_events:
-        if not te["is_demo"]:
-            funnel_sessions[te["event_name"]].add(te["session_id"])
 
     summary = {
-        "demo_password_plain": DEMO_PASSWORD_PLAIN,
-        "table_counts": {
-            "users": len(users),
-            "zones": len(zones),
-            "attractions": len(attractions),
-            "homestays": len(homestays),
-            "room_types": len(room_types),
-            "rooms": len(rooms),
-            "pricing_rules": len(pricing_rules),
-            "room_locks": len(room_locks),
-            "experiences": len(experiences),
-            "vouchers": len(voucher_rows),
-            "affiliates": len(affiliates),
-            "bookings_total": len(bookings),
-            "bookings_bi_q1_q2": sum(1 for b in bookings if not b["is_demo"]),
-            "bookings_bi_by_status": dict(Counter(b["status"] for b in bookings if not b["is_demo"])),
-            "bookings_demo_dec_2026": sum(1 for b in bookings if b["is_demo"]),
-            "booking_nights": len(booking_nights),
-            "booking_experiences": len(booking_experiences),
-            "payments": len(payments),
-            "payouts": len(payouts),
-            "contracts": len(contracts),
-            "blog_posts": len(blog_posts),
-            "blog_post_homestays": len(blog_post_homestays),
-            "reviews": len(reviews),
-            "email_logs": len(email_logs),
-            "tracking_events_total": len(tracking_events),
-            "tracking_events_bi": sum(1 for te in tracking_events if not te["is_demo"]),
-            "security_logs": len(security_logs),
-        },
-        "kpi_preview": {
-            "available_room_nights_q1_q2": len(rooms) * len(all_days),
-            "occupied_room_nights_completed": bi_completed_nights,
-            "occupancy_rate_pct": round(occupancy_rate * 100, 2),
-            "funnel_unique_sessions": {step: len(funnel_sessions[step]) for step in FUNNEL_STEPS},
-            "funnel_conversion_pct": {
-                step: round(len(funnel_sessions[step]) * 100 / len(funnel_sessions["page_view"]), 2)
-                for step in FUNNEL_STEPS
-            },
-            "voucher_used_counts": {v["code"]: v["used_count"] for v in voucher_rows.values()},
-            "security_logs_by_type": dict(Counter(s["event_type"] for s in security_logs)),
-        },
+        "mode": "REAL_CATALOG_ONLY_ZERO_MOCK",
+        "table_counts": {k: len(v) for k, v in tables.items()},
     }
 
-    return {
-        "tables": {
-            "users": users,
-            "zones": zones,
-            "attractions": attractions,
-            "homestays": homestays,
-            "room_types": room_types,
-            "rooms": rooms,
-            "pricing_rules": pricing_rules,
-            "room_locks": room_locks,
-            "experiences": experiences,
-            "vouchers": list(voucher_rows.values()),
-            "affiliates": affiliates,
-            "bookings": bookings,
-            "booking_nights": booking_nights,
-            "booking_experiences": booking_experiences,
-            "payments": payments,
-            "payouts": payouts,
-            "contracts": contracts,
-            "blog_posts": blog_posts,
-            "blog_post_homestays": blog_post_homestays,
-            "reviews": reviews,
-            "email_logs": email_logs,
-            "tracking_events": tracking_events,
-            "security_logs": security_logs,
-        },
-        "summary": summary,
-    }
+    return {"tables": tables, "summary": summary}
 
 
 # ============================================================================
-# 5. XUẤT FILE SQL THUẦN POSTGRESQL 16 (BATCH INSERT + RESET SEQUENCES)
+# 4. XUẤT FILE SQL POSTGRESQL 16 (TRUNCATE SẠCH + RESET SEQUENCES)
 # ============================================================================
 
 INSERT_ORDER: list[tuple[str, list[str], bool]] = [
@@ -1691,20 +534,16 @@ INSERT_ORDER: list[tuple[str, list[str], bool]] = [
 
 
 def export_to_sql(dataset: dict[str, Any], sql_path: Path, batch_size: int = 500) -> None:
-    """Xuất toàn bộ 23 bảng ra file SQL PostgreSQL 16 chuẩn (idempotent bằng TRUNCATE)."""
     sql_path.parent.mkdir(parents=True, exist_ok=True)
     tables = dataset["tables"]
 
     with sql_path.open("w", encoding="utf-8", newline="\n") as fp:
         fp.write("-- ============================================================================\n")
-        fp.write("-- AnGiangStay Seed Data (23 Tables | 02 Quý 2026 + 20 Đơn Demo 12/2026)\n")
-        fp.write(f"-- Generated deterministically by data-seed/seed_data.py (seed={RANDOM_SEED})\n")
-        fp.write(f"-- Demo login password for all seeded accounts: {DEMO_PASSWORD_PLAIN}\n")
+        fp.write("-- ThatSon Trails — Real An Giang Catalog Initialization (Zero Mock Transactions)\n")
         fp.write("-- ============================================================================\n\n")
         fp.write("BEGIN;\n\n")
         fp.write("SET TIME ZONE 'Asia/Ho_Chi_Minh';\n\n")
 
-        # Làm sạch dữ liệu cũ theo thứ tự ngược khóa ngoại
         all_table_names = ", ".join(name for name, _, _ in INSERT_ORDER)
         fp.write(f"TRUNCATE TABLE {all_table_names} RESTART IDENTITY CASCADE;\n\n")
 
@@ -1733,39 +572,31 @@ def export_to_sql(dataset: dict[str, Any], sql_path: Path, batch_size: int = 500
         fp.write("COMMIT;\n")
 
 
-def load_sql_via_docker_or_psql(sql_path: Path, container: str = "angiangstay-postgres") -> None:
-    """Nạp file SQL vào PostgreSQL qua docker exec hoặc psql cục bộ."""
+def load_sql_via_docker(sql_path: Path, container: str = "angiangstay-postgres") -> None:
     db_user = os.getenv("DB_USERNAME", "angiangstay")
     db_name = os.getenv("DB_NAME", "angiangstay")
 
-    # Ưu tiên nạp qua docker container angiangstay-postgres (theo docker-compose.yml)
     cmd = ["docker", "exec", "-i", container, "psql", "-v", "ON_ERROR_STOP=1", "-U", db_user, "-d", db_name]
     with sql_path.open("rb") as fp:
         res = subprocess.run(cmd, stdin=fp, capture_output=True)
     if res.returncode != 0:
         err = res.stderr.decode("utf-8", errors="replace")
         raise RuntimeError(f"Không thể nạp SQL qua container '{container}':\n{err}")
-    print(f"[OK] Đã nạp thành công {sql_path} vào PostgreSQL container '{container}' ({db_name}).")
+    print(f"[OK] Đã nạp danh mục thực tế vào PostgreSQL container '{container}' ({db_name}).")
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Sinh dữ liệu 23 bảng cho AnGiangStay")
+    parser = argparse.ArgumentParser(description="Khởi tạo danh mục thực tế An Giang cho ThatSon Trails")
     parser.add_argument(
         "--output-dir",
         type=Path,
         default=CURRENT_DIR / "output",
-        help="Thư mục xuất seed_data.sql & seed_summary.json (mặc định: data-seed/output)",
-    )
-    parser.add_argument(
-        "--seed",
-        type=int,
-        default=RANDOM_SEED,
-        help="Random seed cố định để tái lập dữ liệu giống hệt nhau",
+        help="Thư mục xuất seed_data.sql & seed_summary.json",
     )
     parser.add_argument(
         "--load-db",
         action="store_true",
-        help="Nạp trực tiếp file seed_data.sql vào PostgreSQL Docker container sau khi sinh",
+        help="Nạp trực tiếp file seed_data.sql vào PostgreSQL Docker container",
     )
     parser.add_argument(
         "--container",
@@ -1774,8 +605,8 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    print("[1/3] Đang sinh dữ liệu 23 bảng theo business_rules.py...")
-    dataset = generate_all_data(seed=args.seed)
+    print("[1/3] Đang dựng danh mục thực tế An Giang (0 giao dịch/review/log giả lập)...")
+    dataset = generate_all_data()
 
     sql_path = args.output_dir / "seed_data.sql"
     summary_path = args.output_dir / "seed_summary.json"
@@ -1786,13 +617,12 @@ def main() -> None:
     with summary_path.open("w", encoding="utf-8") as fp:
         json.dump(dataset["summary"], fp, ensure_ascii=False, indent=2)
 
-    size_mb = sql_path.stat().st_size / (1024 * 1024)
-    print(f"[3/3] Hoàn tất! File SQL: {sql_path} ({size_mb:.2f} MB)")
-    print(f"      Thống kê: {summary_path}")
+    size_kb = sql_path.stat().st_size / 1024
+    print(f"[3/3] Hoàn tất! File SQL: {sql_path} ({size_kb:.1f} KB)")
     print(json.dumps(dataset["summary"], ensure_ascii=False, indent=2))
 
     if args.load_db:
-        load_sql_via_docker_or_psql(sql_path, container=args.container)
+        load_sql_via_docker(sql_path, container=args.container)
 
 
 if __name__ == "__main__":

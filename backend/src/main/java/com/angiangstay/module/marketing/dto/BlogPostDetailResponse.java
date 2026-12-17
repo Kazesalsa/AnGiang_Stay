@@ -10,6 +10,7 @@ import lombok.Data;
 import java.math.BigDecimal;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Map;
 
 @Data
 @Builder
@@ -34,8 +35,9 @@ public class BlogPostDetailResponse {
         private String zoneName;
         private BigDecimal avgRating;
         private Integer reviewCount;
+        private BigDecimal minBasePrice;
 
-        public static TaggedHomestayItem from(Homestay h) {
+        public static TaggedHomestayItem from(Homestay h, BigDecimal minBasePrice) {
             return TaggedHomestayItem.builder()
                     .id(h.getId())
                     .name(h.getName())
@@ -44,15 +46,23 @@ public class BlogPostDetailResponse {
                     .zoneName(h.getZone().getName())
                     .avgRating(h.getAvgRating())
                     .reviewCount(h.getReviewCount())
+                    .minBasePrice(minBasePrice)
                     .build();
         }
     }
 
-    public static BlogPostDetailResponse from(BlogPost post, boolean approvedHomestaysOnly) {
+    public static BlogPostDetailResponse from(
+            BlogPost post,
+            boolean approvedHomestaysOnly,
+            Map<Long, BigDecimal> minPriceByHomestayId
+    ) {
         List<TaggedHomestayItem> tagged = post.getRecommendedHomestays().stream()
                 .filter(h -> !approvedHomestaysOnly || h.getApprovalStatus() == ApprovalStatus.APPROVED)
                 .sorted(Comparator.comparing(Homestay::getAvgRating).reversed().thenComparing(Homestay::getId))
-                .map(TaggedHomestayItem::from)
+                .map(h -> TaggedHomestayItem.from(
+                        h,
+                        minPriceByHomestayId != null ? minPriceByHomestayId.get(h.getId()) : null
+                ))
                 .toList();
 
         return BlogPostDetailResponse.builder()

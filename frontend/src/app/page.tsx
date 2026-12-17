@@ -6,7 +6,7 @@ export default function HomePage() {
   const jsonLd = {
     "@context": "https://schema.org",
     "@type": "WebSite",
-    name: "AnGiangStay — Đặt phòng Homestay & Trải nghiệm Du lịch An Giang",
+    name: "ThatSon Trails — Đặt phòng Homestay & Trải nghiệm Du lịch An Giang",
     url: SITE_URL,
     potentialAction: {
       "@type": "SearchAction",

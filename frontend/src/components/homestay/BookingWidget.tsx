@@ -4,13 +4,13 @@ import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
   AlertCircle,
-  Calendar,
   CheckCircle2,
   Loader2,
   Sparkles,
   Tag,
   Users,
 } from "lucide-react";
+import { DateFieldVi } from "@/components/ui/DateFieldVi";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { addDays, formatDateVi, formatVnd, toIsoDate } from "@/lib/format";
@@ -75,7 +75,6 @@ export function BookingWidget({
     [selectedExpQty]
   );
 
-  // Tự động gọi API tính giá linh hoạt (Dynamic Pricing Preview) mỗi khi đổi phòng/ngày/trải nghiệm/voucher
   useEffect(() => {
     if (!selectedRoom || !checkIn || !checkOut || checkOut <= checkIn) {
       setPreview(null);
@@ -99,40 +98,10 @@ export function BookingWidget({
       })
       .catch((err: unknown) => {
         if (cancelled) return;
-        const msg = err instanceof ApiError ? err.message : "Không thể tính giá tạm tính";
-        // Nếu backend offline, tự tính ước lượng cơ bản để UI không trống
-        if (err instanceof ApiError && err.status === 0) {
-          const nights = Math.max(
-            1,
-            Math.round(
-              (new Date(checkOut).getTime() - new Date(checkIn).getTime()) / 86400000
-            )
-          );
-          const roomRev = selectedRoom.basePrice * nights;
-          const expRev = experiencePayload.reduce((sum, item) => {
-            const exp = homestay.nearbyExperiences.find((e) => e.id === item.experienceId);
-            return sum + (exp ? exp.price * item.quantity : 0);
-          }, 0);
-          setPreview({
-            roomId: selectedRoom.id,
-            roomCode: selectedRoom.roomCode,
-            roomTypeName: selectedRoom.roomTypeName,
-            homestayName: homestay.name,
-            checkIn,
-            checkOut,
-            nights,
-            nightBreakdowns: [],
-            roomRevenue: roomRev,
-            experienceRevenue: expRev,
-            voucherCode: appliedVoucher || null,
-            voucherDiscount: 0,
-            totalAmount: roomRev + expRev,
-          });
-          setPreviewError("Đang hiển thị giá ước tính (Backend chưa bật).");
-        } else {
-          setPreview(null);
-          setPreviewError(msg);
-        }
+        setPreview(null);
+        setPreviewError(
+          err instanceof ApiError ? err.message : "Không thể tính giá phòng."
+        );
       })
       .finally(() => {
         if (!cancelled) setPreviewLoading(false);
@@ -141,7 +110,7 @@ export function BookingWidget({
     return () => {
       cancelled = true;
     };
-  }, [selectedRoom, checkIn, checkOut, experiencePayload, appliedVoucher, homestay.name, homestay.nearbyExperiences]);
+  }, [selectedRoom, checkIn, checkOut, experiencePayload, appliedVoucher]);
 
   const handleApplyVoucher = () => {
     setAppliedVoucher(voucherCode.trim().toUpperCase());
@@ -185,7 +154,7 @@ export function BookingWidget({
       setSubmitError(
         err instanceof ApiError
           ? err.message
-          : "Không thể tạo đơn giữ chỗ. Vui lòng thử lại."
+          : "Không thể tạo đơn đặt phòng. Vui lòng thử lại."
       );
     } finally {
       setSubmitting(false);
@@ -196,25 +165,16 @@ export function BookingWidget({
 
   return (
     <div className="bg-white rounded-2xl border border-[#1c3d31]/10 shadow-[0_12px_36px_rgba(18,42,33,0.1)] p-6 space-y-5">
-      <div className="flex items-baseline justify-between gap-2 pb-4 border-b border-black/5">
-        <div>
-          <span className="text-xs uppercase tracking-wider font-semibold text-[#d4af37]">
-            Đặt phòng trực tuyến
-          </span>
-          <div className="text-2xl font-serif font-bold text-[#1c3d31] mt-0.5">
-            {formatVnd(selectedRoom?.basePrice)}
-            <span className="text-sm font-sans font-normal text-[#6b7280]"> / đêm gốc</span>
-          </div>
+      <div className="pb-4 border-b border-black/5">
+        <div className="text-2xl font-serif font-bold text-[#1c3d31]">
+          {formatVnd(selectedRoom?.basePrice)}
+          <span className="text-sm font-sans font-normal text-[#6b7280]"> / đêm</span>
         </div>
-        <span className="px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-800 text-xs font-semibold">
-          Giữ chỗ 15 phút
-        </span>
       </div>
 
-      {/* Chọn phòng vật lý */}
       <div>
         <label className="block text-xs font-semibold text-[#1c3d31] mb-1.5">
-          Chọn phòng vật lý
+          Chọn phòng
         </label>
         <select
           value={selectedRoom?.id ?? ""}
@@ -227,45 +187,40 @@ export function BookingWidget({
         >
           {allRooms.map((r) => (
             <option key={r.id} value={r.id}>
-              {r.roomCode} — {r.roomTypeName} ({formatVnd(r.basePrice)}, tối đa {r.maxGuests} khách)
+              {r.roomCode} — {r.roomTypeName} ({formatVnd(r.basePrice)})
             </option>
           ))}
         </select>
       </div>
 
-      {/* Ngày nhận / trả phòng */}
       <div className="grid grid-cols-2 gap-3">
-        <div>
-          <label className="flex items-center gap-1 text-xs font-semibold text-[#1c3d31] mb-1.5">
-            <Calendar className="w-3.5 h-3.5" /> Nhận phòng
-          </label>
-          <input
-            type="date"
-            min={todayIso}
-            value={checkIn}
-            onChange={(e) => {
-              const nextIn = e.target.value;
-              const nextOut = nextIn >= checkOut ? addDays(nextIn, 1) : checkOut;
-              onChangeDates(nextIn, nextOut);
-            }}
-            className="w-full rounded-xl border border-black/15 px-3 py-2 text-sm focus:outline-none focus:border-[#1c3d31]"
-          />
-        </div>
-        <div>
-          <label className="flex items-center gap-1 text-xs font-semibold text-[#1c3d31] mb-1.5">
-            <Calendar className="w-3.5 h-3.5" /> Trả phòng
-          </label>
-          <input
-            type="date"
-            min={addDays(checkIn || todayIso, 1)}
-            value={checkOut}
-            onChange={(e) => onChangeDates(checkIn, e.target.value)}
-            className="w-full rounded-xl border border-black/15 px-3 py-2 text-sm focus:outline-none focus:border-[#1c3d31]"
-          />
-        </div>
+        <DateFieldVi
+          id="widget-checkin"
+          label="Nhận phòng"
+          variant="card"
+          min={todayIso}
+          value={checkIn}
+          onChange={(nextIn) => {
+            if (!nextIn) return;
+            const safeIn = nextIn < todayIso ? todayIso : nextIn;
+            const nextOut = safeIn >= checkOut ? addDays(safeIn, 1) : checkOut;
+            onChangeDates(safeIn, nextOut);
+          }}
+        />
+        <DateFieldVi
+          id="widget-checkout"
+          label="Trả phòng"
+          variant="card"
+          min={addDays(checkIn || todayIso, 1)}
+          value={checkOut}
+          onChange={(nextOut) => {
+            if (!nextOut) return;
+            const minOut = addDays(checkIn || todayIso, 1);
+            onChangeDates(checkIn, nextOut < minOut ? minOut : nextOut);
+          }}
+        />
       </div>
 
-      {/* Số khách */}
       <div>
         <label className="flex items-center gap-1 text-xs font-semibold text-[#1c3d31] mb-1.5">
           <Users className="w-3.5 h-3.5" /> Số khách (tối đa {selectedRoom?.maxGuests || 4})
@@ -280,12 +235,11 @@ export function BookingWidget({
         />
       </div>
 
-      {/* Trải nghiệm bản địa đặt kèm */}
       {homestay.nearbyExperiences.length > 0 && (
         <div className="pt-2 border-t border-black/5">
           <div className="flex items-center gap-1.5 text-xs font-semibold text-[#1c3d31] mb-2">
             <Sparkles className="w-3.5 h-3.5 text-[#d4af37]" />
-            Đặt kèm trải nghiệm bản địa (tùy chọn)
+            Đặt kèm trải nghiệm bản địa
           </div>
           <div className="space-y-2 max-h-40 overflow-y-auto pr-1">
             {homestay.nearbyExperiences.map((exp) => {
@@ -297,7 +251,7 @@ export function BookingWidget({
                 >
                   <div className="min-w-0">
                     <div className="font-semibold text-[#1c3d31] truncate">{exp.name}</div>
-                    <div className="text-[#6b7280]">{formatVnd(exp.price)} / vé</div>
+                    <div className="text-[#6b7280]">{formatVnd(exp.price)} / khách</div>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
@@ -337,15 +291,14 @@ export function BookingWidget({
         </div>
       )}
 
-      {/* Mã Voucher */}
       <div className="pt-2 border-t border-black/5">
         <label className="flex items-center gap-1 text-xs font-semibold text-[#1c3d31] mb-1.5">
-          <Tag className="w-3.5 h-3.5 text-[#d4af37]" /> Mã giảm giá (Voucher)
+          <Tag className="w-3.5 h-3.5 text-[#d4af37]" /> Mã giảm giá
         </label>
         <div className="flex gap-2">
           <input
             type="text"
-            placeholder="VD: ANGIANG10"
+            placeholder="Nhập mã ưu đãi"
             value={voucherCode}
             onChange={(e) => setVoucherCode(e.target.value)}
             className="flex-1 rounded-xl border border-black/15 px-3 py-2 text-sm uppercase focus:outline-none focus:border-[#1c3d31]"
@@ -360,64 +313,60 @@ export function BookingWidget({
         </div>
       </div>
 
-      {/* Chi tiết giá linh hoạt từng đêm */}
-      <div className="rounded-xl bg-[#f4efeb] p-4 space-y-2 text-sm">
-        {previewLoading ? (
-          <div className="flex items-center gap-2 text-xs text-[#6b7280]">
-            <Loader2 className="w-4 h-4 animate-spin text-[#1c3d31]" />
-            Đang tính giá linh hoạt theo mùa...
-          </div>
-        ) : preview ? (
-          <>
-            {preview.nightBreakdowns.length > 0 && (
-              <div className="space-y-1 pb-2 border-b border-black/10 text-xs">
-                {preview.nightBreakdowns.map((n) => (
-                  <div key={n.stayDate} className="flex items-center justify-between text-[#2c2c2c]">
-                    <span>
-                      {formatDateVi(n.stayDate)}{" "}
-                      <span className="text-[#6b7280]">
-                        ({n.appliedRule} ×{n.factor})
-                      </span>
-                    </span>
-                    <span className="font-medium">{formatVnd(n.nightPrice)}</span>
-                  </div>
-                ))}
-              </div>
-            )}
-            <div className="flex justify-between text-xs text-[#6b7280]">
-              <span>Tiền phòng ({preview.nights} đêm)</span>
-              <span className="font-medium text-[#2c2c2c]">{formatVnd(preview.roomRevenue)}</span>
+      {(previewLoading || preview || previewError) && (
+        <div className="rounded-xl bg-[#f4efeb] p-4 space-y-2 text-sm">
+          {previewLoading ? (
+            <div className="flex items-center gap-2 text-xs text-[#6b7280]">
+              <Loader2 className="w-4 h-4 animate-spin text-[#1c3d31]" />
+              Đang tính giá...
             </div>
-            {preview.experienceRevenue > 0 && (
+          ) : preview ? (
+            <>
+              {preview.nightBreakdowns.length > 0 && (
+                <div className="space-y-1 pb-2 border-b border-black/10 text-xs">
+                  {preview.nightBreakdowns.map((n) => (
+                    <div key={n.stayDate} className="flex items-center justify-between text-[#2c2c2c]">
+                      <span>{formatDateVi(n.stayDate)}</span>
+                      <span className="font-medium">{formatVnd(n.nightPrice)}</span>
+                    </div>
+                  ))}
+                </div>
+              )}
               <div className="flex justify-between text-xs text-[#6b7280]">
-                <span>Trải nghiệm bản địa</span>
-                <span className="font-medium text-[#2c2c2c]">
-                  {formatVnd(preview.experienceRevenue)}
+                <span>Tiền phòng ({preview.nights} đêm)</span>
+                <span className="font-medium text-[#2c2c2c]">{formatVnd(preview.roomRevenue)}</span>
+              </div>
+              {preview.experienceRevenue > 0 && (
+                <div className="flex justify-between text-xs text-[#6b7280]">
+                  <span>Trải nghiệm bản địa</span>
+                  <span className="font-medium text-[#2c2c2c]">
+                    {formatVnd(preview.experienceRevenue)}
+                  </span>
+                </div>
+              )}
+              {preview.voucherDiscount > 0 && (
+                <div className="flex justify-between text-xs text-emerald-700 font-medium">
+                  <span>Giảm giá ({preview.voucherCode})</span>
+                  <span>-{formatVnd(preview.voucherDiscount)}</span>
+                </div>
+              )}
+              <div className="flex justify-between items-baseline pt-2 border-t border-black/10">
+                <span className="font-semibold text-[#1c3d31]">Tổng thanh toán</span>
+                <span className="text-lg font-bold text-[#1c3d31]">
+                  {formatVnd(preview.totalAmount)}
                 </span>
               </div>
-            )}
-            {preview.voucherDiscount > 0 && (
-              <div className="flex justify-between text-xs text-emerald-700 font-medium">
-                <span>Giảm giá ({preview.voucherCode})</span>
-                <span>-{formatVnd(preview.voucherDiscount)}</span>
-              </div>
-            )}
-            <div className="flex justify-between items-baseline pt-2 border-t border-black/10">
-              <span className="font-semibold text-[#1c3d31]">Tổng thanh toán</span>
-              <span className="text-lg font-bold text-[#1c3d31]">
-                {formatVnd(preview.totalAmount)}
-              </span>
-            </div>
-          </>
-        ) : null}
+            </>
+          ) : null}
 
-        {previewError && (
-          <p className="text-xs text-amber-800 flex items-start gap-1.5">
-            <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
-            <span>{previewError}</span>
-          </p>
-        )}
-      </div>
+          {previewError && (
+            <p className="text-xs text-amber-800 flex items-start gap-1.5">
+              <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5" />
+              <span>{previewError}</span>
+            </p>
+          )}
+        </div>
+      )}
 
       {submitError && (
         <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-start gap-2">
@@ -435,20 +384,15 @@ export function BookingWidget({
         {submitting ? (
           <>
             <Loader2 className="w-4 h-4 animate-spin" />
-            Đang giữ chỗ...
+            Đang xử lý...
           </>
         ) : (
           <>
             <CheckCircle2 className="w-4 h-4" />
-            {user ? "Giữ chỗ & Thanh toán VietQR" : "Đăng nhập để đặt phòng"}
+            {user ? "Đặt phòng ngay" : "Đăng nhập để đặt phòng"}
           </>
         )}
       </button>
-
-      <p className="text-[11px] text-[#6b7280] text-center leading-relaxed">
-        Hoàn tiền 100% nếu hủy trước 48h check-in • Hoàn 50% trước 24h • Thanh toán
-        giữ hộ Escrow an toàn qua PayOS VietQR.
-      </p>
     </div>
   );
 }

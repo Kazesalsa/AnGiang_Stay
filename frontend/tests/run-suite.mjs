@@ -48,7 +48,7 @@ function percentile(sortedArr, p) {
 
 async function runSuite() {
   console.log("=================================================================");
-  console.log("  AnGiangStay — Automated QA, Services, SEO & Performance Suite");
+  console.log("  ThatSon Trails — Automated QA, Services, SEO & Performance Suite");
   console.log(`  Frontend: ${FRONTEND_URL}`);
   console.log(`  Backend : ${BACKEND_URL}`);
   console.log("=================================================================\n");
@@ -57,18 +57,18 @@ async function runSuite() {
   // 1. FRONTEND ROUTES & SSR RENDER CHECK
   // -----------------------------------------------------------------
   const routes = [
-    { id: "FN-R01", path: "/", expectText: "AnGiang" },
+    { id: "FN-R01", path: "/", expectText: "ThatSon" },
     { id: "FN-R02", path: "/homestays", expectText: "Homestay" },
-    { id: "FN-R03", path: "/homestays/tra-su-eco-lodge-tinh-bien", expectText: "Trà Sư" },
+    { id: "FN-R03", path: "/homestays/huong-tram-homestay-tra-su", expectText: "Trà Sư" },
     { id: "FN-R04", path: "/experiences", expectText: "Trải Nghiệm" },
     { id: "FN-R05", path: "/map", expectText: "Bản Đồ" },
     { id: "FN-R06", path: "/blog", expectText: "Cẩm Nang" },
-    { id: "FN-R07", path: "/blog/kinh-nghiem-du-lich-rung-tram-tra-su-mua-nuoc-noi", expectText: "Trà Sư" },
+    { id: "FN-R07", path: "/blog/kinh-nghiem-di-rung-tram-tra-su-tinh-bien-tu-a-den-z", expectText: "Trà Sư" },
     { id: "FN-R08", path: "/login", expectText: "Đăng Nhập" },
     { id: "FN-R09", path: "/register", expectText: "Tạo Tài Khoản" },
     { id: "FN-R10", path: "/account", expectText: "Tài khoản" },
     { id: "FN-R11", path: "/host", expectText: "HOST" },
-    { id: "FN-R12", path: "/admin", expectText: "Dashboard BI" },
+    { id: "FN-R12", path: "/admin", expectText: "ThatSon" },
   ];
 
   const htmlCache = new Map();
@@ -157,12 +157,12 @@ async function runSuite() {
     { id: "SEO-04", path: "/", required: ["WebSite"] },
     {
       id: "SEO-05",
-      path: "/homestays/tra-su-eco-lodge-tinh-bien",
+      path: "/homestays/huong-tram-homestay-tra-su",
       required: ["LodgingBusiness", "BreadcrumbList"],
     },
     {
       id: "SEO-06",
-      path: "/blog/kinh-nghiem-du-lich-rung-tram-tra-su-mua-nuoc-noi",
+      path: "/blog/kinh-nghiem-di-rung-tram-tra-su-tinh-bien-tu-a-den-z",
       required: ["Article"],
     },
   ];
@@ -189,7 +189,7 @@ async function runSuite() {
   try {
     const start = performance.now();
     const res = await fetch("https://tile.openstreetmap.org/10/811/481.png", {
-      headers: { "User-Agent": "AnGiangStay-QA-Test/1.0" },
+      headers: { "User-Agent": "ThatSonTrails-QA-Test/1.0" },
     });
     const elapsed = performance.now() - start;
     record(
@@ -207,7 +207,7 @@ async function runSuite() {
   try {
     const start = performance.now();
     const qrUri = await QRCode.toDataURL(
-      JSON.stringify({ platform: "AnGiangStay", bookingCode: "AGS-TEST-001", sig: "AGS-SIG-DEMO" })
+      JSON.stringify({ platform: "ThatSon Trails", bookingCode: "AGS-TEST-001", sig: "AGS-SIG-DEMO" })
     );
     const elapsed = performance.now() - start;
     const ok = qrUri.startsWith("data:image/png;base64,") && qrUri.length > 500;
@@ -223,12 +223,14 @@ async function runSuite() {
     record("Services", "SV-02", "QR Code Engine", "FAIL", err.message);
   }
 
-  // Check curated image URLs so zero broken photos slip into UI
+  // Check local authentic An Giang landmark & homestay photos so zero broken photos slip into UI
   const sampleMediaUrls = [
-    "https://images.unsplash.com/photo-1583417319070-4a69db38a482?auto=format&fit=crop&w=1200&q=80",
-    "https://images.unsplash.com/photo-1566073771259-6a8506099945?auto=format&fit=crop&w=1200&q=80",
-    "https://images.unsplash.com/photo-1540541338287-41700207dee6?auto=format&fit=crop&w=1200&q=80",
-    "https://images.unsplash.com/photo-1587061949409-02df41d5e562?auto=format&fit=crop&w=1200&q=80",
+    `${FRONTEND_URL}/images/an-giang/att-01-mieu-ba-chua-xu.jpg`,
+    `${FRONTEND_URL}/images/an-giang/att-04-rung-tram-tra-su.jpg`,
+    `${FRONTEND_URL}/images/homestays/hs-01-nui-sam-retreat.jpg`,
+    `${FRONTEND_URL}/images/homestays/hs-06-tra-su-green-retreat.jpg`,
+    `${FRONTEND_URL}/images/homestays/hs-12-phum-soc-heritage.jpg`,
+    `${FRONTEND_URL}/images/homestays/hs-13-ong-ho-orchard.jpg`,
   ];
   try {
     const start = performance.now();
@@ -240,13 +242,13 @@ async function runSuite() {
     record(
       "Services",
       "SV-03",
-      "Ảnh du lịch & Homestay CDN",
+      "Ảnh thật Địa danh & Homestay An Giang (/images/*)",
       all200 ? "PASS" : "FAIL",
       `Checked ${statuses.length} ảnh, statuses=[${statuses.join(", ")}]`,
       elapsed
     );
   } catch (err) {
-    record("Services", "SV-03", "Ảnh du lịch & Homestay CDN", "FAIL", err.message);
+    record("Services", "SV-03", "Ảnh thật Địa danh & Homestay An Giang", "FAIL", err.message);
   }
 
   // -----------------------------------------------------------------
@@ -325,7 +327,7 @@ async function runSuite() {
   // -----------------------------------------------------------------
   // 5. PERFORMANCE & CONCURRENCY BENCHMARK (20 concurrent requests x 2 waves)
   // -----------------------------------------------------------------
-  const benchTargets = ["/", "/homestays", "/homestays/tra-su-eco-lodge-tinh-bien", "/map"];
+  const benchTargets = ["/", "/homestays", "/homestays/huong-tram-homestay-tra-su", "/map"];
   const concurrency = 12;
   const latencies = [];
   let errors = 0;

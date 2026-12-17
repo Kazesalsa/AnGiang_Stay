@@ -101,9 +101,6 @@ export default function CustomerAccountPage() {
                 {user ? user.fullName.slice(0, 1).toUpperCase() : <UserIcon className="w-6 h-6" />}
               </span>
               <div>
-                <span className="text-xs uppercase tracking-wider text-[#f0d870] font-semibold">
-                  Portal Khách hàng
-                </span>
                 <h1 className="font-serif text-2xl sm:text-3xl font-bold">
                   {user ? user.fullName : "Tài khoản của tôi"}
                 </h1>
@@ -122,7 +119,7 @@ export default function CustomerAccountPage() {
           {!authLoading && !user ? (
             <div className="bg-white rounded-3xl p-10 text-center space-y-4">
               <p className="font-serif text-xl font-bold text-[#1c3d31]">
-                Vui lòng đăng nhập để xem đơn đặt phòng & hợp đồng PDF
+                Vui lòng đăng nhập để xem đơn đặt phòng
               </p>
               <Link href="/login?redirect=/account" className="ag-btn-gold px-6 py-2.5 text-sm inline-block">
                 Đăng nhập ngay
@@ -151,9 +148,6 @@ export default function CustomerAccountPage() {
                 <div className="bg-white rounded-3xl p-12 text-center space-y-3">
                   <p className="font-serif text-xl font-bold text-[#1c3d31]">
                     Bạn chưa có đơn đặt phòng nào
-                  </p>
-                  <p className="text-xs text-[#6b7280]">
-                    Khám phá 15 homestay tại 4 phân khu An Giang để bắt đầu chuyến đi của bạn.
                   </p>
                   <Link href="/homestays" className="ag-btn-forest px-5 py-2.5 text-xs inline-block">
                     Tìm Homestay ngay
@@ -193,7 +187,6 @@ export default function CustomerAccountPage() {
                         </div>
 
                         <div className="text-right">
-                          <span className="text-[11px] text-[#6b7280] block">Tổng thanh toán</span>
                           <span className="text-lg font-bold text-[#1c3d31]">
                             {formatVnd(b.totalAmount)}
                           </span>

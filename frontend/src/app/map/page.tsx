@@ -7,13 +7,17 @@ import { ArrowRight, MapPin, Search, Star, X } from "lucide-react";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { LeafletMap, type MapMarkerItem } from "@/components/map/LeafletMap";
 import { api } from "@/lib/api";
-import { FALLBACK_ATTRACTIONS, FALLBACK_HOMESTAYS } from "@/lib/fallback-data";
 import { formatVnd, ZONE_META } from "@/lib/format";
-import { getHomestayImage } from "@/lib/media";
+import {
+  getAttractionImage,
+  getHomestayAddress,
+  getHomestayImage,
+  handleImageFallback,
+} from "@/lib/media";
 import type { Attraction, HomestaySummary, ZoneCode } from "@/types/api";
 
 const ZONE_CHIPS: { code: ZoneCode | ""; label: string }[] = [
-  { code: "", label: "Toàn An Giang" },
+  { code: "", label: "Tất cả An Giang" },
   { code: "CHAU_DOC", label: "Châu Đốc" },
   { code: "TINH_BIEN", label: "Tịnh Biên" },
   { code: "TRI_TON", label: "Tri Tôn" },
@@ -21,8 +25,8 @@ const ZONE_CHIPS: { code: ZoneCode | ""; label: string }[] = [
 ];
 
 export default function InteractiveMapPage() {
-  const [homestays, setHomestays] = useState<HomestaySummary[]>(FALLBACK_HOMESTAYS);
-  const [attractions, setAttractions] = useState<Attraction[]>(FALLBACK_ATTRACTIONS);
+  const [homestays, setHomestays] = useState<HomestaySummary[]>([]);
+  const [attractions, setAttractions] = useState<Attraction[]>([]);
   const [zoneCode, setZoneCode] = useState<ZoneCode | "">("");
   const [filterType, setFilterType] = useState<"all" | "homestay" | "attraction">("all");
   const [search, setSearch] = useState("");
@@ -35,10 +39,10 @@ export default function InteractiveMapPage() {
       api.public.attractions(),
     ]).then(([hRes, aRes]) => {
       if (!active) return;
-      if (hRes.status === "fulfilled" && hRes.value.content.length > 0) {
+      if (hRes.status === "fulfilled") {
         setHomestays(hRes.value.content);
       }
-      if (aRes.status === "fulfilled" && aRes.value.length > 0) {
+      if (aRes.status === "fulfilled") {
         setAttractions(aRes.value);
       }
     });
@@ -53,20 +57,26 @@ export default function InteractiveMapPage() {
 
     if (filterType === "all" || filterType === "homestay") {
       for (const h of homestays) {
+        const addr = getHomestayAddress(h.id, h.zoneName);
         if (zoneCode && h.zoneCode !== zoneCode) continue;
-        if (kw && !h.name.toLowerCase().includes(kw) && !h.zoneName.toLowerCase().includes(kw))
+        if (
+          kw &&
+          !h.name.toLowerCase().includes(kw) &&
+          !h.zoneName.toLowerCase().includes(kw) &&
+          !addr.toLowerCase().includes(kw)
+        )
           continue;
         list.push({
           id: `hs-${h.id}`,
           lat: Number(h.lat),
           lng: Number(h.lng),
           title: h.name,
-          subtitle: h.zoneName,
+          subtitle: addr,
           category: "Homestay",
           type: "homestay",
           href: `/homestays/${h.slug}`,
           priceText: `${formatVnd(h.minBasePrice)} / đêm`,
-          rating: Number(h.avgRating),
+          rating: h.reviewCount > 0 ? Number(h.avgRating) : undefined,
         });
       }
     }
@@ -107,9 +117,6 @@ export default function InteractiveMapPage() {
             <h1 className="font-serif text-lg font-bold text-[#f0d870]">
               Bản Đồ Du Lịch An Giang
             </h1>
-            <p className="text-xs text-white/75 mt-0.5">
-              Homestay & 12 điểm tham quan GPS (OpenStreetMap)
-            </p>
           </div>
 
           <div className="p-4 space-y-3 border-b border-black/5">
@@ -158,7 +165,7 @@ export default function InteractiveMapPage() {
                     setSelectedId(null);
                   }}
                   className={clsx(
-                    "px-2.5 py-1 rounded-full text-[11px] font-semibold transition-colors cursor-pointer",
+                    "px-2.5 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer",
                     zoneCode === z.code
                       ? "bg-[#d4af37] text-[#122a21]"
                       : "bg-[#f4efeb] text-[#6b7280] hover:text-[#1c3d31]"
@@ -170,14 +177,14 @@ export default function InteractiveMapPage() {
             </div>
 
             {/* Legend */}
-            <div className="flex items-center gap-4 text-[11px] text-[#6b7280] pt-1">
+            <div className="flex items-center gap-4 text-xs text-[#6b7280] pt-1">
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-3 h-3 rounded-full bg-[#d4af37] inline-block" />
-                Homestay (Vàng)
+                Homestay
               </span>
               <span className="inline-flex items-center gap-1.5">
                 <span className="w-3 h-3 rounded-full bg-[#1c3d31] inline-block" />
-                Điểm tham quan (Xanh)
+                Điểm tham quan
               </span>
             </div>
           </div>
@@ -247,11 +254,16 @@ export default function InteractiveMapPage() {
           {/* Floating Bottom-Right Preview Drawer Card */}
           {selectedItem && (
             <div className="absolute bottom-6 right-5 z-[400] w-[300px] sm:w-[330px] bg-white rounded-2xl shadow-2xl border border-black/10 overflow-hidden">
-              <div className="relative h-32 bg-[#1c3d31]">
+              <div className="relative h-36 bg-[#1c3d31]">
                 {/* eslint-disable-next-line @next/next/no-img-element */}
                 <img
-                  src={getHomestayImage(selectedItem.id)}
+                  src={
+                    selectedItem.type === "attraction"
+                      ? getAttractionImage(selectedItem.id, selectedItem.title)
+                      : getHomestayImage(selectedItem.id)
+                  }
                   alt={selectedItem.title}
+                  onError={handleImageFallback}
                   className="w-full h-full object-cover"
                 />
                 <button
@@ -262,7 +274,7 @@ export default function InteractiveMapPage() {
                 >
                   <X className="w-4 h-4" />
                 </button>
-                <span className="absolute bottom-2.5 left-3 px-2.5 py-0.5 rounded-full bg-[#d4af37] text-[#122a21] text-[10px] font-bold uppercase">
+                <span className="absolute bottom-2.5 left-3 px-2.5 py-0.5 rounded-full bg-[#d4af37] text-[#122a21] text-xs font-bold uppercase">
                   {selectedItem.category || selectedItem.type}
                 </span>
               </div>

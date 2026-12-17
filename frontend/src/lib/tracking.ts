@@ -162,9 +162,12 @@ export function trackEvent(
     // ignore quota errors
   }
 
-  // Gửi không chặn UI (non-blocking) về Backend khi endpoint tracking được bật
-  const apiUrl = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8080";
-  if (process.env.NEXT_PUBLIC_ENABLE_REMOTE_TRACKING === "true") {
+  // Gửi không chặn UI (non-blocking) về Backend /api/v1/public/tracking/events
+  const apiUrl =
+    process.env.NEXT_PUBLIC_API_URL !== undefined
+      ? process.env.NEXT_PUBLIC_API_URL
+      : "http://localhost:8081";
+  if (process.env.NEXT_PUBLIC_ENABLE_REMOTE_TRACKING !== "false") {
     try {
       const body = JSON.stringify(payload);
       if (navigator.sendBeacon) {
