@@ -64,7 +64,7 @@ public class EmailAutomationScheduler {
             smtpEmailService.sendTemplateEmail(
                     booking,
                     booking.getUser().getEmail(),
-                    "[AnGiangStay] Hướng dẫn Check-in ngày mai — Đơn " + booking.getBookingCode(),
+                    "[ThatSon Trails] Hướng dẫn Check-in ngày mai — Đơn " + booking.getBookingCode(),
                     EmailType.CHECKIN_GUIDE,
                     Map.of(
                             "customerName", booking.getUser().getFullName(),
@@ -72,7 +72,7 @@ public class EmailAutomationScheduler {
                             "homestayName", booking.getHomestay().getName(),
                             "homestayAddress", booking.getHomestay().getZone().getName() + ", An Giang",
                             "checkIn", booking.getCheckIn().format(VN_DATE_FMT),
-                            "hostPhone", hostPhone != null && !hostPhone.isBlank() ? hostPhone : "Liên hệ trực tiếp trên AnGiangStay"
+                            "hostPhone", hostPhone != null && !hostPhone.isBlank() ? hostPhone : "Liên hệ trực tiếp trên ThatSon Trails"
                     )
             );
             dispatched++;
@@ -122,7 +122,7 @@ public class EmailAutomationScheduler {
             smtpEmailService.sendTemplateEmail(
                     booking,
                     booking.getUser().getEmail(),
-                    "[AnGiangStay] Gợi ý trải nghiệm bản địa gần " + booking.getHomestay().getName(),
+                    "[ThatSon Trails] Gợi ý trải nghiệm bản địa gần " + booking.getHomestay().getName(),
                     EmailType.TOUR_UPSELL,
                     Map.of(
                             "customerName", booking.getUser().getFullName(),

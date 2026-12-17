@@ -1,4 +1,4 @@
-# Bộ Test Case Kiểm Thử Toàn Diện — AnGiangStay (Frontend, Services, Security, SEO & Performance)
+# Bộ Test Case Kiểm Thử Toàn Diện — ThatSon Trails (Frontend, Services, Security, SEO & Performance)
 
 Tài liệu kiểm thử dùng cho **Chương 7 (Kiểm thử, Đánh giá & Demo hệ thống)** môn Thương mại điện tử (`ECOM430984`), đồng bộ trực tiếp với kịch bản tự động `frontend/tests/run-suite.mjs`.
 

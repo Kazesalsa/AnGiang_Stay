@@ -11,7 +11,6 @@ import {
   FileText,
   Loader2,
   RefreshCw,
-  ShieldCheck,
 } from "lucide-react";
 import { EContractModal } from "@/components/booking/EContractModal";
 import { SiteFooter } from "@/components/layout/SiteFooter";
@@ -40,7 +39,24 @@ export default function CheckoutPage() {
     setLoading(true);
     setError(null);
     try {
-      const b = await api.bookings.detail(bookingId);
+      let b = await api.bookings.detail(bookingId);
+      const qs =
+        typeof window !== "undefined"
+          ? new URLSearchParams(window.location.search)
+          : null;
+      const shouldAutoSync =
+        qs?.get("payos") === "return" || qs?.get("status") === "PAID";
+
+      if (b.status === "PENDING_HOLD" && shouldAutoSync) {
+        try {
+          const synced = await api.payments.sync(bookingId);
+          setPayment(synced);
+          b = await api.bookings.detail(bookingId);
+        } catch {
+          // fall back to showing active QR link below
+        }
+      }
+
       setBooking(b);
       if (b.status === "PENDING_HOLD") {
         const pay = await api.payments.createLink(bookingId);
@@ -106,6 +122,7 @@ export default function CheckoutPage() {
 
   const mins = secondsLeft != null ? Math.floor(secondsLeft / 60) : 0;
   const secs = secondsLeft != null ? secondsLeft % 60 : 0;
+  const realQrPayload = payment?.qrCode || payment?.checkoutUrl || null;
 
   return (
     <div className="min-h-screen flex flex-col bg-[#f4efeb]">
@@ -116,7 +133,7 @@ export default function CheckoutPage() {
           {loading ? (
             <div className="bg-white rounded-3xl p-14 flex flex-col items-center gap-3">
               <Loader2 className="w-8 h-8 animate-spin text-[#1c3d31]" />
-              <p className="text-sm text-[#6b7280]">Đang khởi tạo mã thanh toán PayOS VietQR...</p>
+              <p className="text-sm text-[#6b7280]">Đang khởi tạo mã thanh toán VietQR...</p>
             </div>
           ) : error && !booking ? (
             <div className="bg-white rounded-3xl p-10 text-center space-y-4">
@@ -134,14 +151,9 @@ export default function CheckoutPage() {
               {/* Left: VietQR Payment Box */}
               <div className="lg:col-span-7 bg-white rounded-3xl p-6 sm:p-8 border border-black/5 shadow-sm space-y-6">
                 <div className="flex flex-wrap items-center justify-between gap-2 pb-4 border-b border-black/5">
-                  <div>
-                    <span className="text-xs uppercase tracking-wider font-bold text-[#d4af37]">
-                      Thanh toán Escrow PayOS VietQR
-                    </span>
-                    <h1 className="font-serif text-2xl font-bold text-[#1c3d31] mt-0.5">
-                      Đơn {booking.bookingCode}
-                    </h1>
-                  </div>
+                  <h1 className="font-serif text-2xl font-bold text-[#1c3d31]">
+                    Thanh toán đơn {booking.bookingCode}
+                  </h1>
                   <BookingStatusBadge status={booking.status} />
                 </div>
 
@@ -187,16 +199,14 @@ export default function CheckoutPage() {
                     )}
 
                     <div className="flex flex-col sm:flex-row items-center gap-6 bg-[#f4efeb]/70 rounded-2xl p-5">
-                      <QrCodeBox
-                        value={
-                          payment?.qrCode ||
-                          payment?.checkoutUrl ||
-                          `ANGIANGSTAY|${booking.bookingCode}|${booking.totalAmount}`
-                        }
-                        size={190}
-                        label="Quét bằng App Ngân hàng"
-                      />
-                      <div className="flex-1 space-y-2 text-xs sm:text-sm">
+                      {realQrPayload && (
+                        <QrCodeBox
+                          value={realQrPayload}
+                          size={190}
+                          label="Quét bằng App Ngân hàng"
+                        />
+                      )}
+                      <div className="flex-1 w-full space-y-2 text-xs sm:text-sm">
                         <div className="flex justify-between gap-2">
                           <span className="text-[#6b7280]">Số tiền:</span>
                           <strong className="text-[#1c3d31] text-base">
@@ -231,7 +241,7 @@ export default function CheckoutPage() {
                               rel="noreferrer"
                               className="ag-btn-gold px-4 py-2 text-xs inline-flex items-center gap-1.5"
                             >
-                              Mở cổng PayOS <ExternalLink className="w-3.5 h-3.5" />
+                              Mở cổng thanh toán <ExternalLink className="w-3.5 h-3.5" />
                             </a>
                           )}
                           <button
@@ -241,7 +251,7 @@ export default function CheckoutPage() {
                             className="ag-btn-forest px-4 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
                           >
                             <RefreshCw className={`w-3.5 h-3.5 ${syncing ? "animate-spin" : ""}`} />
-                            Tôi đã chuyển khoản (Đồng bộ)
+                            Tôi đã chuyển khoản
                           </button>
                         </div>
                       </div>
@@ -254,13 +264,6 @@ export default function CheckoutPage() {
                     )}
                   </>
                 )}
-
-                <div className="flex items-start gap-2 text-xs text-[#6b7280] pt-2">
-                  <ShieldCheck className="w-4 h-4 text-[#1c3d31] shrink-0 mt-0.5" />
-                  <span>
-                    Tiền thanh toán được giữ an toàn theo cơ chế ký quỹ Escrow của AnGiangStay, đảm bảo quyền lợi hoàn tiền theo chính sách minh bạch.
-                  </span>
-                </div>
               </div>
 
               {/* Right: Booking Summary */}

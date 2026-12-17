@@ -296,6 +296,7 @@ export interface TaggedHomestayItem {
   zoneName: string;
   avgRating: number;
   reviewCount: number;
+  minBasePrice?: number | null;
 }
 
 export interface BlogPost {

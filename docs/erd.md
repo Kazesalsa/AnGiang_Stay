@@ -1,4 +1,4 @@
-# Entity Relationship Diagram (ERD) & Từ điển Dữ liệu — AnGiangStay (23 bảng · PostgreSQL 16)
+# Entity Relationship Diagram (ERD) & Từ điển Dữ liệu — ThatSon Trails (23 bảng · PostgreSQL 16)
 
 ## 1. Tài nguyên thiết kế & Script thực thi
 

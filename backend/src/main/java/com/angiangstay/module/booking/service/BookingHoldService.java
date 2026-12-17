@@ -308,7 +308,7 @@ public class BookingHoldService {
         smtpEmailService.sendTemplateEmail(
                 booking,
                 booking.getUser().getEmail(),
-                "[AnGiangStay] Cảm ơn bạn đã lưu trú — Mời đánh giá đơn " + booking.getBookingCode(),
+                "[ThatSon Trails] Cảm ơn bạn đã lưu trú — Mời đánh giá đơn " + booking.getBookingCode(),
                 EmailType.REVIEW_REQUEST,
                 Map.of(
                         "customerName", booking.getUser().getFullName(),

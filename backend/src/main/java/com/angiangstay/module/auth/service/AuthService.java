@@ -84,11 +84,18 @@ public class AuthService {
     }
 
     @Transactional(readOnly = true)
-    public Page<UserProfileResponse> listUsers(Role role, Pageable pageable) {
-        Page<User> page = role != null
-                ? userRepository.findByRole(role, pageable)
-                : userRepository.findAll(pageable);
-        return page.map(UserProfileResponse::from);
+    public Page<UserProfileResponse> listUsers(Role role, Boolean locked, String keyword, Pageable pageable) {
+        java.util.List<Role> roles = role != null
+                ? java.util.List.of(role)
+                : java.util.List.of(Role.values());
+        java.util.List<Boolean> lockStates = locked != null
+                ? java.util.List.of(locked)
+                : java.util.List.of(Boolean.TRUE, Boolean.FALSE);
+        String kwPattern = (keyword != null && !keyword.isBlank())
+                ? "%" + keyword.trim().toLowerCase(java.util.Locale.ROOT) + "%"
+                : "%";
+        return userRepository.searchAdminUsers(roles, lockStates, kwPattern, pageable)
+                .map(UserProfileResponse::from);
     }
 
     @Transactional

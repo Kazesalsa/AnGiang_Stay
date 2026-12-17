@@ -26,6 +26,7 @@ import java.math.RoundingMode;
 import java.sql.Date;
 import java.time.DayOfWeek;
 import java.time.LocalDate;
+import java.time.MonthDay;
 import java.time.temporal.ChronoUnit;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -41,17 +42,14 @@ import java.util.Set;
 @RequiredArgsConstructor
 public class AnalyticsService {
 
-    public static final LocalDate DEFAULT_FROM = LocalDate.of(2026, 1, 1);
-    public static final LocalDate DEFAULT_TO = LocalDate.of(2026, 6, 30);
-
     private static final Set<String> VALID_ZONES = Set.of("CHAU_DOC", "TINH_BIEN", "TRI_TON", "LONG_XUYEN");
     private static final Set<String> VALID_DEVICES = Set.of("DESKTOP", "MOBILE", "TABLET");
     private static final List<String[]> FUNNEL_ORDER = List.of(
-            new String[]{"page_view", "1. Xem trang (page_view)"},
-            new String[]{"homestay_view", "2. Xem Homestay (homestay_view)"},
-            new String[]{"select_room", "3. Chọn phòng / Voucher (select_room)"},
-            new String[]{"start_checkout", "4. Bắt đầu đặt (start_checkout)"},
-            new String[]{"booking_confirmed", "5. Xác nhận đặt phòng (booking_confirmed)"}
+            new String[]{"page_view", "1. Xem trang"},
+            new String[]{"homestay_view", "2. Xem chi tiết Homestay"},
+            new String[]{"select_room", "3. Chọn phòng & Ưu đãi"},
+            new String[]{"start_checkout", "4. Bắt đầu đặt phòng"},
+            new String[]{"booking_confirmed", "5. Xác nhận đặt phòng"}
     );
     private static final Map<String, String> EVENT_NAME_ALIASES = Map.of(
             "product_view", "homestay_view",
@@ -65,8 +63,8 @@ public class AnalyticsService {
             "social_tiktok", "tiktok"
     );
     private static final Map<String, String> SEASON_LABELS = Map.of(
-            "VIA_BA", "Lễ Vía Bà Chúa Xứ (06–12/06)",
-            "TET", "Tết Nguyên Đán (14–22/02)",
+            "VIA_BA", "Lễ Vía Bà Chúa Xứ",
+            "TET", "Tết Nguyên Đán",
             "HOLIDAY_30_4", "Lễ 30/04 – 01/05",
             "WEEKEND", "Cuối tuần (Thứ 6 – Thứ 7)",
             "WEEKDAY", "Ngày thường"
@@ -74,9 +72,17 @@ public class AnalyticsService {
 
     private final AnalyticsRepository repo;
 
+    private static LocalDate defaultFrom() {
+        return LocalDate.now().minusDays(30);
+    }
+
+    private static LocalDate defaultTo() {
+        return LocalDate.now().plusDays(30);
+    }
+
     public OverviewResponse getOverview(LocalDate fromDate, LocalDate toDate, String zoneCode) {
-        LocalDate from = fromDate != null ? fromDate : DEFAULT_FROM;
-        LocalDate to = toDate != null ? toDate : DEFAULT_TO;
+        LocalDate from = fromDate != null ? fromDate : defaultFrom();
+        LocalDate to = toDate != null ? toDate : defaultTo();
         String zone = normalizeZone(zoneCode);
 
         long days = Math.max(1L, ChronoUnit.DAYS.between(from, to) + 1L);
@@ -124,8 +130,8 @@ public class AnalyticsService {
     }
 
     public OccupancyRevparResponse getOccupancyRevpar(LocalDate fromDate, LocalDate toDate, String zoneCode) {
-        LocalDate from = fromDate != null ? fromDate : DEFAULT_FROM;
-        LocalDate to = toDate != null ? toDate : DEFAULT_TO;
+        LocalDate from = fromDate != null ? fromDate : defaultFrom();
+        LocalDate to = toDate != null ? toDate : defaultTo();
         String zone = normalizeZone(zoneCode);
 
         int availableRooms = Math.max(1, repo.countAvailableRooms(zone));
@@ -183,22 +189,22 @@ public class AnalyticsService {
     }
 
     public List<ZoneSummaryItem> getZoneSummaries(LocalDate fromDate, LocalDate toDate) {
-        LocalDate from = fromDate != null ? fromDate : DEFAULT_FROM;
-        LocalDate to = toDate != null ? toDate : DEFAULT_TO;
+        LocalDate from = fromDate != null ? fromDate : defaultFrom();
+        LocalDate to = toDate != null ? toDate : defaultTo();
         return repo.queryZoneSummaries(from, to);
     }
 
     public List<HomestayDrilldownItem> getHomestaysByZone(String zoneCode, LocalDate fromDate, LocalDate toDate) {
-        LocalDate from = fromDate != null ? fromDate : DEFAULT_FROM;
-        LocalDate to = toDate != null ? toDate : DEFAULT_TO;
+        LocalDate from = fromDate != null ? fromDate : defaultFrom();
+        LocalDate to = toDate != null ? toDate : defaultTo();
         return repo.queryHomestaysByZone(normalizeZone(zoneCode), from, to);
     }
 
     public FunnelTrafficResponse getFunnelAndTraffic(
             LocalDate fromDate, LocalDate toDate, String zoneCode, String utmSource, String deviceType
     ) {
-        LocalDate from = fromDate != null ? fromDate : DEFAULT_FROM;
-        LocalDate to = toDate != null ? toDate : DEFAULT_TO;
+        LocalDate from = fromDate != null ? fromDate : defaultFrom();
+        LocalDate to = toDate != null ? toDate : defaultTo();
         String zone = normalizeZone(zoneCode);
         String utm = normalizeText(utmSource);
         String dev = normalizeDevice(deviceType);
@@ -231,8 +237,8 @@ public class AnalyticsService {
     public SecurityMonitorResponse getSecurityMonitor(
             LocalDate fromDate, LocalDate toDate, String eventType, Integer limit
     ) {
-        LocalDate from = fromDate != null ? fromDate : DEFAULT_FROM;
-        LocalDate to = toDate != null ? toDate : DEFAULT_TO;
+        LocalDate from = fromDate != null ? fromDate : defaultFrom();
+        LocalDate to = toDate != null ? toDate : defaultTo();
         String evType = normalizeText(eventType);
         int safeLimit = (limit == null || limit <= 0) ? 50 : Math.min(limit, 200);
 
@@ -291,20 +297,15 @@ public class AnalyticsService {
         );
     }
 
-    /**
-     * Phân loại mùa vụ khớp 100% docs/kpi-dictionary.md (lấy ưu tiên MAX, không nhân chồng).
-     */
     private static String classifySeason(LocalDate d) {
-        // Lễ Vía Bà Chúa Xứ: 06/06 - 12/06/2026
-        if (!d.isBefore(LocalDate.of(2026, 6, 6)) && !d.isAfter(LocalDate.of(2026, 6, 12))) {
+        MonthDay md = MonthDay.from(d);
+        if (!md.isBefore(MonthDay.of(6, 6)) && !md.isAfter(MonthDay.of(6, 12))) {
             return "VIA_BA";
         }
-        // Tuần Tết Nguyên Đán: 14/02 - 22/02/2026
-        if (!d.isBefore(LocalDate.of(2026, 2, 14)) && !d.isAfter(LocalDate.of(2026, 2, 22))) {
+        if (!md.isBefore(MonthDay.of(2, 14)) && !md.isAfter(MonthDay.of(2, 22))) {
             return "TET";
         }
-        // Lễ 30/04 - 01/05/2026
-        if (d.equals(LocalDate.of(2026, 4, 30)) || d.equals(LocalDate.of(2026, 5, 1))) {
+        if (md.equals(MonthDay.of(4, 30)) || md.equals(MonthDay.of(5, 1))) {
             return "HOLIDAY_30_4";
         }
         DayOfWeek dow = d.getDayOfWeek();

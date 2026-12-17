@@ -100,10 +100,14 @@ public class EscrowSettlementService {
     }
 
     @Transactional(readOnly = true)
-    public PageResponse<PayoutResponse> listAdminPayouts(PayoutStatus status, Pageable pageable) {
-        Page<Payout> page = status != null
-                ? payoutRepository.findByStatus(status, pageable)
-                : payoutRepository.findAll(pageable);
+    public PageResponse<PayoutResponse> listAdminPayouts(PayoutStatus status, String keyword, Pageable pageable) {
+        java.util.List<PayoutStatus> statuses = status != null
+                ? java.util.List.of(status)
+                : java.util.List.of(PayoutStatus.values());
+        String kwPattern = (keyword != null && !keyword.isBlank())
+                ? "%" + keyword.trim().toLowerCase(java.util.Locale.ROOT) + "%"
+                : "%";
+        Page<Payout> page = payoutRepository.searchAdminPayouts(statuses, kwPattern, pageable);
         return PageResponse.from(page.map(PayoutResponse::from));
     }
 }

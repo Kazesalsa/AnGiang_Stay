@@ -3,8 +3,9 @@
 import React, { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AlertCircle, Compass, Loader2, Lock, Mail } from "lucide-react";
+import { AlertCircle, Loader2, Lock, Mail } from "lucide-react";
 import { SiteHeader } from "@/components/layout/SiteHeader";
+import { BrandLogo } from "@/components/ui/BrandLogo";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 
@@ -108,16 +109,11 @@ export default function LoginPage() {
       <SiteHeader solid />
       <main className="flex-1 pt-28 pb-16 px-4 flex items-center justify-center">
         <div className="w-full max-w-md bg-white rounded-3xl p-8 border border-black/5 shadow-xl space-y-6">
-          <div className="text-center space-y-2">
-            <span className="w-12 h-12 rounded-2xl bg-[#1c3d31] text-[#f0d870] inline-flex items-center justify-center">
-              <Compass className="w-6 h-6" />
-            </span>
-            <h1 className="font-serif text-3xl font-bold text-[#1c3d31]">
-              Đăng Nhập AnGiangStay
+          <div className="text-center space-y-2 flex flex-col items-center">
+            <BrandLogo variant="dark" layout="stacked" subtitle="" />
+            <h1 className="font-serif text-3xl font-bold text-[#1c3d31] pt-1">
+              Đăng Nhập Tài Khoản
             </h1>
-            <p className="text-xs text-[#6b7280]">
-              Quản lý đặt phòng, tải hợp đồng PDF hoặc vào Portal Chủ Homestay / Admin
-            </p>
           </div>
 
           <Suspense fallback={<div className="h-44 rounded-xl bg-[#f4efeb]/60 animate-pulse" />}>

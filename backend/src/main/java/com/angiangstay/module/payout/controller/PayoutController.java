@@ -33,11 +33,14 @@ public class PayoutController {
     @GetMapping("/api/v1/admin/payouts")
     public ResponseEntity<ApiResponse<PageResponse<PayoutResponse>>> listAdminPayouts(
             @RequestParam(required = false) PayoutStatus status,
+            @RequestParam(required = false) String q,
             @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "20") int size
+            @RequestParam(defaultValue = "20") int size,
+            @RequestParam(required = false) Integer limit
     ) {
-        Pageable pageable = PageRequest.of(page, Math.min(size, 100), Sort.by(Sort.Direction.DESC, "id"));
-        return ResponseEntity.ok(ApiResponse.ok(escrowSettlementService.listAdminPayouts(status, pageable)));
+        int pageSize = Math.max(1, Math.min(limit != null ? limit : size, 100));
+        Pageable pageable = PageRequest.of(Math.max(0, page), pageSize, Sort.by(Sort.Direction.DESC, "id"));
+        return ResponseEntity.ok(ApiResponse.ok(escrowSettlementService.listAdminPayouts(status, q, pageable)));
     }
 
     @PatchMapping("/api/v1/admin/payouts/{payoutId}/release")

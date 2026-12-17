@@ -210,7 +210,7 @@ public class PaymentWebhookService {
         smtpEmailService.sendTemplateEmail(
                 booking,
                 booking.getUser().getEmail(),
-                "[AnGiangStay] Xác nhận đặt phòng thành công — " + booking.getBookingCode(),
+                "[ThatSon Trails] Xác nhận đặt phòng thành công — " + booking.getBookingCode(),
                 EmailType.E_CONTRACT,
                 Map.of(
                         "customerName", booking.getUser().getFullName(),
@@ -232,12 +232,16 @@ public class PaymentWebhookService {
                     : booking.getBookingCode();
             long expiredAtEpoch = booking.getHoldExpiresAt().atZone(DynamicPricingService.VN_ZONE).toEpochSecond();
 
+            String queryJoinReturn = payOSConfig.getReturnUrl().contains("?") ? "&" : "?";
+            String queryJoinCancel = payOSConfig.getCancelUrl().contains("?") ? "&" : "?";
+            String queryParams = "bookingId=" + booking.getId() + "&bookingCode=" + booking.getBookingCode();
+
             PaymentData paymentData = PaymentData.builder()
                     .orderCode(orderCode)
                     .amount(totalAmount.intValueExact())
                     .description(description)
-                    .returnUrl(payOSConfig.getReturnUrl() + "?bookingCode=" + booking.getBookingCode())
-                    .cancelUrl(payOSConfig.getCancelUrl() + "?bookingCode=" + booking.getBookingCode())
+                    .returnUrl(payOSConfig.getReturnUrl() + queryJoinReturn + queryParams)
+                    .cancelUrl(payOSConfig.getCancelUrl() + queryJoinCancel + queryParams)
                     .buyerName(booking.getUser().getFullName())
                     .buyerEmail(booking.getUser().getEmail())
                     .buyerPhone(booking.getUser().getPhone())

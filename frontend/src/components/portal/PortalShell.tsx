@@ -4,7 +4,8 @@ import React from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import clsx from "clsx";
-import { ArrowLeft, Compass, LogOut } from "lucide-react";
+import { ArrowLeft, LogOut } from "lucide-react";
+import { BrandLogo } from "@/components/ui/BrandLogo";
 import { useAuth } from "@/lib/auth-context";
 
 export interface PortalNavItem {
@@ -16,8 +17,9 @@ export interface PortalNavItem {
 
 interface PortalShellProps {
   title: string;
-  subtitle: string;
-  roleLabel: string;
+  subtitle?: string;
+  roleLabel?: string;
+  headerRight?: React.ReactNode;
   navItems: PortalNavItem[];
   activeTab: string;
   onTabChange: (id: string) => void;
@@ -26,8 +28,8 @@ interface PortalShellProps {
 
 export function PortalShell({
   title,
-  subtitle,
   roleLabel,
+  headerRight,
   navItems,
   activeTab,
   onTabChange,
@@ -43,25 +45,17 @@ export function PortalShell({
 
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-[#f4efeb]">
-      {/* Forest Dark Sidebar */}
-      <aside className="w-full lg:w-64 shrink-0 bg-[#122a21] text-white flex flex-col">
-        <div className="p-5 border-b border-white/10 flex items-center justify-between lg:block">
-          <Link href="/" className="flex items-center gap-2.5">
-            <span className="w-9 h-9 rounded-full bg-[#d4af37]/20 border border-[#f0d870]/40 flex items-center justify-center text-[#f0d870]">
-              <Compass className="w-5 h-5" />
-            </span>
-            <div>
-              <span className="font-serif text-lg font-bold text-[#f0d870] block leading-none">
-                AnGiangStay
-              </span>
-              <span className="text-[10px] uppercase tracking-[0.18em] text-white/60">
-                {roleLabel}
-              </span>
-            </div>
+      <aside className="w-full lg:w-64 shrink-0 bg-[#122a21] text-white flex flex-col lg:sticky lg:top-0 lg:h-screen">
+        <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between">
+          <Link href="/" className="inline-block focus:outline-none">
+            <BrandLogo variant="light" layout="horizontal" subtitle={roleLabel} />
           </Link>
         </div>
 
-        <nav className="p-3 flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-visible flex-1">
+        <nav
+          aria-label="Điều hướng quản lý"
+          className="p-3 flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-y-auto flex-1 min-h-0"
+        >
           {navItems.map((item) => {
             const Icon = item.icon;
             const active = activeTab === item.id;
@@ -71,20 +65,20 @@ export function PortalShell({
                 type="button"
                 onClick={() => onTabChange(item.id)}
                 className={clsx(
-                  "flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl text-xs sm:text-sm font-medium whitespace-nowrap transition-all cursor-pointer",
+                  "flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f0d870]",
                   active
-                    ? "bg-[#d4af37] text-[#122a21] font-bold shadow-sm"
+                    ? "bg-[#d4af37] text-[#122a21] font-semibold"
                     : "text-white/80 hover:bg-white/10 hover:text-white"
                 )}
               >
                 <span className="flex items-center gap-2.5">
                   <Icon className="w-4 h-4 shrink-0" />
-                  {item.label}
+                  <span>{item.label}</span>
                 </span>
                 {item.badge != null && item.badge > 0 && (
                   <span
                     className={clsx(
-                      "px-2 py-0.5 rounded-full text-[10px] font-bold",
+                      "px-2 py-0.5 rounded-full text-xs font-bold tabular-nums",
                       active ? "bg-[#122a21] text-[#f0d870]" : "bg-[#d4af37] text-[#122a21]"
                     )}
                   >
@@ -96,34 +90,42 @@ export function PortalShell({
           })}
         </nav>
 
-        <div className="p-4 border-t border-white/10 space-y-2 text-xs">
+        <div className="p-4 pb-6 border-t border-white/10 space-y-2 text-xs mt-auto shrink-0">
           {user && (
-            <div className="px-2 pb-2 border-b border-white/10">
-              <div className="font-semibold text-[#f0d870] truncate">{user.fullName}</div>
-              <div className="text-white/60 truncate">{user.email}</div>
+            <div className="flex items-center gap-2.5 px-2 pb-3 border-b border-white/10">
+              <span className="w-8 h-8 rounded-lg bg-[#d4af37] text-[#122a21] font-bold text-xs flex items-center justify-center shrink-0">
+                {user.fullName.slice(0, 1).toUpperCase()}
+              </span>
+              <div className="min-w-0">
+                <div className="font-semibold text-[#f0d870] truncate">{user.fullName}</div>
+                <div className="text-white/70 truncate">{user.email}</div>
+              </div>
             </div>
           )}
           <Link
             href="/"
-            className="flex items-center gap-2 px-2 py-1.5 rounded-lg text-white/75 hover:text-white hover:bg-white/10"
+            className="flex items-center gap-2 px-2.5 py-2 rounded-lg text-white/80 hover:text-white hover:bg-white/10 transition-colors"
           >
-            <ArrowLeft className="w-3.5 h-3.5" /> Về trang khách
+            <ArrowLeft className="w-3.5 h-3.5 shrink-0" /> Về trang khách
           </Link>
-          <button
-            type="button"
-            onClick={handleLogout}
-            className="w-full flex items-center gap-2 px-2 py-1.5 rounded-lg text-rose-300 hover:bg-rose-500/15 cursor-pointer"
-          >
-            <LogOut className="w-3.5 h-3.5" /> Đăng xuất
-          </button>
+          {user && (
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-rose-300 hover:bg-rose-500/15 transition-colors cursor-pointer"
+            >
+              <LogOut className="w-3.5 h-3.5 shrink-0" /> Đăng xuất
+            </button>
+          )}
         </div>
       </aside>
 
-      {/* Main Content */}
       <div className="flex-1 min-w-0 flex flex-col">
-        <header className="bg-white border-b border-black/5 px-6 py-5">
-          <h1 className="font-serif text-2xl font-bold text-[#1c3d31]">{title}</h1>
-          <p className="text-xs text-[#6b7280] mt-0.5">{subtitle}</p>
+        <header className="sticky top-0 z-20 bg-white/95 backdrop-blur-sm border-b border-black/10 px-5 sm:px-8 py-3.5 flex flex-wrap items-center justify-between gap-3">
+          <h1 className="text-xl font-bold tracking-tight text-[#1c3d31]">{title}</h1>
+          {headerRight && (
+            <div className="flex flex-wrap items-center gap-2">{headerRight}</div>
+          )}
         </header>
         <main className="flex-1 p-5 sm:p-8 max-w-7xl w-full mx-auto">
           {children}

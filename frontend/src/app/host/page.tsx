@@ -183,15 +183,14 @@ export default function HostPortalPage() {
 
   return (
     <PortalShell
-      title="Portal Chủ Homestay (Host)"
-      subtitle="Tự vận hành Check-in/Check-out, quản lý phòng, khóa lịch chống trùng và theo dõi đối soát Escrow 85/15"
-      roleLabel="HOST OPERATIONS"
+      title="Quản Lý Chủ Homestay"
+      roleLabel="HOST"
       activeTab={activeTab}
       onTabChange={setActiveTab}
       navItems={[
         { id: "bookings", label: "Đơn phòng & Check-in", icon: CalendarCheck, badge: pendingCheckins },
         { id: "homestays", label: "Homestay & Khóa lịch", icon: Home },
-        { id: "payouts", label: "Đối soát Escrow 85/15", icon: Wallet },
+        { id: "payouts", label: "Đối soát doanh thu", icon: Wallet },
       ]}
     >
       {feedback && (

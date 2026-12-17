@@ -117,11 +117,11 @@ export function ZoneGeoMap({
           interactive: false,
           icon: leaflet.divIcon({
             className: "ag-zone-map-label",
-            html: `<div style="white-space:nowrap;font-size:10.5px;font-weight:700;color:${
+            html: `<div style="white-space:nowrap;font-size:12px;font-weight:700;color:${
               isSelected ? "#92400e" : "#1c3d31"
-            };background:rgba(255,255,255,0.92);padding:2px 6px;border-radius:999px;border:1px solid ${
-              isSelected ? "#d4af37" : "rgba(28,61,49,0.2)"
-            };box-shadow:0 1px 3px rgba(0,0,0,0.08);transform:translateX(-50%)">${
+            };background:rgba(255,255,255,0.94);padding:2px 8px;border-radius:999px;border:1px solid ${
+              isSelected ? "#d4af37" : "rgba(28,61,49,0.22)"
+            };transform:translateX(-50%)">${
               z.zoneName
             } (${z.occupancyRatePct}%)</div>`,
             iconSize: [0, 0],

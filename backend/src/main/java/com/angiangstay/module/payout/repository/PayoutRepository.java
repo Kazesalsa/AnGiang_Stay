@@ -5,7 +5,10 @@ import com.angiangstay.module.payout.entity.Payout;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
 import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.data.jpa.repository.Query;
+import org.springframework.data.repository.query.Param;
 
+import java.util.List;
 import java.util.Optional;
 
 public interface PayoutRepository extends JpaRepository<Payout, Long> {
@@ -14,5 +17,14 @@ public interface PayoutRepository extends JpaRepository<Payout, Long> {
 
     Page<Payout> findByHost_Id(Long hostId, Pageable pageable);
 
-    Page<Payout> findByStatus(PayoutStatus status, Pageable pageable);
+    @Query("""
+            SELECT p FROM Payout p
+            WHERE p.status IN :statuses
+              AND LOWER(CONCAT(p.booking.bookingCode, ' ', p.host.fullName)) LIKE :kw
+            """)
+    Page<Payout> searchAdminPayouts(
+            @Param("statuses") List<PayoutStatus> statuses,
+            @Param("kw") String kwPattern,
+            Pageable pageable
+    );
 }
