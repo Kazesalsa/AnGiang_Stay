@@ -14,11 +14,13 @@ import {
   RotateCcw,
   Search,
   ShieldCheck,
+  Sunrise,
   Tag,
   Users,
   X,
   ZoomIn,
 } from "lucide-react";
+import { ThatSonIntroOverlay } from "@/components/home/ThatSonIntroOverlay";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { HomestayCard } from "@/components/homestay/HomestayCard";
@@ -27,7 +29,7 @@ import { DateFieldVi } from "@/components/ui/DateFieldVi";
 import { Reveal } from "@/components/ui/Reveal";
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
-import { addDays, formatVnd, toIsoDate, ZONE_META } from "@/lib/format";
+import { addDays, copyTextToClipboard, formatVnd, toIsoDate, ZONE_META } from "@/lib/format";
 import {
   GALLERY_STRIP_IMAGES,
   getBlogImage,
@@ -64,6 +66,18 @@ export function HomeClient() {
   const [copiedCode, setCopiedCode] = useState<string | null>(null);
 
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
+  const [showIntro, setShowIntro] = useState<boolean>(false);
+
+  useEffect(() => {
+    try {
+      if (!window.sessionStorage.getItem("thatson_intro_seen_v1")) {
+        window.sessionStorage.setItem("thatson_intro_seen_v1", "1");
+        setShowIntro(true);
+      }
+    } catch {
+      // sessionStorage unavailable (e.g. strict privacy mode)
+    }
+  }, []);
 
   const todayIso = useMemo(() => toIsoDate(new Date()), []);
   const defaultCheckIn = useMemo(() => addDays(todayIso, 1), [todayIso]);
@@ -163,8 +177,13 @@ export function HomeClient() {
     router.push(`/homestays?${params.toString()}`);
   };
 
-  const handleCopyVoucher = (code: string) => {
-    navigator.clipboard?.writeText(code).catch(() => undefined);
+  const handleCopyVoucher = async (code: string) => {
+    await copyTextToClipboard(code);
+    try {
+      window.sessionStorage.setItem("ag_saved_voucher", code);
+    } catch {
+      // ignore
+    }
     setCopiedCode(code);
     trackEvent("voucher_copy", { voucherCode: code });
     setTimeout(() => setCopiedCode(null), 2000);
@@ -204,6 +223,7 @@ export function HomeClient() {
 
   return (
     <>
+      <ThatSonIntroOverlay open={showIntro} onFinish={() => setShowIntro(false)} />
       <SiteHeader />
 
       {/* ===== HERO FULL-BLEED + SEARCH BAR ===== */}
@@ -371,6 +391,15 @@ export function HomeClient() {
               className="w-9 h-9 rounded-full border border-white/30 text-white hover:bg-[#d4af37] hover:text-[#122a21] hover:border-[#d4af37] flex items-center justify-center transition-all cursor-pointer"
             >
               <ChevronRight className="w-4 h-4" />
+            </button>
+            <button
+              type="button"
+              id="thatson-intro-replay"
+              onClick={() => setShowIntro(true)}
+              className="ml-2 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-white/30 bg-white/10 hover:bg-[#d4af37] text-white hover:text-[#122a21] hover:border-[#d4af37] backdrop-blur-sm text-xs font-semibold transition-colors cursor-pointer"
+            >
+              <Sunrise className="w-3.5 h-3.5" />
+              <span>Xem mở màn</span>
             </button>
           </div>
         </div>

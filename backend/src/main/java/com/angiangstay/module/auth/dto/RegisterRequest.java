@@ -10,21 +10,21 @@ import lombok.Data;
 @Data
 public class RegisterRequest {
 
-    @NotBlank(message = "Email không được để trống")
-    @Email(message = "Email không đúng định dạng")
-    @Size(max = 150, message = "Email tối đa 150 ký tự")
+    @NotBlank(message = "Vui lòng nhập địa chỉ Email")
+    @Email(message = "Email không đúng định dạng (ví dụ: ten@gmail.com)")
+    @Size(max = 150, message = "Email không được vượt quá 150 ký tự")
     private String email;
 
-    @NotBlank(message = "Mật khẩu không được để trống")
-    @Size(min = 8, max = 100, message = "Mật khẩu phải từ 8 đến 100 ký tự")
+    @NotBlank(message = "Vui lòng nhập mật khẩu")
+    @Size(min = 8, max = 100, message = "Mật khẩu phải có ít nhất 8 ký tự")
     private String password;
 
-    @NotBlank(message = "Họ tên không được để trống")
-    @Size(max = 150, message = "Họ tên tối đa 150 ký tự")
+    @NotBlank(message = "Vui lòng nhập họ và tên")
+    @Size(min = 2, max = 150, message = "Họ và tên phải từ 2 đến 150 ký tự")
     private String fullName;
 
-    @NotBlank(message = "Số điện thoại không được để trống")
-    @Pattern(regexp = "^[0-9+\\-\\s]{9,20}$", message = "Số điện thoại không hợp lệ")
+    @NotBlank(message = "Vui lòng nhập số điện thoại")
+    @Pattern(regexp = "^[0-9+\\-.\\s]{9,20}$", message = "Số điện thoại phải từ 9–15 chữ số (ví dụ: 0901234567)")
     private String phone;
 
     /**

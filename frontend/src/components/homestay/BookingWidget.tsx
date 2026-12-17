@@ -2,6 +2,7 @@
 
 import React, { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
+import clsx from "clsx";
 import {
   AlertCircle,
   CheckCircle2,
@@ -9,13 +10,14 @@ import {
   Sparkles,
   Tag,
   Users,
+  X,
 } from "lucide-react";
 import { DateFieldVi } from "@/components/ui/DateFieldVi";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { addDays, formatDateVi, formatVnd, toIsoDate } from "@/lib/format";
 import { trackEvent } from "@/lib/tracking";
-import type { HomestayDetail, PricePreviewResponse } from "@/types/api";
+import type { HomestayDetail, PricePreviewResponse, Voucher } from "@/types/api";
 
 interface BookingWidgetProps {
   homestay: HomestayDetail;
@@ -55,14 +57,37 @@ export function BookingWidget({
   const selectedRoom = allRooms.find((r) => r.id === selectedRoomId) || allRooms[0];
 
   const [guests, setGuests] = useState(2);
+  const [availableVouchers, setAvailableVouchers] = useState<Voucher[]>([]);
   const [voucherCode, setVoucherCode] = useState("");
   const [appliedVoucher, setAppliedVoucher] = useState("");
+  const [voucherError, setVoucherError] = useState<string | null>(null);
   const [selectedExpQty, setSelectedExpQty] = useState<Record<number, number>>({});
   const [preview, setPreview] = useState<PricePreviewResponse | null>(null);
   const [previewLoading, setPreviewLoading] = useState(false);
   const [previewError, setPreviewError] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [submitError, setSubmitError] = useState<string | null>(null);
+
+  useEffect(() => {
+    let active = true;
+    api.public
+      .vouchers()
+      .then((list) => {
+        if (active) setAvailableVouchers(list);
+      })
+      .catch(() => undefined);
+
+    try {
+      const saved = window.sessionStorage.getItem("ag_saved_voucher");
+      if (saved) setVoucherCode(saved);
+    } catch {
+      // ignore
+    }
+
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const experiencePayload = useMemo(
     () =>
@@ -94,14 +119,36 @@ export function BookingWidget({
         voucherCode: appliedVoucher || undefined,
       })
       .then((res) => {
-        if (!cancelled) setPreview(res);
-      })
-      .catch((err: unknown) => {
         if (cancelled) return;
-        setPreview(null);
-        setPreviewError(
-          err instanceof ApiError ? err.message : "Không thể tính giá phòng."
-        );
+        setPreview(res);
+        if (appliedVoucher) {
+          setVoucherError(null);
+        }
+      })
+      .catch(async (err: unknown) => {
+        if (cancelled) return;
+        const msg =
+          err instanceof ApiError ? err.message : "Không thể tính giá phòng.";
+
+        if (appliedVoucher) {
+          // Không làm mất bảng giá phòng nếu mã Voucher chưa đủ điều kiện
+          setVoucherError(msg);
+          setAppliedVoucher("");
+          try {
+            const fallbackPreview = await api.public.pricingPreview({
+              roomId: selectedRoom.id,
+              checkIn,
+              checkOut,
+              experiences: experiencePayload,
+            });
+            if (!cancelled) setPreview(fallbackPreview);
+          } catch {
+            if (!cancelled) setPreview(null);
+          }
+        } else {
+          setPreview(null);
+          setPreviewError(msg);
+        }
       })
       .finally(() => {
         if (!cancelled) setPreviewLoading(false);
@@ -112,13 +159,25 @@ export function BookingWidget({
     };
   }, [selectedRoom, checkIn, checkOut, experiencePayload, appliedVoucher]);
 
-  const handleApplyVoucher = () => {
-    setAppliedVoucher(voucherCode.trim().toUpperCase());
+  const applyCode = (rawCode: string) => {
+    const clean = rawCode.trim().toUpperCase();
+    setVoucherCode(clean);
+    setVoucherError(null);
+    if (!clean) {
+      setAppliedVoucher("");
+      return;
+    }
+    setAppliedVoucher(clean);
     trackEvent("add_to_cart", {
       homestayId: homestay.id,
       roomId: selectedRoom?.id,
-      voucherCode: voucherCode.trim().toUpperCase(),
+      voucherCode: clean,
     });
+  };
+
+  const handleRemoveVoucher = () => {
+    setAppliedVoucher("");
+    setVoucherError(null);
   };
 
   const handleBookNow = async () => {
@@ -139,6 +198,11 @@ export function BookingWidget({
       return;
     }
 
+    const validAppliedVoucher =
+      preview?.voucherCode && preview.voucherDiscount > 0
+        ? preview.voucherCode
+        : undefined;
+
     setSubmitting(true);
     try {
       const booking = await api.bookings.create({
@@ -147,7 +211,7 @@ export function BookingWidget({
         checkOut,
         guests,
         experiences: experiencePayload,
-        voucherCode: appliedVoucher || undefined,
+        voucherCode: validAppliedVoucher,
       });
       router.push(`/checkout/${booking.id}`);
     } catch (err: unknown) {
@@ -162,6 +226,8 @@ export function BookingWidget({
   };
 
   const todayIso = toIsoDate(new Date());
+  const grossBeforeVoucher =
+    (preview?.roomRevenue || 0) + (preview?.experienceRevenue || 0);
 
   return (
     <div className="bg-white rounded-2xl border border-[#1c3d31]/10 shadow-[0_12px_36px_rgba(18,42,33,0.1)] p-6 space-y-5">
@@ -291,26 +357,103 @@ export function BookingWidget({
         </div>
       )}
 
-      <div className="pt-2 border-t border-black/5">
-        <label className="flex items-center gap-1 text-xs font-semibold text-[#1c3d31] mb-1.5">
+      <div className="pt-2 border-t border-black/5 space-y-2">
+        <label className="flex items-center gap-1 text-xs font-semibold text-[#1c3d31]">
           <Tag className="w-3.5 h-3.5 text-[#d4af37]" /> Mã giảm giá
         </label>
         <div className="flex gap-2">
           <input
             type="text"
-            placeholder="Nhập mã ưu đãi"
+            placeholder="Nhập hoặc chọn mã bên dưới"
             value={voucherCode}
-            onChange={(e) => setVoucherCode(e.target.value)}
-            className="flex-1 rounded-xl border border-black/15 px-3 py-2 text-sm uppercase focus:outline-none focus:border-[#1c3d31]"
+            onChange={(e) => {
+              setVoucherCode(e.target.value);
+              if (voucherError) setVoucherError(null);
+            }}
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                e.preventDefault();
+                applyCode(voucherCode);
+              }
+            }}
+            className="flex-1 rounded-xl border border-black/15 px-3 py-2 text-sm uppercase font-mono focus:outline-none focus:border-[#1c3d31]"
           />
           <button
             type="button"
-            onClick={handleApplyVoucher}
-            className="px-4 py-2 rounded-xl bg-[#1c3d31] text-white text-xs font-semibold hover:bg-[#122a21] cursor-pointer"
+            onClick={() => applyCode(voucherCode)}
+            className="px-4 py-2 rounded-xl bg-[#1c3d31] text-white text-xs font-semibold hover:bg-[#122a21] cursor-pointer shrink-0"
           >
             Áp dụng
           </button>
         </div>
+
+        {/* Thẻ chọn nhanh các mã ưu đãi đang mở */}
+        {availableVouchers.length > 0 && (
+          <div className="flex flex-wrap gap-1.5 pt-0.5">
+            {availableVouchers.map((v) => {
+              const isSelected =
+                preview?.voucherCode?.toUpperCase() === v.code.toUpperCase() &&
+                preview.voucherDiscount > 0;
+              const eligible =
+                grossBeforeVoucher === 0 || grossBeforeVoucher >= v.minOrder;
+              return (
+                <button
+                  key={v.id}
+                  type="button"
+                  onClick={() =>
+                    isSelected ? handleRemoveVoucher() : applyCode(v.code)
+                  }
+                  title={`Giảm ${
+                    v.discountType === "PERCENT"
+                      ? `${v.discountValue}%`
+                      : formatVnd(v.discountValue)
+                  } — Đơn tối thiểu ${formatVnd(v.minOrder)}`}
+                  className={clsx(
+                    "px-2.5 py-1 rounded-lg border text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1",
+                    isSelected
+                      ? "bg-[#1c3d31] text-[#f0d870] border-[#1c3d31]"
+                      : eligible
+                      ? "bg-[#f4efeb] text-[#1c3d31] border-[#d4af37]/60 hover:bg-[#e9e0d6]"
+                      : "bg-[#faf8f5] text-[#6b7280] border-black/10 hover:border-black/25"
+                  )}
+                >
+                  <span className="font-mono">{v.code}</span>
+                  <span>
+                    (
+                    {v.discountType === "PERCENT"
+                      ? `-${v.discountValue}%`
+                      : `-${Math.round(v.discountValue / 1000)}k`}
+                    )
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        )}
+
+        {preview?.voucherCode && preview.voucherDiscount > 0 && (
+          <div className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl bg-emerald-50 border border-emerald-200 text-xs text-emerald-800">
+            <span className="font-semibold">
+              Đã áp dụng <strong>{preview.voucherCode}</strong> (-
+              {formatVnd(preview.voucherDiscount)})
+            </span>
+            <button
+              type="button"
+              onClick={handleRemoveVoucher}
+              className="inline-flex items-center gap-0.5 font-semibold text-emerald-900 hover:text-rose-700 cursor-pointer shrink-0"
+            >
+              <X className="w-3.5 h-3.5" />
+              Gỡ
+            </button>
+          </div>
+        )}
+
+        {voucherError && (
+          <div className="p-2.5 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900 flex items-start gap-1.5">
+            <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-amber-700" />
+            <span>{voucherError}</span>
+          </div>
+        )}
       </div>
 
       {(previewLoading || preview || previewError) && (
@@ -345,7 +488,7 @@ export function BookingWidget({
                 </div>
               )}
               {preview.voucherDiscount > 0 && (
-                <div className="flex justify-between text-xs text-emerald-700 font-medium">
+                <div className="flex justify-between text-xs text-emerald-700 font-semibold">
                   <span>Giảm giá ({preview.voucherCode})</span>
                   <span>-{formatVnd(preview.voucherDiscount)}</span>
                 </div>

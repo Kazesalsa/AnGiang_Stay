@@ -73,11 +73,11 @@ public class AnalyticsService {
     private final AnalyticsRepository repo;
 
     private static LocalDate defaultFrom() {
-        return LocalDate.now().minusDays(30);
+        return LocalDate.of(2026, 1, 1);
     }
 
     private static LocalDate defaultTo() {
-        return LocalDate.now().plusDays(30);
+        return LocalDate.of(2026, 6, 30);
     }
 
     public OverviewResponse getOverview(LocalDate fromDate, LocalDate toDate, String zoneCode) {

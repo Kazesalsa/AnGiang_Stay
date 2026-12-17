@@ -3,11 +3,14 @@
 import React, { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { AlertCircle, Loader2, Lock, Mail } from "lucide-react";
+import clsx from "clsx";
+import { AlertCircle, Eye, EyeOff, Loader2, Lock, Mail } from "lucide-react";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+
+const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 
 function LoginForm() {
   const router = useRouter();
@@ -16,15 +19,35 @@ function LoginForm() {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [showPassword, setShowPassword] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError(null);
+
+    const nextFieldErrors: Record<string, string> = {};
+    const cleanEmail = email.trim();
+    if (!cleanEmail) {
+      nextFieldErrors.email = "Vui lòng nhập địa chỉ Email.";
+    } else if (!EMAIL_RE.test(cleanEmail)) {
+      nextFieldErrors.email = "Email chưa đúng định dạng (ví dụ: ten@gmail.com).";
+    }
+    if (!password) {
+      nextFieldErrors.password = "Vui lòng nhập mật khẩu.";
+    }
+
+    if (Object.keys(nextFieldErrors).length > 0) {
+      setFieldErrors(nextFieldErrors);
+      return;
+    }
+
+    setFieldErrors({});
     setLoading(true);
     try {
-      const user = await login(email.trim(), password);
+      const user = await login(cleanEmail, password);
       const redirect = searchParams.get("redirect");
       if (redirect) {
         router.push(redirect);
@@ -36,11 +59,14 @@ function LoginForm() {
         router.push("/account");
       }
     } catch (err: unknown) {
-      setError(
-        err instanceof ApiError
-          ? err.message
-          : "Đăng nhập thất bại. Vui lòng kiểm tra lại email và mật khẩu."
-      );
+      if (err instanceof ApiError) {
+        if (err.fieldErrors && Object.keys(err.fieldErrors).length > 0) {
+          setFieldErrors(err.fieldErrors);
+        }
+        setError(err.message);
+      } else {
+        setError("Đăng nhập thất bại. Vui lòng kiểm tra lại email và mật khẩu.");
+      }
     } finally {
       setLoading(false);
     }
@@ -55,39 +81,81 @@ function LoginForm() {
         </div>
       )}
 
-      <form onSubmit={handleSubmit} className="space-y-4">
+      <form onSubmit={handleSubmit} noValidate className="space-y-4">
         <div>
-          <label className="block text-xs font-semibold text-[#1c3d31] mb-1.5">
+          <label
+            htmlFor="login-email"
+            className="block text-xs font-semibold text-[#1c3d31] mb-1.5"
+          >
             Email tài khoản
           </label>
           <div className="relative">
             <Mail className="w-4 h-4 text-[#6b7280] absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
+              id="login-email"
               type="email"
-              required
-              placeholder="ten@example.com"
+              autoComplete="email"
+              placeholder="ten@gmail.com"
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-black/15 text-sm focus:outline-none focus:border-[#1c3d31]"
+              onChange={(e) => {
+                setEmail(e.target.value);
+                if (fieldErrors.email) {
+                  setFieldErrors((prev) => ({ ...prev, email: "" }));
+                }
+              }}
+              className={clsx(
+                "w-full pl-10 pr-4 py-2.5 rounded-xl border text-sm focus:outline-none",
+                fieldErrors.email
+                  ? "border-rose-400 bg-rose-50/30 focus:border-rose-600"
+                  : "border-black/15 focus:border-[#1c3d31]"
+              )}
             />
           </div>
+          {fieldErrors.email && (
+            <p className="mt-1 text-xs text-rose-700 font-medium">{fieldErrors.email}</p>
+          )}
         </div>
 
         <div>
-          <label className="block text-xs font-semibold text-[#1c3d31] mb-1.5">
+          <label
+            htmlFor="login-password"
+            className="block text-xs font-semibold text-[#1c3d31] mb-1.5"
+          >
             Mật khẩu
           </label>
           <div className="relative">
             <Lock className="w-4 h-4 text-[#6b7280] absolute left-3.5 top-1/2 -translate-y-1/2" />
             <input
-              type="password"
-              required
-              placeholder="••••••••"
+              id="login-password"
+              type={showPassword ? "text" : "password"}
+              autoComplete="current-password"
+              placeholder="Nhập mật khẩu"
               value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full pl-10 pr-4 py-2.5 rounded-xl border border-black/15 text-sm focus:outline-none focus:border-[#1c3d31]"
+              onChange={(e) => {
+                setPassword(e.target.value);
+                if (fieldErrors.password) {
+                  setFieldErrors((prev) => ({ ...prev, password: "" }));
+                }
+              }}
+              className={clsx(
+                "w-full pl-10 pr-10 py-2.5 rounded-xl border text-sm focus:outline-none",
+                fieldErrors.password
+                  ? "border-rose-400 bg-rose-50/30 focus:border-rose-600"
+                  : "border-black/15 focus:border-[#1c3d31]"
+              )}
             />
+            <button
+              type="button"
+              onClick={() => setShowPassword((v) => !v)}
+              aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
+              className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6b7280] hover:text-[#1c3d31] cursor-pointer"
+            >
+              {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+            </button>
           </div>
+          {fieldErrors.password && (
+            <p className="mt-1 text-xs text-rose-700 font-medium">{fieldErrors.password}</p>
+          )}
         </div>
 
         <button
