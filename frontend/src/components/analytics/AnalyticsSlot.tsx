@@ -17,7 +17,7 @@ import {
   TrendingUp,
   Wallet,
 } from "lucide-react";
-import { addDays, formatVnd, toIsoDate } from "@/lib/format";
+import { formatVnd, toIsoDate } from "@/lib/format";
 import {
   analyticsApi,
   formatCompactVnd,
@@ -36,15 +36,15 @@ import { EChartBox } from "./EChartBox";
 import { ZoneGeoMap } from "./ZoneGeoMap";
 
 function buildDatePresets(now: Date) {
-  const today = toIsoDate(now);
   const year = now.getFullYear();
   const monthStart = toIsoDate(new Date(year, now.getMonth(), 1));
   const monthEnd = toIsoDate(new Date(year, now.getMonth() + 1, 0));
   return [
-    { label: "Hiện tại (±30 ngày)", from: addDays(today, -30), to: addDays(today, 30) },
-    { label: "7 ngày qua", from: addDays(today, -6), to: today },
-    { label: "Tháng này", from: monthStart, to: monthEnd },
-    { label: `Năm ${year}`, from: `${year}-01-01`, to: `${year}-12-31` },
+    { label: "6 tháng đầu năm", from: "2026-01-01", to: "2026-06-30" },
+    { label: "Quý 1", from: "2026-01-01", to: "2026-03-31" },
+    { label: "Quý 2 (Mùa Vía Bà)", from: "2026-04-01", to: "2026-06-30" },
+    { label: "Cả năm 2026", from: "2026-01-01", to: "2026-12-31" },
+    { label: "Tháng hiện tại", from: monthStart, to: monthEnd },
   ];
 }
 

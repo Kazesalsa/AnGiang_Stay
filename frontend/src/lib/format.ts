@@ -44,6 +44,47 @@ export function addDays(isoDate: string, days: number): string {
   return toIsoDate(dt);
 }
 
+/**
+ * Sao chép văn bản vào clipboard hoạt động ổn định trên cả HTTPS lẫn HTTP thuần (VD: http://IP_EC2).
+ */
+export async function copyTextToClipboard(text: string): Promise<boolean> {
+  if (typeof window === "undefined" || !text) return false;
+
+  if (window.isSecureContext && navigator.clipboard?.writeText) {
+    try {
+      await navigator.clipboard.writeText(text);
+      return true;
+    } catch {
+      // Fall through to textarea execCommand fallback
+    }
+  }
+
+  try {
+    const textarea = document.createElement("textarea");
+    textarea.value = text;
+    textarea.setAttribute("readonly", "");
+    textarea.style.position = "fixed";
+    textarea.style.top = "-9999px";
+    textarea.style.left = "-9999px";
+    textarea.style.opacity = "0";
+    document.body.appendChild(textarea);
+    textarea.focus();
+    textarea.select();
+    textarea.setSelectionRange(0, text.length);
+    const copied = document.execCommand("copy");
+    document.body.removeChild(textarea);
+    return copied;
+  } catch {
+    return false;
+  }
+}
+
+export function buildGoogleMapsUrl(lat: number | string, lng: number | string): string {
+  const cleanLat = Number(lat);
+  const cleanLng = Number(lng);
+  return `https://www.google.com/maps/search/?api=1&query=${cleanLat},${cleanLng}`;
+}
+
 export const ZONE_META: Record<
   ZoneCode,
   {

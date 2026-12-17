@@ -7,10 +7,10 @@ import lombok.Data;
 @Data
 public class LoginRequest {
 
-    @NotBlank(message = "Email không được để trống")
-    @Email(message = "Email không đúng định dạng")
+    @NotBlank(message = "Vui lòng nhập địa chỉ Email")
+    @Email(message = "Email không đúng định dạng (ví dụ: ten@gmail.com)")
     private String email;
 
-    @NotBlank(message = "Mật khẩu không được để trống")
+    @NotBlank(message = "Vui lòng nhập mật khẩu")
     private String password;
 }

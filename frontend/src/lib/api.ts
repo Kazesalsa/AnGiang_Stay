@@ -43,12 +43,19 @@ const TOKEN_STORAGE_KEY = "ag_access_token";
 export class ApiError extends Error {
   status: number;
   errorCode?: string | null;
+  fieldErrors?: Record<string, string>;
 
-  constructor(message: string, status: number, errorCode?: string | null) {
+  constructor(
+    message: string,
+    status: number,
+    errorCode?: string | null,
+    fieldErrors?: Record<string, string>
+  ) {
     super(message);
     this.name = "ApiError";
     this.status = status;
     this.errorCode = errorCode;
+    this.fieldErrors = fieldErrors;
   }
 }
 
@@ -123,11 +130,25 @@ async function request<T>(
   }
 
   if (!res.ok || (payload && !payload.success)) {
-    throw new ApiError(
-      payload?.message || `Yêu cầu thất bại (HTTP ${res.status})`,
-      res.status,
-      payload?.errorCode
-    );
+    let fieldErrors: Record<string, string> | undefined;
+    const rawData = payload?.data as unknown;
+    if (rawData && typeof rawData === "object" && !Array.isArray(rawData)) {
+      const entries = Object.entries(rawData as Record<string, unknown>).filter(
+        ([, val]) => typeof val === "string" && val.trim().length > 0
+      ) as [string, string][];
+      if (entries.length > 0) {
+        fieldErrors = Object.fromEntries(entries);
+      }
+    }
+
+    const fieldSummary = fieldErrors ? Object.values(fieldErrors).join(" • ") : "";
+    const rawMsg = payload?.message?.trim() || "";
+    const finalMsg =
+      fieldSummary && (!rawMsg || rawMsg === "Dữ liệu đầu vào không hợp lệ")
+        ? fieldSummary
+        : rawMsg || fieldSummary || `Yêu cầu thất bại (HTTP ${res.status})`;
+
+    throw new ApiError(finalMsg, res.status, payload?.errorCode, fieldErrors);
   }
 
   return (payload?.data ?? null) as T;

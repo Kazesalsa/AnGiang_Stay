@@ -6,8 +6,10 @@ import { useSearchParams } from "next/navigation";
 import clsx from "clsx";
 import {
   BedDouble,
+  Check,
   CheckCircle2,
   Compass,
+  Copy,
   ExternalLink,
   MapPin,
   MessageSquare,
@@ -22,7 +24,15 @@ import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { LeafletMap, type MapMarkerItem } from "@/components/map/LeafletMap";
 import { api } from "@/lib/api";
-import { addDays, formatDateVi, formatVnd, toIsoDate, ZONE_META } from "@/lib/format";
+import {
+  addDays,
+  buildGoogleMapsUrl,
+  copyTextToClipboard,
+  formatDateVi,
+  formatVnd,
+  toIsoDate,
+  ZONE_META,
+} from "@/lib/format";
 import { getHomestayAddress, getHomestayGallery, handleImageFallback } from "@/lib/media";
 import { trackEvent } from "@/lib/tracking";
 import type { HomestayDetail, Review } from "@/types/api";
@@ -54,6 +64,7 @@ export function HomestayDetailClient({ initialHomestay }: HomestayDetailClientPr
   const [selectedRoomId, setSelectedRoomId] = useState<number | null>(firstRoomId);
   const [reviews, setReviews] = useState<Review[]>([]);
   const [sharedCopied, setSharedCopied] = useState(false);
+  const [mapUrlCopied, setMapUrlCopied] = useState(false);
 
   const gallery = useMemo(
     () => getHomestayGallery(homestay.slug || homestay.id),
@@ -62,6 +73,10 @@ export function HomestayDetailClient({ initialHomestay }: HomestayDetailClientPr
   const realAddress = useMemo(
     () => getHomestayAddress(homestay.id, homestay.zoneName),
     [homestay.id, homestay.zoneName]
+  );
+  const googleMapsUrl = useMemo(
+    () => buildGoogleMapsUrl(homestay.lat, homestay.lng),
+    [homestay.lat, homestay.lng]
   );
 
   useEffect(() => {
@@ -124,12 +139,22 @@ export function HomestayDetailClient({ initialHomestay }: HomestayDetailClientPr
       });
     }
     return list;
-  }, [homestay]);
+  }, [homestay, realAddress]);
 
-  const handleShare = () => {
-    navigator.clipboard?.writeText(window.location.href).catch(() => undefined);
-    setSharedCopied(true);
-    setTimeout(() => setSharedCopied(false), 2000);
+  const handleShare = async () => {
+    const ok = await copyTextToClipboard(window.location.href);
+    if (ok) {
+      setSharedCopied(true);
+      setTimeout(() => setSharedCopied(false), 2200);
+    }
+  };
+
+  const handleCopyGoogleMaps = async () => {
+    const ok = await copyTextToClipboard(googleMapsUrl);
+    if (ok) {
+      setMapUrlCopied(true);
+      setTimeout(() => setMapUrlCopied(false), 2200);
+    }
   };
 
   return (
@@ -407,12 +432,12 @@ export function HomestayDetailClient({ initialHomestay }: HomestayDetailClientPr
                   Vị Trí Trên Bản Đồ
                 </h3>
                 <a
-                  href={`https://www.google.com/maps/search/?api=1&query=${homestay.lat},${homestay.lng}`}
+                  href={googleMapsUrl}
                   target="_blank"
                   rel="noreferrer"
                   className="inline-flex items-center gap-1 text-xs font-semibold text-[#1c3d31] hover:text-[#d4af37]"
                 >
-                  Google Maps <ExternalLink className="w-3.5 h-3.5" />
+                  Mở Google Maps <ExternalLink className="w-3.5 h-3.5" />
                 </a>
               </div>
               <p className="text-xs text-[#6b7280] flex items-center gap-1.5">
@@ -427,14 +452,42 @@ export function HomestayDetailClient({ initialHomestay }: HomestayDetailClientPr
                   className="w-full h-56"
                 />
               </div>
-              <button
-                type="button"
-                onClick={handleShare}
-                className="w-full py-2.5 rounded-xl border border-[#1c3d31]/20 text-xs font-semibold text-[#1c3d31] hover:bg-[#f4efeb] inline-flex items-center justify-center gap-1.5 cursor-pointer"
-              >
-                <Share2 className="w-3.5 h-3.5" />
-                {sharedCopied ? "Đã sao chép đường dẫn!" : "Chia sẻ Homestay"}
-              </button>
+              <div className="grid grid-cols-2 gap-2">
+                <button
+                  type="button"
+                  onClick={handleCopyGoogleMaps}
+                  className="py-2.5 px-3 rounded-xl border border-[#1c3d31]/20 text-xs font-semibold text-[#1c3d31] hover:bg-[#f4efeb] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  {mapUrlCopied ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-700" />
+                      <span>Đã chép Map!</span>
+                    </>
+                  ) : (
+                    <>
+                      <Copy className="w-3.5 h-3.5" />
+                      <span>Chép link Map</span>
+                    </>
+                  )}
+                </button>
+                <button
+                  type="button"
+                  onClick={handleShare}
+                  className="py-2.5 px-3 rounded-xl border border-[#1c3d31]/20 text-xs font-semibold text-[#1c3d31] hover:bg-[#f4efeb] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+                >
+                  {sharedCopied ? (
+                    <>
+                      <Check className="w-3.5 h-3.5 text-emerald-700" />
+                      <span>Đã chép link!</span>
+                    </>
+                  ) : (
+                    <>
+                      <Share2 className="w-3.5 h-3.5" />
+                      <span>Chia sẻ trang</span>
+                    </>
+                  )}
+                </button>
+              </div>
             </div>
           </aside>
         </div>

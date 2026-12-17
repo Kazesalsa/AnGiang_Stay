@@ -8,7 +8,7 @@ import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { Reveal } from "@/components/ui/Reveal";
 import { api } from "@/lib/api";
-import { formatVnd, ZONE_META } from "@/lib/format";
+import { copyTextToClipboard, formatVnd, ZONE_META } from "@/lib/format";
 import { getExperienceImage, handleImageFallback } from "@/lib/media";
 import { trackEvent } from "@/lib/tracking";
 import type { Experience, Voucher, ZoneCode } from "@/types/api";
@@ -61,8 +61,13 @@ export default function ExperiencesPage() {
     };
   }, [zoneCode, keyword]);
 
-  const handleCopy = (code: string) => {
-    navigator.clipboard?.writeText(code).catch(() => undefined);
+  const handleCopy = async (code: string) => {
+    await copyTextToClipboard(code);
+    try {
+      window.sessionStorage.setItem("ag_saved_voucher", code);
+    } catch {
+      // ignore
+    }
     setCopiedCode(code);
     trackEvent("voucher_copy", { voucherCode: code });
     setTimeout(() => setCopiedCode(null), 2000);

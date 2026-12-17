@@ -3,11 +3,11 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import clsx from "clsx";
-import { ArrowRight, MapPin, Search, Star, X } from "lucide-react";
+import { ArrowRight, Check, Copy, ExternalLink, MapPin, Search, Star, X } from "lucide-react";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { LeafletMap, type MapMarkerItem } from "@/components/map/LeafletMap";
 import { api } from "@/lib/api";
-import { formatVnd, ZONE_META } from "@/lib/format";
+import { buildGoogleMapsUrl, copyTextToClipboard, formatVnd, ZONE_META } from "@/lib/format";
 import {
   getAttractionImage,
   getHomestayAddress,
@@ -31,6 +31,7 @@ export default function InteractiveMapPage() {
   const [filterType, setFilterType] = useState<"all" | "homestay" | "attraction">("all");
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [copiedMapId, setCopiedMapId] = useState<string | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -289,6 +290,42 @@ export default function InteractiveMapPage() {
                 {selectedItem.priceText && (
                   <p className="text-sm font-bold text-[#1c3d31]">{selectedItem.priceText}</p>
                 )}
+                <div className="grid grid-cols-2 gap-2 pt-1">
+                  <a
+                    href={buildGoogleMapsUrl(selectedItem.lat, selectedItem.lng)}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="py-2 px-2.5 rounded-xl border border-[#1c3d31]/20 text-xs font-semibold text-[#1c3d31] hover:bg-[#f4efeb] inline-flex items-center justify-center gap-1"
+                  >
+                    <span>Google Maps</span>
+                    <ExternalLink className="w-3.5 h-3.5" />
+                  </a>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const ok = await copyTextToClipboard(
+                        buildGoogleMapsUrl(selectedItem.lat, selectedItem.lng)
+                      );
+                      if (ok) {
+                        setCopiedMapId(selectedItem.id);
+                        setTimeout(() => setCopiedMapId(null), 2000);
+                      }
+                    }}
+                    className="py-2 px-2.5 rounded-xl border border-[#1c3d31]/20 text-xs font-semibold text-[#1c3d31] hover:bg-[#f4efeb] inline-flex items-center justify-center gap-1 cursor-pointer"
+                  >
+                    {copiedMapId === selectedItem.id ? (
+                      <>
+                        <Check className="w-3.5 h-3.5 text-emerald-700" />
+                        <span>Đã chép!</span>
+                      </>
+                    ) : (
+                      <>
+                        <Copy className="w-3.5 h-3.5" />
+                        <span>Chép link Map</span>
+                      </>
+                    )}
+                  </button>
+                </div>
                 {selectedItem.href ? (
                   <Link
                     href={selectedItem.href}

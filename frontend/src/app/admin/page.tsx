@@ -1024,8 +1024,20 @@ function AdminPortalContent() {
                         type="button"
                         onClick={async () => {
                           if (!window.confirm(`Xóa mã ưu đãi ${v.code}?`)) return;
-                          await api.admin.deleteVoucher(v.id);
-                          await loadActiveTabData();
+                          setFeedback(null);
+                          try {
+                            await api.admin.deleteVoucher(v.id);
+                            setFeedback({ type: "ok", text: `Đã xóa mã ưu đãi ${v.code}.` });
+                            await loadActiveTabData();
+                          } catch (err: unknown) {
+                            setFeedback({
+                              type: "err",
+                              text:
+                                err instanceof ApiError
+                                  ? err.message
+                                  : "Không thể xóa mã ưu đãi này.",
+                            });
+                          }
                         }}
                         aria-label={`Xóa ${v.code}`}
                         className="p-2 text-rose-700 hover:bg-rose-100 rounded-lg transition-colors cursor-pointer shrink-0"
