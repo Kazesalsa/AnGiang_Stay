@@ -3,94 +3,43 @@ package com.angiangstay.module.marketing.controller;
 import com.angiangstay.common.response.ApiResponse;
 import com.angiangstay.common.response.PageResponse;
 import com.angiangstay.common.security.CustomUserDetails;
-import com.angiangstay.module.marketing.dto.*;
+import com.angiangstay.module.marketing.dto.MarketingDtos.*;
 import com.angiangstay.module.marketing.service.MarketingService;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
-import org.springframework.http.ResponseEntity;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
-
 import java.util.List;
 
 @RestController
+@RequestMapping("/api/v1")
 @RequiredArgsConstructor
 public class MarketingController {
-
-    private final MarketingService marketingService;
-
-    // --- PUBLIC ---
-
-    @GetMapping("/api/v1/public/vouchers")
-    public ResponseEntity<ApiResponse<List<VoucherResponse>>> listActiveVouchers() {
-        return ResponseEntity.ok(ApiResponse.ok(marketingService.listActivePublicVouchers()));
+    private final MarketingService service;
+    @GetMapping("/public/vouchers")
+    public ApiResponse<List<VoucherResponse>> listActiveVouchers() { return ApiResponse.ok(service.listActivePublicVouchers()); }
+    @GetMapping("/public/blogs")
+    public ApiResponse<PageResponse<BlogPostDetailResponse>> listBlogPosts(@RequestParam(required = false) String keyword, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size) {
+        var pageable = PageRequest.of(Math.max(0, page), Math.max(1, Math.min(size, 50)), Sort.by(Sort.Direction.DESC, "id"));
+        return ApiResponse.ok(service.listPublicBlogPosts(keyword, pageable));
     }
-
-    @GetMapping("/api/v1/public/blogs")
-    public ResponseEntity<ApiResponse<PageResponse<BlogPostDetailResponse>>> listBlogPosts(
-            @RequestParam(required = false) String keyword,
-            @RequestParam(defaultValue = "0") int page,
-            @RequestParam(defaultValue = "10") int size
-    ) {
-        PageRequest pageable = PageRequest.of(Math.max(0, page), Math.max(1, Math.min(size, 50)), Sort.by(Sort.Direction.DESC, "id"));
-        return ResponseEntity.ok(ApiResponse.ok(marketingService.listPublicBlogPosts(keyword, pageable)));
-    }
-
-    @GetMapping("/api/v1/public/blogs/{slug}")
-    public ResponseEntity<ApiResponse<BlogPostDetailResponse>> getBlogPostBySlug(@PathVariable String slug) {
-        return ResponseEntity.ok(ApiResponse.ok(marketingService.getPublicBlogPostBySlug(slug)));
-    }
-
-    // --- ADMIN ---
-
-    @GetMapping("/api/v1/admin/vouchers")
-    public ResponseEntity<ApiResponse<List<VoucherResponse>>> listAllVouchers() {
-        return ResponseEntity.ok(ApiResponse.ok(marketingService.listAllVouchers()));
-    }
-
-    @PostMapping("/api/v1/admin/vouchers")
-    public ResponseEntity<ApiResponse<VoucherResponse>> createVoucher(@Valid @RequestBody VoucherRequest request) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok("Tạo Voucher thành công", marketingService.createVoucher(request)));
-    }
-
-    @PutMapping("/api/v1/admin/vouchers/{id}")
-    public ResponseEntity<ApiResponse<VoucherResponse>> updateVoucher(
-            @PathVariable Long id,
-            @Valid @RequestBody VoucherRequest request
-    ) {
-        return ResponseEntity.ok(ApiResponse.ok("Cập nhật Voucher thành công", marketingService.updateVoucher(id, request)));
-    }
-
-    @DeleteMapping("/api/v1/admin/vouchers/{id}")
-    public ResponseEntity<ApiResponse<Void>> deleteVoucher(@PathVariable Long id) {
-        marketingService.deleteVoucher(id);
-        return ResponseEntity.ok(ApiResponse.ok("Đã xóa Voucher", null));
-    }
-
-    @PostMapping("/api/v1/admin/blogs")
-    public ResponseEntity<ApiResponse<BlogPostDetailResponse>> createBlogPost(
-            @AuthenticationPrincipal CustomUserDetails currentUser,
-            @Valid @RequestBody BlogPostRequest request
-    ) {
-        return ResponseEntity.status(HttpStatus.CREATED)
-                .body(ApiResponse.ok("Tạo bài viết cẩm nang thành công", marketingService.createBlogPost(currentUser, request)));
-    }
-
-    @PutMapping("/api/v1/admin/blogs/{id}")
-    public ResponseEntity<ApiResponse<BlogPostDetailResponse>> updateBlogPost(
-            @PathVariable Long id,
-            @Valid @RequestBody BlogPostRequest request
-    ) {
-        return ResponseEntity.ok(ApiResponse.ok("Cập nhật bài viết thành công", marketingService.updateBlogPost(id, request)));
-    }
-
-    @DeleteMapping("/api/v1/admin/blogs/{id}")
-    public ResponseEntity<ApiResponse<Void>> deleteBlogPost(@PathVariable Long id) {
-        marketingService.deleteBlogPost(id);
-        return ResponseEntity.ok(ApiResponse.ok("Đã xóa bài viết", null));
-    }
+    @GetMapping("/public/blogs/{slug}")
+    public ApiResponse<BlogPostDetailResponse> getBlogPostBySlug(@PathVariable String slug) { return ApiResponse.ok(service.getPublicBlogPostBySlug(slug)); }
+    @GetMapping("/admin/vouchers")
+    public ApiResponse<List<VoucherResponse>> listAllVouchers() { return ApiResponse.ok(service.listAllVouchers()); }
+    @PostMapping("/admin/vouchers") @ResponseStatus(HttpStatus.CREATED)
+    public ApiResponse<VoucherResponse> createVoucher(@Valid @RequestBody VoucherRequest request) { return ApiResponse.ok("Tạo Voucher thành công", service.createVoucher(request)); }
+    @PutMapping("/admin/vouchers/{id}")
+    public ApiResponse<VoucherResponse> updateVoucher(@PathVariable Long id, @Valid @RequestBody VoucherRequest request) { return ApiResponse.ok("Cập nhật Voucher thành công", service.updateVoucher(id, request)); }
+    @DeleteMapping("/admin/vouchers/{id}")
+    public ApiResponse<Void> deleteVoucher(@PathVariable Long id) { service.deleteVoucher(id); return ApiResponse.ok("Đã xóa Voucher", null); }
+    @PostMapping("/admin/blogs") @ResponseStatus(HttpStatus.CREATED)
+    public ApiResponse<BlogPostDetailResponse> createBlogPost(@AuthenticationPrincipal CustomUserDetails currentUser, @Valid @RequestBody BlogPostRequest request) { return ApiResponse.ok("Tạo bài viết cẩm nang thành công", service.createBlogPost(currentUser, request)); }
+    @PutMapping("/admin/blogs/{id}")
+    public ApiResponse<BlogPostDetailResponse> updateBlogPost(@PathVariable Long id, @Valid @RequestBody BlogPostRequest request) { return ApiResponse.ok("Cập nhật bài viết thành công", service.updateBlogPost(id, request)); }
+    @DeleteMapping("/admin/blogs/{id}")
+    public ApiResponse<Void> deleteBlogPost(@PathVariable Long id) { service.deleteBlogPost(id); return ApiResponse.ok("Đã xóa bài viết", null); }
 }

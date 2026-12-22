@@ -1,98 +1,71 @@
 package com.angiangstay.module.experience.service;
 
 import com.angiangstay.common.enums.ZoneCode;
+import com.angiangstay.common.exception.BusinessException;
 import com.angiangstay.common.exception.ResourceNotFoundException;
 import com.angiangstay.module.experience.dto.ExperienceRequest;
 import com.angiangstay.module.experience.dto.ExperienceResponse;
 import com.angiangstay.module.experience.entity.Experience;
 import com.angiangstay.module.experience.repository.ExperienceRepository;
-import com.angiangstay.module.zone.entity.Zone;
 import com.angiangstay.module.zone.repository.ZoneRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
 import java.util.List;
 import java.util.Locale;
 
 @Service
 @RequiredArgsConstructor
 public class ExperienceService {
-
     private final ExperienceRepository experienceRepository;
     private final ZoneRepository zoneRepository;
-
-    @Transactional(readOnly = true)
-    public List<ExperienceResponse> listPublicExperiences(ZoneCode zoneCode, String keyword) {
+    @Transactional(readOnly = true) public List<ExperienceResponse> listPublicExperiences(ZoneCode zoneCode, String keyword) {
+        String kw = keyword == null ? "" : keyword.trim().toLowerCase(Locale.ROOT);
+        if (kw.length() > 100) {
+            throw new BusinessException("INVALID_KEYWORD", "Từ khóa tối đa 100 ký tự");
+        }
         List<Experience> items = zoneCode != null
-                ? experienceRepository.findByZone_CodeAndIsActiveTrue(zoneCode)
-                : experienceRepository.findByIsActiveTrue();
-
-        String kw = keyword != null && !keyword.isBlank() ? keyword.trim().toLowerCase(Locale.ROOT) : null;
+                ? experienceRepository.findByZone_CodeAndIsActiveTrue(zoneCode) : experienceRepository.findByIsActiveTrue();
         return items.stream()
-                .filter(e -> kw == null
-                        || e.getName().toLowerCase(Locale.ROOT).contains(kw)
+                .filter(e -> kw.isEmpty() || e.getName().toLowerCase(Locale.ROOT).contains(kw)
                         || e.getPartnerName().toLowerCase(Locale.ROOT).contains(kw))
-                .map(ExperienceResponse::fromPublic)
+                .map(e -> ExperienceResponse.from(e, false))
                 .toList();
     }
-
-    @Transactional(readOnly = true)
-    public ExperienceResponse getPublicExperience(Long id) {
-        Experience exp = experienceRepository.findById(id)
-                .filter(e -> Boolean.TRUE.equals(e.getIsActive()))
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy trải nghiệm id=" + id));
-        return ExperienceResponse.fromPublic(exp);
+    @Transactional(readOnly = true) public ExperienceResponse getPublicExperience(Long id) {
+        return ExperienceResponse.from(find(id, true), false);
     }
-
-    @Transactional(readOnly = true)
-    public List<ExperienceResponse> listAdminExperiences(ZoneCode zoneCode) {
+    @Transactional(readOnly = true) public List<ExperienceResponse> listAdminExperiences(ZoneCode zoneCode) {
         return experienceRepository.findAll(Sort.by(Sort.Direction.ASC, "id")).stream()
                 .filter(e -> zoneCode == null || e.getZone().getCode() == zoneCode)
-                .map(ExperienceResponse::fromAdmin)
+                .map(e -> ExperienceResponse.from(e, true))
                 .toList();
     }
-
-    @Transactional
-    public ExperienceResponse createExperience(ExperienceRequest request) {
-        Zone zone = zoneRepository.findById(request.getZoneId())
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phân khu id=" + request.getZoneId()));
-
-        Experience saved = experienceRepository.save(Experience.builder()
-                .zone(zone)
-                .name(request.getName().trim())
-                .price(request.getPrice())
-                .partnerName(request.getPartnerName().trim())
-                .marginRate(request.getMarginRate())
-                .isActive(request.getIsActive() == null || request.getIsActive())
-                .build());
-        return ExperienceResponse.fromAdmin(saved);
+    @Transactional public ExperienceResponse createExperience(ExperienceRequest request) {
+        return save(new Experience(), request);
     }
-
-    @Transactional
-    public ExperienceResponse updateExperience(Long id, ExperienceRequest request) {
-        Experience exp = experienceRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy trải nghiệm id=" + id));
-        Zone zone = zoneRepository.findById(request.getZoneId())
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phân khu id=" + request.getZoneId()));
-
-        exp.setZone(zone);
-        exp.setName(request.getName().trim());
-        exp.setPrice(request.getPrice());
-        exp.setPartnerName(request.getPartnerName().trim());
-        exp.setMarginRate(request.getMarginRate());
-        if (request.getIsActive() != null) {
-            exp.setIsActive(request.getIsActive());
-        }
-        return ExperienceResponse.fromAdmin(experienceRepository.save(exp));
+    @Transactional public ExperienceResponse updateExperience(Long id, ExperienceRequest request) {
+        return save(find(id, false), request);
     }
-
-    @Transactional
-    public ExperienceResponse setExperienceActive(Long id, boolean active) {
-        Experience exp = experienceRepository.findById(id)
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy trải nghiệm id=" + id));
+    @Transactional public ExperienceResponse setExperienceActive(Long id, boolean active) {
+        Experience exp = find(id, false);
         exp.setIsActive(active);
-        return ExperienceResponse.fromAdmin(experienceRepository.save(exp));
+        return ExperienceResponse.from(experienceRepository.save(exp), true);
+    }
+    private Experience find(Long id, boolean activeOnly) {
+        return experienceRepository.findById(id)
+                .filter(e -> !activeOnly || Boolean.TRUE.equals(e.getIsActive()))
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy trải nghiệm id=" + id));
+    }
+    private ExperienceResponse save(Experience e, ExperienceRequest r) {
+        e.setZone(zoneRepository.findById(r.zoneId())
+                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy phân khu id=" + r.zoneId())));
+        e.setName(r.name().trim());
+        e.setPrice(r.price());
+        e.setPartnerName(r.partnerName().trim());
+        e.setMarginRate(r.marginRate());
+        e.setIsActive(!Boolean.FALSE.equals(r.isActive()));
+        return ExperienceResponse.from(experienceRepository.save(e), true);
     }
 }

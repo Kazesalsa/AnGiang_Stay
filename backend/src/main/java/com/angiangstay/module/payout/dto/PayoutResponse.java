@@ -3,49 +3,22 @@ package com.angiangstay.module.payout.dto;
 import com.angiangstay.common.enums.PayoutStatus;
 import com.angiangstay.common.enums.PayoutType;
 import com.angiangstay.module.payout.entity.Payout;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
-
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
-@Data
-@Builder
-@NoArgsConstructor
-@AllArgsConstructor
-public class PayoutResponse {
-
-    private Long id;
-    private Long bookingId;
-    private String bookingCode;
-    private Long hostId;
-    private String hostName;
-    private PayoutType payoutType;
-    private BigDecimal baseRoomAmount;
-    private BigDecimal commissionRate;
-    private BigDecimal platformCommission;
-    private BigDecimal hostAmount;
-    private PayoutStatus status;
-    private Long releasedById;
-    private LocalDateTime releasedAt;
-
-    public static PayoutResponse from(Payout payout) {
-        return PayoutResponse.builder()
-                .id(payout.getId())
-                .bookingId(payout.getBooking().getId())
-                .bookingCode(payout.getBooking().getBookingCode())
-                .hostId(payout.getHost().getId())
-                .hostName(payout.getHost().getFullName())
-                .payoutType(payout.getPayoutType())
-                .baseRoomAmount(payout.getBaseRoomAmount())
-                .commissionRate(payout.getCommissionRate())
-                .platformCommission(payout.getPlatformCommission())
-                .hostAmount(payout.getHostAmount())
-                .status(payout.getStatus())
-                .releasedById(payout.getReleasedBy() != null ? payout.getReleasedBy().getId() : null)
-                .releasedAt(payout.getReleasedAt())
-                .build();
+public record PayoutResponse(
+        Long id, Long bookingId, String bookingCode, String homestayName, Long hostId, String hostName,
+        PayoutType payoutType, BigDecimal baseRoomAmount, BigDecimal commissionRate, BigDecimal platformCommission,
+        BigDecimal hostAmount, PayoutStatus status, Long releasedById, LocalDateTime releasedAt
+) {
+    public static PayoutResponse from(Payout p) {
+        return new PayoutResponse(p.getId(), p.getBooking().getId(), p.getBooking().getBookingCode(),
+                p.getBooking().getHomestay().getName(), p.getHost().getId(), p.getHost().getFullName(),
+                p.getPayoutType(), p.getBaseRoomAmount(), p.getCommissionRate(), p.getPlatformCommission(),
+                p.getHostAmount(), p.getStatus(), p.getReleasedBy() != null ? p.getReleasedBy().getId() : null,
+                p.getReleasedAt());
     }
+
+    /** DB-aggregated totals over ALL payouts of one host (hostAmount sums). */
+    public record Summary(BigDecimal paidTotal, BigDecimal pendingTotal, long paidCount, long pendingCount, long totalCount) {}
 }

@@ -2,40 +2,12 @@ package com.angiangstay.module.zone.dto;
 
 import com.angiangstay.common.enums.ZoneCode;
 import com.angiangstay.module.zone.entity.Attraction;
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
-
 import java.math.BigDecimal;
 
-@Data
-@Builder
-@NoArgsConstructor
-@AllArgsConstructor
-public class AttractionResponse {
-
-    private Long id;
-    private Long zoneId;
-    private ZoneCode zoneCode;
-    private String zoneName;
-    private String name;
-    private String category;
-    private BigDecimal lat;
-    private BigDecimal lng;
-    private Double distanceKm;
-
-    public static AttractionResponse from(Attraction attraction, Double distanceKm) {
-        return AttractionResponse.builder()
-                .id(attraction.getId())
-                .zoneId(attraction.getZone().getId())
-                .zoneCode(attraction.getZone().getCode())
-                .zoneName(attraction.getZone().getName())
-                .name(attraction.getName())
-                .category(attraction.getCategory())
-                .lat(attraction.getLat())
-                .lng(attraction.getLng())
-                .distanceKm(distanceKm)
-                .build();
+public record AttractionResponse(Long id, Long zoneId, ZoneCode zoneCode, String zoneName, String name, String category,
+                                 BigDecimal lat, BigDecimal lng, Double distanceKm) {
+    public static AttractionResponse from(Attraction a, Double distanceKm) {
+        return new AttractionResponse(a.getId(), a.getZone().getId(), a.getZone().getCode(), a.getZone().getName(),
+                a.getName(), a.getCategory(), a.getLat(), a.getLng(), distanceKm);
     }
 }
