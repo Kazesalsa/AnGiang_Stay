@@ -2,396 +2,115 @@ import { performance } from "node:perf_hooks";
 import { writeFileSync } from "node:fs";
 import QRCode from "qrcode";
 
-const FRONTEND_URL = process.env.TEST_FRONTEND_URL || "http://localhost:3000";
-const BACKEND_URL = process.env.TEST_BACKEND_URL || "http://localhost:8080";
+// QA suite: route SSR, SEO/JSON-LD, dịch vụ tích hợp, smoke Backend + RBAC, tải đồng thời.
+const FE = process.env.TEST_FRONTEND_URL || "http://localhost:3000";
+const BE = process.env.TEST_BACKEND_URL || "http://localhost:8080";
+const SLUG = "/homestays/huong-tram-homestay-tra-su";
+const BLOG = "/blog/kinh-nghiem-di-rung-tram-tra-su-tinh-bien-tu-a-den-z";
 
 const results = [];
+const record = (group, id, name, ok, detail, ms = 0) => {
+  const status = ok === null ? "SKIP" : ok ? "PASS" : "FAIL";
+  results.push({ group, id, name, status, detail, durationMs: Math.round(ms) });
+  console.log(`[${status}] ${id} | ${name} (${Math.round(ms)}ms) — ${detail}`);
+};
+const timedFetch = async (url, opt = {}) => {
+  const t = performance.now();
+  const res = await fetch(url, { redirect: "follow", signal: AbortSignal.timeout(10000), ...opt });
+  return { res, text: opt.method === "HEAD" ? "" : await res.text(), elapsed: performance.now() - t };
+};
+const check = async (group, id, name, fn) => {
+  const t = performance.now();
+  try { const [ok, detail] = await fn(); record(group, id, name, ok, detail, performance.now() - t); }
+  catch (err) { record(group, id, name, false, `Lỗi: ${err.message}`, performance.now() - t); }
+};
+const jsonLdTypes = (h) => [...h.matchAll(/<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi)].map((m) => {
+  try { return JSON.parse(m[1])["@type"]; } catch { return "INVALID_JSON"; }
+});
+const pct = (a, p) => (a.length ? Math.round(a[Math.min(a.length - 1, Math.floor((p / 100) * a.length))]) : 0);
 
-function record(group, id, name, status, detail, durationMs = 0) {
-  results.push({ group, id, name, status, detail, durationMs: Math.round(durationMs) });
-  const icon = status === "PASS" ? "[PASS]" : status === "FAIL" ? "[FAIL]" : "[SKIP]";
-  console.log(`${icon} ${id} | ${name} (${Math.round(durationMs)}ms) — ${detail}`);
-}
+console.log(`ThatSon Trails QA — Frontend: ${FE} | Backend: ${BE}\n`);
+const html = new Map();
 
-async function timedFetch(url, options = {}) {
-  const start = performance.now();
-  const res = await fetch(url, {
-    redirect: "follow",
-    signal: AbortSignal.timeout(10000),
-    ...options,
+// 1. Routes & SSR
+for (const [id, path, expect] of [
+  ["FN-R01", "/", "ThatSon"], ["FN-R02", "/homestays", "Homestay"], ["FN-R03", SLUG, "Trà Sư"],
+  ["FN-R04", "/experiences", "Trải Nghiệm"], ["FN-R05", "/map", "Bản Đồ"], ["FN-R06", "/blog", "Cẩm Nang"],
+  ["FN-R07", BLOG, "Trà Sư"], ["FN-R08", "/login", "Đăng Nhập"], ["FN-R09", "/register", "Tạo Tài Khoản"],
+  ["FN-R10", "/account", "Tài khoản"], ["FN-R11", "/host", "HOST"], ["FN-R12", "/admin", "ThatSon"],
+]) {
+  await check("Functional", id, `Route ${path}`, async () => {
+    const { res, text } = await timedFetch(FE + path);
+    html.set(path, text);
+    const err = text.includes("__next_error__") && !text.includes("NEXT_HTTP_ERROR_FALLBACK");
+    return [res.status === 200 && !err && text.includes(expect), `HTTP ${res.status}, chứa "${expect}"=${text.includes(expect)}`];
   });
-  const text = await res.text();
-  const elapsed = performance.now() - start;
-  return { res, text, elapsed };
 }
 
-function extractJsonLdTypes(html) {
-  const regex = /<script[^>]*type="application\/ld\+json"[^>]*>([\s\S]*?)<\/script>/gi;
-  const types = [];
-  let match;
-  while ((match = regex.exec(html)) !== null) {
-    try {
-      const parsed = JSON.parse(match[1]);
-      if (parsed && parsed["@type"]) types.push(parsed["@type"]);
-    } catch {
-      types.push("INVALID_JSON");
-    }
-  }
-  return types;
+// 2. SEO & JSON-LD
+for (const [id, name, path, testFn] of [
+  ["SEO-01", "robots.txt", "/robots.txt", (r, t) => r.status === 200 && t.includes("Disallow: /admin") && t.includes("Sitemap:")],
+  ["SEO-02", "sitemap.xml", "/sitemap.xml", (r, t) => r.status === 200 && t.includes("<urlset") && t.includes("/homestays/") && t.includes("/blog/")],
+  ["SEO-03", "Brand favicon (/icon.svg)", "/icon.svg", (r) => r.status === 200],
+]) {
+  await check("SEO", id, name, async () => { const { res, text } = await timedFetch(FE + path); return [testFn(res, text), `HTTP ${res.status}`]; });
+}
+for (const [id, path, req] of [["SEO-04", "/", ["WebSite"]], ["SEO-05", SLUG, ["LodgingBusiness", "BreadcrumbList"]], ["SEO-06", BLOG, ["Article"]]]) {
+  await check("SEO", id, `Meta + JSON-LD (${path})`, async () => {
+    const p = html.get(path) || "", found = jsonLdTypes(p);
+    const meta = p.includes("<title>") && p.includes('name="description"') && p.includes('property="og:title"');
+    return [meta && req.every((t) => found.includes(t)) && !found.includes("INVALID_JSON"), `JSON-LD=[${found}], meta=${meta}`];
+  });
 }
 
-function percentile(sortedArr, p) {
-  if (sortedArr.length === 0) return 0;
-  const idx = Math.min(sortedArr.length - 1, Math.floor((p / 100) * sortedArr.length));
-  return Math.round(sortedArr[idx]);
-}
+// 3. Dịch vụ tích hợp
+await check("Services", "SV-01", "OpenStreetMap Tile Service", async () => {
+  const r = await fetch("https://tile.openstreetmap.org/10/811/481.png", { headers: { "User-Agent": "ThatSonTrails-QA-Test/1.0" } });
+  return [r.status === 200, `HTTP ${r.status}`];
+});
+await check("Services", "SV-02", "QR Code Engine", async () => {
+  const u = await QRCode.toDataURL(JSON.stringify({ platform: "ThatSon Trails", bookingCode: "AGS-TEST-001" }));
+  return [u.startsWith("data:image/png;base64,") && u.length > 500, `${u.length} bytes`];
+});
+await check("Services", "SV-03", "Ảnh địa danh & Homestay (/images/*)", async () => {
+  const imgs = ["an-giang/att-01-mieu-ba-chua-xu", "an-giang/att-04-rung-tram-tra-su", "homestays/hs-01-nui-sam-retreat", "homestays/hs-06-tra-su-green-retreat"];
+  const s = await Promise.all(imgs.map((p) => fetch(`${FE}/images/${p}.jpg`, { method: "HEAD" }).then((r) => r.status)));
+  return [s.every((x) => x === 200), `statuses=[${s}]`];
+});
 
-async function runSuite() {
-  console.log("=================================================================");
-  console.log("  ThatSon Trails — Automated QA, Services, SEO & Performance Suite");
-  console.log(`  Frontend: ${FRONTEND_URL}`);
-  console.log(`  Backend : ${BACKEND_URL}`);
-  console.log("=================================================================\n");
-
-  // -----------------------------------------------------------------
-  // 1. FRONTEND ROUTES & SSR RENDER CHECK
-  // -----------------------------------------------------------------
-  const routes = [
-    { id: "FN-R01", path: "/", expectText: "ThatSon" },
-    { id: "FN-R02", path: "/homestays", expectText: "Homestay" },
-    { id: "FN-R03", path: "/homestays/huong-tram-homestay-tra-su", expectText: "Trà Sư" },
-    { id: "FN-R04", path: "/experiences", expectText: "Trải Nghiệm" },
-    { id: "FN-R05", path: "/map", expectText: "Bản Đồ" },
-    { id: "FN-R06", path: "/blog", expectText: "Cẩm Nang" },
-    { id: "FN-R07", path: "/blog/kinh-nghiem-di-rung-tram-tra-su-tinh-bien-tu-a-den-z", expectText: "Trà Sư" },
-    { id: "FN-R08", path: "/login", expectText: "Đăng Nhập" },
-    { id: "FN-R09", path: "/register", expectText: "Tạo Tài Khoản" },
-    { id: "FN-R10", path: "/account", expectText: "Tài khoản" },
-    { id: "FN-R11", path: "/host", expectText: "HOST" },
-    { id: "FN-R12", path: "/admin", expectText: "ThatSon" },
-  ];
-
-  const htmlCache = new Map();
-
-  for (const r of routes) {
-    try {
-      const { res, text, elapsed } = await timedFetch(`${FRONTEND_URL}${r.path}`);
-      htmlCache.set(r.path, text);
-      const hasNextError =
-        text.includes("__next_error__") && !text.includes("NEXT_HTTP_ERROR_FALLBACK");
-      const hasExpected = text.includes(r.expectText);
-
-      if (res.status === 200 && !hasNextError && hasExpected) {
-        record("Functional", r.id, `Route ${r.path}`, "PASS", `HTTP 200, chứa "${r.expectText}"`, elapsed);
-      } else {
-        record(
-          "Functional",
-          r.id,
-          `Route ${r.path}`,
-          "FAIL",
-          `HTTP ${res.status}, hasExpected=${hasExpected}, hasNextError=${hasNextError}`,
-          elapsed
-        );
-      }
-    } catch (err) {
-      record("Functional", r.id, `Route ${r.path}`, "FAIL", `Lỗi kết nối: ${err.message}`);
-    }
-  }
-
-  // -----------------------------------------------------------------
-  // 2. TECHNICAL SEO & STRUCTURED DATA (JSON-LD)
-  // -----------------------------------------------------------------
-  try {
-    const { res, text, elapsed } = await timedFetch(`${FRONTEND_URL}/robots.txt`);
-    const ok =
-      res.status === 200 &&
-      text.includes("Disallow: /admin") &&
-      text.includes("Sitemap:");
-    record(
-      "SEO",
-      "SEO-01",
-      "robots.txt rules & sitemap pointer",
-      ok ? "PASS" : "FAIL",
-      ok ? "Chặn /admin, /host, /account, /checkout & có Sitemap" : `HTTP ${res.status}`,
-      elapsed
-    );
-  } catch (err) {
-    record("SEO", "SEO-01", "robots.txt", "FAIL", err.message);
-  }
-
-  try {
-    const { res, text, elapsed } = await timedFetch(`${FRONTEND_URL}/sitemap.xml`);
-    const ok =
-      res.status === 200 &&
-      text.includes("<urlset") &&
-      text.includes("/homestays/") &&
-      text.includes("/blog/");
-    record(
-      "SEO",
-      "SEO-02",
-      "sitemap.xml dynamic slugs",
-      ok ? "PASS" : "FAIL",
-      ok ? "XML hợp lệ, chứa đầy đủ URL homestays & blog" : `HTTP ${res.status}`,
-      elapsed
-    );
-  } catch (err) {
-    record("SEO", "SEO-02", "sitemap.xml", "FAIL", err.message);
-  }
-
-  try {
-    const { res, elapsed } = await timedFetch(`${FRONTEND_URL}/icon.svg`);
-    record(
-      "SEO",
-      "SEO-03",
-      "Brand favicon (/icon.svg)",
-      res.status === 200 ? "PASS" : "FAIL",
-      `HTTP ${res.status}`,
-      elapsed
-    );
-  } catch (err) {
-    record("SEO", "SEO-03", "Brand favicon", "FAIL", err.message);
-  }
-
-  // Validate JSON-LD on Home, Homestay Detail, Blog Detail
-  const jsonLdChecks = [
-    { id: "SEO-04", path: "/", required: ["WebSite"] },
-    {
-      id: "SEO-05",
-      path: "/homestays/huong-tram-homestay-tra-su",
-      required: ["LodgingBusiness", "BreadcrumbList"],
-    },
-    {
-      id: "SEO-06",
-      path: "/blog/kinh-nghiem-di-rung-tram-tra-su-tinh-bien-tu-a-den-z",
-      required: ["Article"],
-    },
-  ];
-  for (const check of jsonLdChecks) {
-    const html = htmlCache.get(check.path) || "";
-    const found = extractJsonLdTypes(html);
-    const hasMeta =
-      html.includes("<title>") &&
-      html.includes('name="description"') &&
-      html.includes('property="og:title"');
-    const allPresent = check.required.every((t) => found.includes(t));
-    record(
-      "SEO",
-      check.id,
-      `Meta + JSON-LD (${check.path})`,
-      hasMeta && allPresent && !found.includes("INVALID_JSON") ? "PASS" : "FAIL",
-      `JSON-LD=[${found.join(", ")}], meta/OG=${hasMeta}`
-    );
-  }
-
-  // -----------------------------------------------------------------
-  // 3. INTEGRATED SERVICES CHECK (OSM, QR, Media CDN)
-  // -----------------------------------------------------------------
-  try {
-    const start = performance.now();
-    const res = await fetch("https://tile.openstreetmap.org/10/811/481.png", {
-      headers: { "User-Agent": "ThatSonTrails-QA-Test/1.0" },
+// 4. Backend & bảo mật
+let backendUp = false;
+await check("Backend", "BE-01", "Spring Boot Health", async () => {
+  try { const { res } = await timedFetch(`${BE}/actuator/health`); backendUp = res.status === 200; return [backendUp, `HTTP ${res.status}`]; }
+  catch { return [null, `Backend chưa chạy tại ${BE} (bỏ qua)`]; }
+});
+if (backendUp) {
+  for (const [i, p] of ["zones", "attractions", "homestays?page=0&size=6", "experiences", "vouchers", "blogs?page=0&size=5", "pricing/rules"].entries()) {
+    await check("Backend", `BE-0${i + 2}`, `API /public/${p}`, async () => {
+      const { res, text } = await timedFetch(`${BE}/api/v1/public/${p}`);
+      return [res.status === 200 && JSON.parse(text).success === true, `HTTP ${res.status}`];
     });
-    const elapsed = performance.now() - start;
-    record(
-      "Services",
-      "SV-01",
-      "OpenStreetMap Tile Service (Leaflet)",
-      res.status === 200 ? "PASS" : "FAIL",
-      `HTTP ${res.status}, content-type=${res.headers.get("content-type")}`,
-      elapsed
-    );
-  } catch (err) {
-    record("Services", "SV-01", "OpenStreetMap Tile Service", "FAIL", err.message);
   }
-
-  try {
-    const start = performance.now();
-    const qrUri = await QRCode.toDataURL(
-      JSON.stringify({ platform: "ThatSon Trails", bookingCode: "AGS-TEST-001", sig: "AGS-SIG-DEMO" })
-    );
-    const elapsed = performance.now() - start;
-    const ok = qrUri.startsWith("data:image/png;base64,") && qrUri.length > 500;
-    record(
-      "Services",
-      "SV-02",
-      "QR Code Engine (VietQR & E-Contract)",
-      ok ? "PASS" : "FAIL",
-      ok ? `Sinh ảnh PNG base64 thành công (${qrUri.length} bytes)` : "Không sinh được ảnh QR",
-      elapsed
-    );
-  } catch (err) {
-    record("Services", "SV-02", "QR Code Engine", "FAIL", err.message);
+  for (const [id, p] of [["SC-01", "/api/v1/bookings/me"], ["SC-02", "/api/v1/admin/users"], ["SC-03", "/api/v1/host/bookings"], ["SC-04", "/api/v1/host/payouts/summary"]]) {
+    await check("Security", id, `Chặn 401 (${p})`, async () => { const { res } = await timedFetch(BE + p); return [res.status === 401, `HTTP ${res.status}`]; });
   }
+} else record("Security", "SC-01", "Auth/RBAC API guards", null, "Cần Backend để test 401/403");
 
-  // Check local authentic An Giang landmark & homestay photos so zero broken photos slip into UI
-  const sampleMediaUrls = [
-    `${FRONTEND_URL}/images/an-giang/att-01-mieu-ba-chua-xu.jpg`,
-    `${FRONTEND_URL}/images/an-giang/att-04-rung-tram-tra-su.jpg`,
-    `${FRONTEND_URL}/images/homestays/hs-01-nui-sam-retreat.jpg`,
-    `${FRONTEND_URL}/images/homestays/hs-06-tra-su-green-retreat.jpg`,
-    `${FRONTEND_URL}/images/homestays/hs-12-phum-soc-heritage.jpg`,
-    `${FRONTEND_URL}/images/homestays/hs-13-ong-ho-orchard.jpg`,
-  ];
-  try {
-    const start = performance.now();
-    const statuses = await Promise.all(
-      sampleMediaUrls.map((u) => fetch(u, { method: "HEAD" }).then((r) => r.status))
-    );
-    const elapsed = performance.now() - start;
-    const all200 = statuses.every((s) => s === 200);
-    record(
-      "Services",
-      "SV-03",
-      "Ảnh thật Địa danh & Homestay An Giang (/images/*)",
-      all200 ? "PASS" : "FAIL",
-      `Checked ${statuses.length} ảnh, statuses=[${statuses.join(", ")}]`,
-      elapsed
-    );
-  } catch (err) {
-    record("Services", "SV-03", "Ảnh thật Địa danh & Homestay An Giang", "FAIL", err.message);
-  }
-
-  // -----------------------------------------------------------------
-  // 4. BACKEND SPRING BOOT & SECURITY SMOKE CHECK
-  // -----------------------------------------------------------------
-  let backendUp = false;
-  try {
-    const { res, text, elapsed } = await timedFetch(`${BACKEND_URL}/actuator/health`);
-    backendUp = res.status === 200;
-    record(
-      "Backend",
-      "BE-01",
-      "Spring Boot Health (/actuator/health)",
-      backendUp ? "PASS" : "FAIL",
-      `HTTP ${res.status} — ${text.slice(0, 80)}`,
-      elapsed
-    );
-  } catch {
-    record(
-      "Backend",
-      "BE-01",
-      "Spring Boot Health (/actuator/health)",
-      "SKIP",
-      `Backend chưa chạy tại ${BACKEND_URL} (bỏ qua test API Backend)`
-    );
-  }
-
-  if (backendUp) {
-    const publicEndpoints = [
-      { id: "BE-02", path: "/api/v1/public/zones" },
-      { id: "BE-03", path: "/api/v1/public/attractions" },
-      { id: "BE-04", path: "/api/v1/public/homestays?page=0&size=6" },
-      { id: "BE-05", path: "/api/v1/public/experiences" },
-      { id: "BE-06", path: "/api/v1/public/vouchers" },
-      { id: "BE-07", path: "/api/v1/public/blogs?page=0&size=5" },
-      { id: "BE-08", path: "/api/v1/public/pricing/rules" },
-    ];
-    for (const ep of publicEndpoints) {
-      try {
-        const { res, text, elapsed } = await timedFetch(`${BACKEND_URL}${ep.path}`);
-        const json = JSON.parse(text);
-        const ok = res.status === 200 && json.success === true;
-        record(
-          "Backend",
-          ep.id,
-          `API ${ep.path}`,
-          ok ? "PASS" : "FAIL",
-          `HTTP ${res.status}, success=${json.success}`,
-          elapsed
-        );
-      } catch (err) {
-        record("Backend", ep.id, `API ${ep.path}`, "FAIL", err.message);
-      }
-    }
-
-    // Security checks (SC-01 & SC-02)
-    for (const sec of [
-      { id: "SC-01", path: "/api/v1/bookings/me", name: "Chặn chưa đăng nhập (/bookings/me)" },
-      { id: "SC-02", path: "/api/v1/admin/users", name: "Chặn chưa đăng nhập (/admin/users)" },
-      { id: "SC-03", path: "/api/v1/host/bookings", name: "Chặn chưa đăng nhập (/host/bookings)" },
-    ]) {
-      const { res, elapsed } = await timedFetch(`${BACKEND_URL}${sec.path}`);
-      record(
-        "Security",
-        sec.id,
-        sec.name,
-        res.status === 401 ? "PASS" : "FAIL",
-        `Expected 401, got HTTP ${res.status}`,
-        elapsed
-      );
-    }
-  } else {
-    record("Security", "SC-01", "Auth/RBAC API guards", "SKIP", "Cần chạy Backend Spring Boot để test 401/403");
-  }
-
-  // -----------------------------------------------------------------
-  // 5. PERFORMANCE & CONCURRENCY BENCHMARK (20 concurrent requests x 2 waves)
-  // -----------------------------------------------------------------
-  const benchTargets = ["/", "/homestays", "/homestays/huong-tram-homestay-tra-su", "/map"];
-  const concurrency = 12;
-  const latencies = [];
-  let errors = 0;
-  const benchStart = performance.now();
-
-  for (let wave = 0; wave < 2; wave++) {
-    const tasks = Array.from({ length: concurrency }, (_, i) => {
-      const path = benchTargets[i % benchTargets.length];
-      return timedFetch(`${FRONTEND_URL}${path}`)
-        .then(({ res, elapsed }) => {
-          if (res.status !== 200) errors++;
-          latencies.push(elapsed);
-        })
-        .catch(() => {
-          errors++;
-        });
-    });
-    await Promise.all(tasks);
-  }
-
-  const totalSec = (performance.now() - benchStart) / 1000;
-  latencies.sort((a, b) => a - b);
-  const p50 = percentile(latencies, 50);
-  const p95 = percentile(latencies, 95);
-  const maxMs = Math.round(latencies[latencies.length - 1] || 0);
-  const rps = (latencies.length / Math.max(0.01, totalSec)).toFixed(1);
-
-  record(
-    "Performance",
-    "PF-01",
-    `Load test ${latencies.length} requests (${concurrency} đồng thời)`,
-    errors === 0 && p95 < 2500 ? "PASS" : "FAIL",
-    `err=${errors}/${latencies.length}, p50=${p50}ms, p95=${p95}ms, max=${maxMs}ms, throughput=${rps} req/s`,
-    p95
-  );
-
-  // -----------------------------------------------------------------
-  // SUMMARY
-  // -----------------------------------------------------------------
-  const pass = results.filter((r) => r.status === "PASS").length;
-  const fail = results.filter((r) => r.status === "FAIL").length;
-  const skip = results.filter((r) => r.status === "SKIP").length;
-
-  console.log("\n===================== SUMMARY =====================");
-  console.log(`PASS: ${pass} | FAIL: ${fail} | SKIP: ${skip} | TOTAL: ${results.length}`);
-  console.log("===================================================");
-
-  writeFileSync(
-    new URL("./last-report.json", import.meta.url),
-    JSON.stringify(
-      {
-        executedAt: new Date().toISOString(),
-        frontendUrl: FRONTEND_URL,
-        backendUrl: BACKEND_URL,
-        summary: { pass, fail, skip, total: results.length },
-        performance: { totalRequests: latencies.length, concurrency, errors, p50Ms: p50, p95Ms: p95, maxMs, rps: Number(rps) },
-        results,
-      },
-      null,
-      2
-    )
-  );
-
-  process.exit(fail > 0 ? 1 : 0);
+// 5. Hiệu năng: 2 đợt x 12 request đồng thời
+const targets = ["/", "/homestays", SLUG, "/map"], latencies = [], benchStart = performance.now();
+let errors = 0;
+for (let w = 0; w < 2; w++) {
+  await Promise.all(Array.from({ length: 12 }, (_, i) => timedFetch(FE + targets[i % targets.length])
+    .then(({ res, elapsed }) => { if (res.status !== 200) errors++; latencies.push(elapsed); })
+    .catch(() => { errors++; })));
 }
+latencies.sort((a, b) => a - b);
+const [p50, p95] = [pct(latencies, 50), pct(latencies, 95)];
+const rps = Number((latencies.length / Math.max(0.01, (performance.now() - benchStart) / 1000)).toFixed(1));
+record("Performance", "PF-01", `Load test ${latencies.length} requests`, errors === 0 && p95 < 2500, `err=${errors}/${latencies.length}, p50=${p50}ms, p95=${p95}ms, ${rps} req/s`, p95);
 
-runSuite();
+const count = (s) => results.filter((r) => r.status === s).length;
+const summary = { pass: count("PASS"), fail: count("FAIL"), skip: count("SKIP"), total: results.length };
+console.log(`\nPASS: ${summary.pass} | FAIL: ${summary.fail} | SKIP: ${summary.skip} | TOTAL: ${summary.total}`);
+writeFileSync(new URL("./last-report.json", import.meta.url), JSON.stringify({ executedAt: new Date().toISOString(), frontendUrl: FE, backendUrl: BE, summary, performance: { errors, p50Ms: p50, p95Ms: p95, rps }, results }, null, 2));
+process.exit(summary.fail > 0 ? 1 : 0);

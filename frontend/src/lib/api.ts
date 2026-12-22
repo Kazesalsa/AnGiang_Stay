@@ -1,406 +1,157 @@
 import type {
-  ApiResponse,
-  ApprovalStatus,
-  Attraction,
-  AuthResponse,
-  BlogPost,
-  Booking,
-  DiscountType,
-  Experience,
-  HomestayDetail,
-  HomestaySummary,
-  PageResponse,
-  PaymentLink,
-  Payout,
-  PayoutStatus,
-  PricePreviewResponse,
-  PricingRule,
-  Review,
-  Role,
-  RoomCalendarDay,
-  RoomItem,
-  RoomLock,
-  RoomTypeItem,
-  UserProfile,
-  Voucher,
-  Zone,
-  ZoneCode,
+  ApiResponse, ApprovalStatus, Attraction, AuthResponse, BlogPost, Booking, BookingStatus, DiscountType,
+  Experience, HomestayDetail, HomestayInput, HomestaySummary, PageResponse, PaymentLink, Payout, PayoutStatus,
+  PayoutSummary, PricePreviewResponse, Review, Role, RoomCalendarDay, RoomItem, RoomLock, RoomTypeItem,
+  UserProfile, Voucher, Zone, ZoneCode,
 } from "@/types/api";
 
-export const API_BASE_URL =
-  process.env.NEXT_PUBLIC_API_URL !== undefined
-    ? process.env.NEXT_PUBLIC_API_URL
-    : "http://localhost:8081";
-
+// Production: cùng origin (nginx proxy /api). Dev: Spring Boot cục bộ.
+const DEV_API = process.env.NODE_ENV === "production" ? "" : "http://localhost:8081";
+export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? DEV_API;
 export const SERVER_API_BASE_URL = (
-  process.env.INTERNAL_API_URL ||
-  process.env.NEXT_PUBLIC_API_URL ||
-  "http://127.0.0.1:8081"
+  process.env.INTERNAL_API_URL || process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8081"
 ).replace("://localhost", "://127.0.0.1");
 
-const TOKEN_STORAGE_KEY = "ag_access_token";
-
 export class ApiError extends Error {
-  status: number;
-  errorCode?: string | null;
-  fieldErrors?: Record<string, string>;
-
   constructor(
     message: string,
-    status: number,
-    errorCode?: string | null,
-    fieldErrors?: Record<string, string>
-  ) {
-    super(message);
-    this.name = "ApiError";
-    this.status = status;
-    this.errorCode = errorCode;
-    this.fieldErrors = fieldErrors;
-  }
+    public status: number,
+    public errorCode?: string | null,
+    public fieldErrors?: Record<string, string>
+  ) { super(message); this.name = "ApiError"; }
+  get code() { return this.errorCode; }
+  get errors() { return this.fieldErrors; }
 }
 
-export function getStoredToken(): string | null {
-  if (typeof window === "undefined") return null;
-  try {
-    return window.localStorage.getItem(TOKEN_STORAGE_KEY);
-  } catch {
-    return null;
-  }
+// Phiên nằm ở HttpOnly cookie; token chỉ giữ trong bộ nhớ (KHÔNG localStorage/sessionStorage).
+let memoryToken: string | null = null;
+if (typeof window !== "undefined") {
+  try { window.localStorage.removeItem("ag_access_token"); } catch { /* ignore */ }
 }
+export const getStoredToken = () => memoryToken;
+export const setStoredToken = (token: string | null) => { memoryToken = token; };
 
-export function setStoredToken(token: string | null): void {
-  if (typeof window === "undefined") return;
-  try {
-    if (token) {
-      window.localStorage.setItem(TOKEN_STORAGE_KEY, token);
-    } else {
-      window.localStorage.removeItem(TOKEN_STORAGE_KEY);
-    }
-  } catch {
-    // ignore
-  }
-}
-
-function buildQuery(params: Record<string, unknown>): string {
+export function buildQuery(params: Record<string, unknown>): string {
   const qs = new URLSearchParams();
-  for (const [key, value] of Object.entries(params)) {
-    if (value !== undefined && value !== null && value !== "") {
-      qs.set(key, String(value));
-    }
-  }
-  const str = qs.toString();
-  return str ? `?${str}` : "";
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== null && v !== "") qs.set(k, String(v));
+  const s = qs.toString();
+  return s ? `?${s}` : "";
 }
 
-async function request<T>(
-  path: string,
-  options: RequestInit = {}
-): Promise<T> {
-  const headers = new Headers(options.headers);
-  if (!headers.has("Content-Type") && options.body) {
-    headers.set("Content-Type", "application/json");
-  }
-  const token = getStoredToken();
-  if (token && !headers.has("Authorization")) {
-    headers.set("Authorization", `Bearer ${token}`);
-  }
+const HTTP_FALLBACK: Record<number, string> = {
+  401: "Phiên đăng nhập đã hết hạn hoặc chưa đăng nhập. Vui lòng đăng nhập lại.",
+  403: "Bạn không có quyền thực hiện thao tác này.",
+};
 
+export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+  const headers = new Headers(options.headers);
+  if (!headers.has("Content-Type") && options.body) headers.set("Content-Type", "application/json");
+  if (memoryToken && !headers.has("Authorization")) headers.set("Authorization", `Bearer ${memoryToken}`);
   let res: Response;
   try {
-    res = await fetch(`${API_BASE_URL}${path}`, {
-      ...options,
-      headers,
-      credentials: "include",
-      cache: "no-store",
-    });
+    res = await fetch(`${API_BASE_URL}${path}`, { ...options, headers, credentials: "include", cache: "no-store" });
   } catch {
-    throw new ApiError(
-      "Không thể kết nối máy chủ Backend. Hãy kiểm tra Spring Boot đang chạy tại " +
-        API_BASE_URL,
-      0,
-      "NETWORK_ERROR"
-    );
+    throw new ApiError("Không thể kết nối máy chủ Backend. Vui lòng thử lại sau.", 0, "NETWORK_ERROR");
   }
-
-  let payload: ApiResponse<T> | null = null;
-  try {
-    payload = (await res.json()) as ApiResponse<T>;
-  } catch {
-    payload = null;
-  }
-
+  const payload = (await res.json().catch(() => null)) as ApiResponse<T> | null;
   if (!res.ok || (payload && !payload.success)) {
-    let fieldErrors: Record<string, string> | undefined;
-    const rawData = payload?.data as unknown;
-    if (rawData && typeof rawData === "object" && !Array.isArray(rawData)) {
-      const entries = Object.entries(rawData as Record<string, unknown>).filter(
-        ([, val]) => typeof val === "string" && val.trim().length > 0
-      ) as [string, string][];
-      if (entries.length > 0) {
-        fieldErrors = Object.fromEntries(entries);
-      }
-    }
-
-    const fieldSummary = fieldErrors ? Object.values(fieldErrors).join(" • ") : "";
-    const rawMsg = payload?.message?.trim() || "";
+    const data = payload?.data as unknown;
+    const raw = payload?.errors ?? (data && typeof data === "object" && !Array.isArray(data) ? data : null);
+    const entries = Object.entries((raw ?? {}) as Record<string, unknown>).filter(([, v]) => typeof v === "string" && v.trim()) as [string, string][];
+    const fieldErrors = entries.length ? Object.fromEntries(entries) : undefined;
+    const summary = fieldErrors ? Object.values(fieldErrors).join(" • ") : "";
+    const msg = payload?.message?.trim() || "";
     const finalMsg =
-      fieldSummary && (!rawMsg || rawMsg === "Dữ liệu đầu vào không hợp lệ")
-        ? fieldSummary
-        : rawMsg || fieldSummary || `Yêu cầu thất bại (HTTP ${res.status})`;
-
+      summary && (!msg || msg === "Dữ liệu đầu vào không hợp lệ")
+        ? summary
+        : msg || summary || HTTP_FALLBACK[res.status] || `Yêu cầu thất bại (HTTP ${res.status})`;
     throw new ApiError(finalMsg, res.status, payload?.errorCode, fieldErrors);
   }
-
   return (payload?.data ?? null) as T;
 }
 
+type Q = Record<string, unknown>;
+type ExpLine = { experienceId: number; quantity: number };
+type RtBody = { name: string; basePrice: number; maxGuests: number; amenities?: string };
+type RoomBody = { roomCode: string; isActive?: boolean };
+type Page = { page?: number; size?: number; limit?: number };
+const get = <T>(p: string, q?: Q) => request<T>(p + (q ? buildQuery(q) : ""));
+const send = <T>(method: string, p: string, body?: unknown, q?: Q) =>
+  request<T>(p + (q ? buildQuery(q) : ""), { method, body: body === undefined ? undefined : JSON.stringify(body) });
+const post = <T>(p: string, body?: unknown) => send<T>("POST", p, body);
+const del = (p: string, q?: Q) => send<void>("DELETE", p, undefined, q);
+
 export const api = {
-  // ===== AUTH =====
   auth: {
-    register: (body: {
-      email: string;
-      password: string;
-      fullName: string;
-      phone: string;
-      role?: "CUSTOMER" | "HOST";
-    }) =>
-      request<AuthResponse>("/api/v1/auth/register", {
-        method: "POST",
-        body: JSON.stringify(body),
-      }),
-    login: (body: { email: string; password: string }) =>
-      request<AuthResponse>("/api/v1/auth/login", {
-        method: "POST",
-        body: JSON.stringify(body),
-      }),
-    logout: () => request<void>("/api/v1/auth/logout", { method: "POST" }),
-    me: () => request<UserProfile>("/api/v1/auth/me"),
+    register: (b: { email: string; password: string; fullName: string; phone: string; role?: "CUSTOMER" | "HOST" }) => post<AuthResponse>("/api/v1/auth/register", b),
+    login: (b: { email: string; password: string }) => post<AuthResponse>("/api/v1/auth/login", b),
+    logout: () => post<void>("/api/v1/auth/logout"),
+    me: () => get<UserProfile>("/api/v1/auth/me"),
   },
-
-  // ===== PUBLIC CATALOG =====
   public: {
-    zones: () => request<Zone[]>("/api/v1/public/zones"),
-    attractions: (params?: { zoneCode?: ZoneCode; lat?: number; lng?: number }) =>
-      request<Attraction[]>(`/api/v1/public/attractions${buildQuery(params || {})}`),
-    homestays: (params?: {
-      zoneCode?: ZoneCode;
-      keyword?: string;
-      checkIn?: string;
-      checkOut?: string;
-      guests?: number;
-      minPrice?: number;
-      maxPrice?: number;
-      page?: number;
-      size?: number;
-    }) =>
-      request<PageResponse<HomestaySummary>>(
-        `/api/v1/public/homestays${buildQuery(params || {})}`
-      ),
-    homestayBySlug: (slug: string, params?: { checkIn?: string; checkOut?: string }) =>
-      request<HomestayDetail>(
-        `/api/v1/public/homestays/slug/${encodeURIComponent(slug)}${buildQuery(params || {})}`
-      ),
-    roomCalendar: (roomId: number, params?: { fromDate?: string; toDate?: string }) =>
-      request<RoomCalendarDay[]>(
-        `/api/v1/public/rooms/${roomId}/calendar${buildQuery(params || {})}`
-      ),
-    experiences: (params?: { zoneCode?: ZoneCode; keyword?: string }) =>
-      request<Experience[]>(`/api/v1/public/experiences${buildQuery(params || {})}`),
-    experienceById: (id: number) =>
-      request<Experience>(`/api/v1/public/experiences/${id}`),
-    pricingPreview: (body: {
-      roomId: number;
-      checkIn: string;
-      checkOut: string;
-      experiences?: { experienceId: number; quantity: number }[];
-      voucherCode?: string;
-    }) =>
-      request<PricePreviewResponse>("/api/v1/public/pricing/preview", {
-        method: "POST",
-        body: JSON.stringify(body),
-      }),
-    pricingRules: () => request<PricingRule[]>("/api/v1/public/pricing/rules"),
-    vouchers: () => request<Voucher[]>("/api/v1/public/vouchers"),
-    blogs: (params?: { keyword?: string; page?: number; size?: number }) =>
-      request<PageResponse<BlogPost>>(
-        `/api/v1/public/blogs${buildQuery(params || {})}`
-      ),
-    blogBySlug: (slug: string) =>
-      request<BlogPost>(`/api/v1/public/blogs/${encodeURIComponent(slug)}`),
-    homestayReviews: (homestayId: number, page = 0, size = 20) =>
-      request<PageResponse<Review>>(
-        `/api/v1/public/homestays/${homestayId}/reviews${buildQuery({ page, size })}`
-      ),
+    zones: () => get<Zone[]>("/api/v1/public/zones"),
+    attractions: (q?: { zoneCode?: ZoneCode; lat?: number; lng?: number }) => get<Attraction[]>("/api/v1/public/attractions", q),
+    homestays: (q?: { zoneCode?: ZoneCode; keyword?: string; checkIn?: string; checkOut?: string; guests?: number; minPrice?: number; maxPrice?: number; page?: number; size?: number }) =>
+      get<PageResponse<HomestaySummary>>("/api/v1/public/homestays", q),
+    homestayBySlug: (slug: string, q?: { checkIn?: string; checkOut?: string }) => get<HomestayDetail>(`/api/v1/public/homestays/slug/${encodeURIComponent(slug)}`, q),
+    roomCalendar: (roomId: number, q?: { fromDate?: string; toDate?: string }) => get<RoomCalendarDay[]>(`/api/v1/public/rooms/${roomId}/calendar`, q),
+    experiences: (q?: { zoneCode?: ZoneCode; keyword?: string }) => get<Experience[]>("/api/v1/public/experiences", q),
+    pricingPreview: (b: { roomId: number; checkIn: string; checkOut: string; experiences?: ExpLine[]; voucherCode?: string }) =>
+      post<PricePreviewResponse>("/api/v1/public/pricing/preview", b),
+    vouchers: () => get<Voucher[]>("/api/v1/public/vouchers"),
+    blogs: (q?: { keyword?: string; page?: number; size?: number }) => get<PageResponse<BlogPost>>("/api/v1/public/blogs", q),
+    homestayReviews: (homestayId: number, page = 0, size = 5) =>
+      get<PageResponse<Review>>(`/api/v1/public/homestays/${homestayId}/reviews`, { page, size }),
   },
-
-  // ===== CUSTOMER BOOKING & PAYMENT & REVIEW =====
   bookings: {
-    create: (body: {
-      roomId: number;
-      checkIn: string;
-      checkOut: string;
-      guests: number;
-      experiences?: { experienceId: number; quantity: number }[];
-      voucherCode?: string;
-    }) =>
-      request<Booking>("/api/v1/bookings", {
-        method: "POST",
-        body: JSON.stringify(body),
-      }),
-    mine: (page = 0, size = 20) =>
-      request<PageResponse<Booking>>(`/api/v1/bookings/me${buildQuery({ page, size })}`),
-    detail: (bookingId: number) => request<Booking>(`/api/v1/bookings/${bookingId}`),
-    cancel: (bookingId: number) =>
-      request<Booking>(`/api/v1/bookings/${bookingId}/cancel`, { method: "POST" }),
+    create: (b: {
+      roomId: number; checkIn: string; checkOut: string; guests: number; experiences?: ExpLine[];
+      voucherCode?: string; utmSource?: string; utmMedium?: string; utmCampaign?: string; affiliateCode?: string;
+    }) => post<Booking>("/api/v1/bookings", b),
+    mine: (page = 0, size = 20) => get<PageResponse<Booking>>("/api/v1/bookings/me", { page, size }),
+    detail: (id: number) => get<Booking>(`/api/v1/bookings/${id}`),
+    cancel: (id: number) => post<Booking>(`/api/v1/bookings/${id}/cancel`),
   },
-
   payments: {
-    createLink: (bookingId: number) =>
-      request<PaymentLink>(`/api/v1/payments/create/${bookingId}`, { method: "POST" }),
-    sync: (bookingId: number) =>
-      request<PaymentLink>(`/api/v1/payments/sync/${bookingId}`, { method: "POST" }),
+    createLink: (bookingId: number) => post<PaymentLink>(`/api/v1/payments/create/${bookingId}`),
+    sync: (bookingId: number) => post<PaymentLink>(`/api/v1/payments/sync/${bookingId}`),
   },
-
   reviews: {
-    create: (body: { bookingId: number; rating: number; comment: string }) =>
-      request<Review>("/api/v1/reviews", {
-        method: "POST",
-        body: JSON.stringify(body),
-      }),
+    create: (b: { bookingId: number; rating: number; comment: string }) => post<Review>("/api/v1/reviews", b),
   },
-
-  // ===== HOST PORTAL =====
+  // HOST PORTAL (chỉ vai trò HOST)
   host: {
-    homestays: () => request<HomestaySummary[]>("/api/v1/host/homestays"),
-    homestayDetail: (homestayId: number) =>
-      request<HomestayDetail>(`/api/v1/host/homestays/${homestayId}`),
-    createHomestay: (body: {
-      zoneId: number;
-      name: string;
-      slug?: string;
-      lat: number;
-      lng: number;
-    }) =>
-      request<HomestaySummary>("/api/v1/host/homestays", {
-        method: "POST",
-        body: JSON.stringify(body),
-      }),
-    createRoomType: (
-      homestayId: number,
-      body: { name: string; basePrice: number; maxGuests: number; amenities?: string }
-    ) =>
-      request<RoomTypeItem>(`/api/v1/host/homestays/${homestayId}/room-types`, {
-        method: "POST",
-        body: JSON.stringify(body),
-      }),
-    createRoom: (roomTypeId: number, body: { roomCode: string; isActive?: boolean }) =>
-      request<RoomItem>(`/api/v1/host/room-types/${roomTypeId}/rooms`, {
-        method: "POST",
-        body: JSON.stringify(body),
-      }),
-    lockRoom: (
-      roomId: number,
-      body: { startDate: string; endDate?: string; reason: string }
-    ) =>
-      request<RoomLock[]>(`/api/v1/host/rooms/${roomId}/locks`, {
-        method: "POST",
-        body: JSON.stringify(body),
-      }),
-    unlockRoom: (roomId: number, lockDate: string) =>
-      request<void>(
-        `/api/v1/host/rooms/${roomId}/locks${buildQuery({ lockDate })}`,
-        { method: "DELETE" }
-      ),
-    bookings: (page = 0, size = 30) =>
-      request<PageResponse<Booking>>(
-        `/api/v1/host/bookings${buildQuery({ page, size })}`
-      ),
-    checkIn: (bookingId: number) =>
-      request<Booking>(`/api/v1/host/bookings/${bookingId}/check-in`, { method: "POST" }),
-    checkOut: (bookingId: number) =>
-      request<Booking>(`/api/v1/host/bookings/${bookingId}/check-out`, { method: "POST" }),
-    noShow: (bookingId: number) =>
-      request<Booking>(`/api/v1/host/bookings/${bookingId}/no-show`, { method: "POST" }),
-    payouts: (page = 0, size = 30) =>
-      request<PageResponse<Payout>>(`/api/v1/host/payouts${buildQuery({ page, size })}`),
+    homestays: () => get<HomestaySummary[]>("/api/v1/host/homestays"),
+    homestayDetail: (id: number) => get<HomestayDetail>(`/api/v1/host/homestays/${id}`),
+    createHomestay: (b: HomestayInput) => post<HomestaySummary>("/api/v1/host/homestays", b),
+    updateHomestay: (id: number, b: HomestayInput) => send<HomestaySummary>("PUT", `/api/v1/host/homestays/${id}`, b),
+    createRoomType: (homestayId: number, b: RtBody) => post<RoomTypeItem>(`/api/v1/host/homestays/${homestayId}/room-types`, b),
+    updateRoomType: (id: number, b: RtBody) => send<RoomTypeItem>("PUT", `/api/v1/host/room-types/${id}`, b),
+    deleteRoomType: (id: number) => del(`/api/v1/host/room-types/${id}`),
+    createRoom: (roomTypeId: number, b: RoomBody) => post<RoomItem>(`/api/v1/host/room-types/${roomTypeId}/rooms`, b),
+    updateRoom: (id: number, b: RoomBody) => send<RoomItem>("PUT", `/api/v1/host/rooms/${id}`, b),
+    deleteRoom: (id: number) => del(`/api/v1/host/rooms/${id}`),
+    lockRoom: (roomId: number, b: { startDate: string; endDate?: string; reason: string }) => post<RoomLock[]>(`/api/v1/host/rooms/${roomId}/locks`, b),
+    unlockRoom: (roomId: number, lockDate: string) => del(`/api/v1/host/rooms/${roomId}/locks`, { lockDate }),
+    bookings: (q: { status?: BookingStatus; q?: string; page?: number; size?: number } = {}) => get<PageResponse<Booking>>("/api/v1/host/bookings", q),
+    checkIn: (id: number) => post<Booking>(`/api/v1/host/bookings/${id}/check-in`),
+    checkOut: (id: number) => post<Booking>(`/api/v1/host/bookings/${id}/check-out`),
+    noShow: (id: number) => post<Booking>(`/api/v1/host/bookings/${id}/no-show`),
+    payoutSummary: () => get<PayoutSummary>("/api/v1/host/payouts/summary"),
+    payouts: (page = 0, size = 15) => get<PageResponse<Payout>>("/api/v1/host/payouts", { page, size }),
   },
-
-  // ===== ADMIN PORTAL =====
+  // ADMIN PORTAL (chỉ gọi /api/v1/admin/**)
   admin: {
-    homestays: (params?: {
-      status?: ApprovalStatus;
-      zoneCode?: ZoneCode;
-      q?: string;
-      page?: number;
-      size?: number;
-      limit?: number;
-    }) =>
-      request<PageResponse<HomestaySummary>>(
-        `/api/v1/admin/homestays${buildQuery(params || {})}`
-      ),
-    updateApproval: (homestayId: number, status: ApprovalStatus) =>
-      request<HomestaySummary>(
-        `/api/v1/admin/homestays/${homestayId}/approval${buildQuery({ status })}`,
-        { method: "PATCH" }
-      ),
-    payouts: (params?: {
-      status?: PayoutStatus;
-      q?: string;
-      page?: number;
-      size?: number;
-      limit?: number;
-    }) =>
-      request<PageResponse<Payout>>(
-        `/api/v1/admin/payouts${buildQuery(params || {})}`
-      ),
-    releasePayout: (payoutId: number) =>
-      request<Payout>(`/api/v1/admin/payouts/${payoutId}/release`, {
-        method: "PATCH",
-      }),
-    vouchers: () => request<Voucher[]>("/api/v1/admin/vouchers"),
-    createVoucher: (body: {
-      code: string;
-      discountType: DiscountType;
-      discountValue: number;
-      minOrder: number;
-      usageLimit: number;
-      validFrom: string;
-      validTo: string;
-    }) =>
-      request<Voucher>("/api/v1/admin/vouchers", {
-        method: "POST",
-        body: JSON.stringify(body),
-      }),
-    deleteVoucher: (id: number) =>
-      request<void>(`/api/v1/admin/vouchers/${id}`, { method: "DELETE" }),
-    createBlog: (body: {
-      title: string;
-      slug?: string;
-      metaDesc: string;
-      content: string;
-      recommendedHomestayIds?: number[];
-    }) =>
-      request<BlogPost>("/api/v1/admin/blogs", {
-        method: "POST",
-        body: JSON.stringify(body),
-      }),
-    deleteBlog: (id: number) =>
-      request<void>(`/api/v1/admin/blogs/${id}`, { method: "DELETE" }),
-    users: (params?: {
-      role?: Role;
-      locked?: boolean;
-      q?: string;
-      page?: number;
-      size?: number;
-      limit?: number;
-    }) =>
-      request<PageResponse<UserProfile>>(
-        `/api/v1/admin/users${buildQuery(params || {})}`
-      ),
-    lockUser: (id: number, locked: boolean) =>
-      request<UserProfile>(
-        `/api/v1/admin/users/${id}/lock${buildQuery({ locked })}`,
-        { method: "PATCH" }
-      ),
+    homestays: (q?: { status?: ApprovalStatus; zoneCode?: ZoneCode; q?: string } & Page) => get<PageResponse<HomestaySummary>>("/api/v1/admin/homestays", q),
+    updateApproval: (id: number, status: ApprovalStatus) => send<HomestaySummary>("PATCH", `/api/v1/admin/homestays/${id}/approval`, undefined, { status }),
+    payouts: (q?: { status?: PayoutStatus; q?: string } & Page) => get<PageResponse<Payout>>("/api/v1/admin/payouts", q),
+    releasePayout: (id: number) => send<Payout>("PATCH", `/api/v1/admin/payouts/${id}/release`),
+    vouchers: () => get<Voucher[]>("/api/v1/admin/vouchers"),
+    createVoucher: (b: { code: string; discountType: DiscountType; discountValue: number; minOrder: number; usageLimit: number; validFrom: string; validTo: string }) =>
+      post<Voucher>("/api/v1/admin/vouchers", b),
+    deleteVoucher: (id: number) => del(`/api/v1/admin/vouchers/${id}`),
+    createBlog: (b: { title: string; slug?: string; metaDesc: string; content: string; recommendedHomestayIds?: number[] }) => post<BlogPost>("/api/v1/admin/blogs", b),
+    users: (q?: { role?: Role; locked?: boolean; q?: string } & Page) => get<PageResponse<UserProfile>>("/api/v1/admin/users", q),
+    lockUser: (id: number, locked: boolean) => send<UserProfile>("PATCH", `/api/v1/admin/users/${id}/lock`, undefined, { locked }),
   },
 };
