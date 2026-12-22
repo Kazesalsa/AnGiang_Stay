@@ -9,12 +9,14 @@ import {
   CheckCircle2,
   Compass,
   ExternalLink,
+  Images,
   MapPin,
   MessageSquare,
   Share2,
   Star,
   User as UserIcon,
   Users,
+  ZoomIn,
 } from "lucide-react";
 import { BookingWidget } from "@/components/homestay/BookingWidget";
 import { RoomCalendar } from "@/components/homestay/RoomCalendar";
@@ -22,6 +24,7 @@ import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { LeafletMap, type MapMarkerItem } from "@/components/map/LeafletMap";
 import { CopyButton } from "@/components/ui/CopyButton";
+import { ImageLightbox } from "@/components/ui/ImageLightbox";
 import { Pagination } from "@/components/ui/Pagination";
 import { api } from "@/lib/api";
 import {
@@ -184,6 +187,7 @@ export function HomestayDetailClient({ initialHomestay }: { initialHomestay: Hom
   const [checkIn, setCheckIn] = useState(searchParams.get("checkIn") || addDays(todayIso, 1));
   const [checkOut, setCheckOut] = useState(searchParams.get("checkOut") || addDays(todayIso, 3));
   const [panelVisible, setPanelVisible] = useState(true);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
   const rooms = useMemo(
     () => homestay.roomTypes.flatMap((rt) => rt.rooms.map((room) => ({ room, rt }))),
@@ -196,6 +200,10 @@ export function HomestayDetailClient({ initialHomestay }: { initialHomestay: Hom
   const minPrice = Math.min(...homestay.roomTypes.map((rt) => rt.basePrice));
 
   const gallery = useMemo(() => getHomestayGallery(homestay), [homestay]);
+  const lightboxImages = useMemo(
+    () => gallery.map((src, idx) => ({ src, alt: `${homestay.name} — Ảnh ${idx + 1}` })),
+    [gallery, homestay.name],
+  );
   const address = getHomestayAddress(homestay, homestay.zoneName);
   const description = getHomestayDescription(homestay);
   const googleMapsUrl = buildGoogleMapsUrl(homestay.lat, homestay.lng);
@@ -264,58 +272,76 @@ export function HomestayDetailClient({ initialHomestay }: { initialHomestay: Hom
       <SiteHeader />
 
       <section className="relative h-[50vh] min-h-[360px] flex items-end bg-[#122a21] overflow-hidden">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
-          src={gallery[0]}
-          alt={homestay.name}
-          onError={handleImageFallback}
-          className="absolute inset-0 w-full h-full object-cover"
-        />
-        <div className="absolute inset-0 bg-gradient-to-t from-[#122a21] via-[#122a21]/45 to-black/30" />
-        <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-10 w-full text-white">
-          <nav
-            aria-label="Breadcrumb"
-            className="text-xs text-white/75 flex items-center gap-2 mb-3 flex-wrap"
-          >
-            <Link href="/" className="hover:text-[#f0d870]">
-              Trang chủ
-            </Link>
-            <span>/</span>
-            <Link href="/homestays" className="hover:text-[#f0d870]">
-              Homestay
-            </Link>
-            <span>/</span>
-            <Link
-              href={`/homestays?zoneCode=${homestay.zoneCode}`}
-              className="hover:text-[#f0d870]"
+        <button
+          type="button"
+          onClick={() => setLightboxIndex(0)}
+          aria-label={`Xem tất cả ${gallery.length} ảnh của ${homestay.name}`}
+          className="group/hero absolute inset-0 w-full h-full cursor-pointer text-left focus:outline-none"
+        >
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src={gallery[0]}
+            alt={homestay.name}
+            onError={handleImageFallback}
+            className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover/hero:scale-[1.02]"
+          />
+          <div className="absolute inset-0 bg-gradient-to-t from-[#122a21] via-[#122a21]/45 to-black/30" />
+        </button>
+        <div className="relative z-10 pointer-events-none max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pb-8 sm:pb-10 w-full text-white flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+          <div className="min-w-0">
+            <nav
+              aria-label="Breadcrumb"
+              className="pointer-events-auto text-xs text-white/75 flex items-center gap-2 mb-3 flex-wrap"
             >
-              {zoneName}
-            </Link>
-          </nav>
-          <h1 className="font-serif text-3xl sm:text-5xl font-bold text-white max-w-4xl">
-            {homestay.name}
-          </h1>
-          <div className="mt-4 flex flex-wrap items-center gap-3 text-xs sm:text-sm">
-            <span className="px-3 py-1 rounded-full bg-[#d4af37] text-[#122a21] font-bold">
-              {zoneName}
-            </span>
-            <span className="inline-flex items-center gap-1.5 text-white/90">
-              <MapPin className="w-4 h-4 text-[#f0d870]" />
-              {address}
-            </span>
-            {homestay.reviewCount > 0 ? (
-              <span className="inline-flex items-center gap-1 text-[#f0d870] font-semibold">
-                <Star className="w-4 h-4 fill-[#f0d870]" />
-                {Number(homestay.avgRating || 0).toFixed(1)}/5 ({homestay.reviewCount} đánh giá)
+              <Link href="/" className="hover:text-[#f0d870]">
+                Trang chủ
+              </Link>
+              <span>/</span>
+              <Link href="/homestays" className="hover:text-[#f0d870]">
+                Homestay
+              </Link>
+              <span>/</span>
+              <Link
+                href={`/homestays?zoneCode=${homestay.zoneCode}`}
+                className="hover:text-[#f0d870]"
+              >
+                {zoneName}
+              </Link>
+            </nav>
+            <h1 className="font-serif text-3xl sm:text-5xl font-bold text-white max-w-4xl">
+              {homestay.name}
+            </h1>
+            <div className="mt-4 flex flex-wrap items-center gap-3 text-xs sm:text-sm">
+              <span className="px-3 py-1 rounded-full bg-[#d4af37] text-[#122a21] font-bold">
+                {zoneName}
               </span>
-            ) : (
-              <span className="text-white/80">Chưa có đánh giá</span>
-            )}
-            <span className="inline-flex items-center gap-1 text-white/80">
-              <UserIcon className="w-4 h-4" />
-              Chủ nhà: {homestay.hostName}
-            </span>
+              <span className="inline-flex items-center gap-1.5 text-white/90">
+                <MapPin className="w-4 h-4 text-[#f0d870]" />
+                {address}
+              </span>
+              {homestay.reviewCount > 0 ? (
+                <span className="inline-flex items-center gap-1 text-[#f0d870] font-semibold">
+                  <Star className="w-4 h-4 fill-[#f0d870]" />
+                  {Number(homestay.avgRating || 0).toFixed(1)}/5 ({homestay.reviewCount} đánh giá)
+                </span>
+              ) : (
+                <span className="text-white/80">Chưa có đánh giá</span>
+              )}
+              <span className="inline-flex items-center gap-1 text-white/80">
+                <UserIcon className="w-4 h-4" />
+                Chủ nhà: {homestay.hostName}
+              </span>
+            </div>
           </div>
+
+          <button
+            type="button"
+            onClick={() => setLightboxIndex(0)}
+            className="pointer-events-auto self-start sm:self-end shrink-0 inline-flex items-center gap-2 px-4 py-2.5 rounded-full bg-white/95 hover:bg-white text-[#1c3d31] text-xs sm:text-sm font-bold shadow-lg border border-black/10 transition-all cursor-pointer"
+          >
+            <Images className="w-4 h-4 text-[#1c3d31]" />
+            <span>Xem tất cả {gallery.length} ảnh</span>
+          </button>
         </div>
       </section>
 
@@ -402,19 +428,47 @@ export function HomestayDetailClient({ initialHomestay }: { initialHomestay: Hom
               }}
             />
 
-            <Card title="Hình Ảnh Không Gian">
+            <Card
+              title="Hình Ảnh Không Gian"
+              icon={<Images className="w-5 h-5" />}
+              right={
+                <button
+                  type="button"
+                  onClick={() => setLightboxIndex(0)}
+                  className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1c3d31] hover:text-[#d4af37] transition-colors cursor-pointer"
+                >
+                  Xem tất cả ({gallery.length})
+                </button>
+              }
+            >
               <div className="grid grid-cols-2 sm:grid-cols-3 gap-3">
                 {gallery.map((src, idx) => (
-                  <div key={src} className="aspect-[4/3] rounded-xl overflow-hidden bg-[#f4efeb]">
+                  <button
+                    key={`${idx}-${src}`}
+                    type="button"
+                    onClick={() => setLightboxIndex(idx)}
+                    aria-label={`Xem ảnh ${idx + 1} trên ${gallery.length} của ${homestay.name}`}
+                    className="group relative aspect-[4/3] w-full rounded-xl overflow-hidden bg-[#f4efeb] cursor-pointer text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d4af37]"
+                  >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img
                       src={src}
                       alt={`${homestay.name} - ảnh ${idx + 1}`}
                       loading="lazy"
                       onError={handleImageFallback}
-                      className="w-full h-full object-cover hover:scale-105 transition-transform duration-500"
+                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                     />
-                  </div>
+                    <span
+                      aria-hidden="true"
+                      className="absolute inset-0 bg-black/0 group-hover:bg-black/25 transition-colors"
+                    />
+                    <span
+                      aria-hidden="true"
+                      className="absolute bottom-2.5 right-2.5 w-8 h-8 rounded-full bg-black/60 text-white flex items-center justify-center opacity-85 sm:opacity-0 sm:group-hover:opacity-100 sm:group-focus-visible:opacity-100 transition-opacity shadow-sm backdrop-blur-xs"
+                    >
+                      <ZoomIn className="w-4 h-4" />
+                    </span>
+                  </button>
                 ))}
               </div>
             </Card>
@@ -529,6 +583,14 @@ export function HomestayDetailClient({ initialHomestay }: { initialHomestay: Hom
           Đặt phòng ngay
         </button>
       </div>
+
+      <ImageLightbox
+        images={lightboxImages}
+        index={lightboxIndex}
+        onClose={() => setLightboxIndex(null)}
+        onChangeIndex={setLightboxIndex}
+        title={homestay.name}
+      />
 
       <SiteFooter />
     </>

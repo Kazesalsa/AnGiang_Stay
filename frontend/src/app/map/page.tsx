@@ -3,16 +3,17 @@
 import React, { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import clsx from "clsx";
-import { ArrowRight, ExternalLink, MapPin, Search, Star, X } from "lucide-react";
+import { ArrowRight, ExternalLink, MapPin, Search, Star, X, ZoomIn } from "lucide-react";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { LeafletMap, type MapMarkerItem } from "@/components/map/LeafletMap";
 import { CopyButton } from "@/components/ui/CopyButton";
+import { ImageLightbox } from "@/components/ui/ImageLightbox";
 import { api } from "@/lib/api";
 import { buildGoogleMapsUrl, formatVnd, ZONE_META } from "@/lib/format";
 import {
   getAttractionImage,
   getHomestayAddress,
-  getHomestayImage,
+  getHomestayGallery,
   handleImageFallback,
 } from "@/lib/media";
 import type { Attraction, HomestaySummary, ZoneCode } from "@/types/api";
@@ -44,6 +45,7 @@ export default function InteractiveMapPage() {
   const [filterType, setFilterType] = useState<FilterType>("all");
   const [search, setSearch] = useState("");
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
 
   useEffect(() => {
     let active = true;
@@ -100,12 +102,23 @@ export default function InteractiveMapPage() {
   }, [homestays, attractions, zoneCode, filterType, search]);
 
   const selected = markers.find((m) => m.id === selectedId) || null;
-  const selectedImage = !selected
-    ? ""
-    : selected.type === "attraction"
-      ? getAttractionImage(selected.id, selected.title)
-      : getHomestayImage(homestays.find((h) => `hs-${h.id}` === selected.id) ?? selected.id);
+  const selectedHomestay =
+    selected?.type === "homestay"
+      ? (homestays.find((h) => `hs-${h.id}` === selected.id) ?? null)
+      : null;
+  const selectedGallery = useMemo(() => {
+    if (!selected) return [];
+    if (selected.type === "homestay") {
+      return getHomestayGallery(selectedHomestay ?? selected.id);
+    }
+    return [getAttractionImage(selected.id, selected.title)];
+  }, [selected, selectedHomestay]);
+  const selectedImage = selectedGallery[0] || "";
   const mapsUrl = selected ? buildGoogleMapsUrl(selected.lat, selected.lng) : "";
+
+  useEffect(() => {
+    setLightboxIndex(null);
+  }, [selectedId]);
 
   return (
     <div className="h-screen flex flex-col overflow-hidden bg-white">
@@ -214,7 +227,7 @@ export default function InteractiveMapPage() {
           </div>
         </aside>
 
-        <div className="flex-1 relative">
+        <div className="flex-1 relative isolate z-0">
           <LeafletMap
             markers={markers}
             center={zoneCode ? ZONE_META[zoneCode].center : [10.55, 105.12]}
@@ -229,22 +242,42 @@ export default function InteractiveMapPage() {
           {selected && (
             <div className="absolute bottom-6 right-5 z-[400] w-[300px] sm:w-[330px] bg-white rounded-2xl shadow-2xl border border-black/10 overflow-hidden">
               <div className="relative h-36 bg-[#1c3d31]">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
-                  src={selectedImage}
-                  alt={selected.title}
-                  onError={handleImageFallback}
-                  className="w-full h-full object-cover"
-                />
+                <button
+                  type="button"
+                  onClick={() => setLightboxIndex(0)}
+                  aria-label={`Xem ảnh phóng to của ${selected.title}`}
+                  className="group relative block w-full h-full overflow-hidden cursor-pointer text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d4af37]"
+                >
+                  {/* eslint-disable-next-line @next/next/no-img-element */}
+                  <img
+                    src={selectedImage}
+                    alt={selected.title}
+                    onError={handleImageFallback}
+                    className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors"
+                  />
+                  <span
+                    aria-hidden="true"
+                    className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/65 text-white text-[11px] font-semibold backdrop-blur-xs border border-white/15"
+                  >
+                    <ZoomIn className="w-3 h-3 text-[#f0d870]" />
+                    <span>
+                      {selectedGallery.length > 1 ? `${selectedGallery.length} ảnh` : "Phóng to"}
+                    </span>
+                  </span>
+                </button>
                 <button
                   type="button"
                   onClick={() => setSelectedId(null)}
                   aria-label="Đóng thẻ"
-                  className="absolute top-2.5 right-2.5 w-7 h-7 rounded-full bg-black/55 text-white flex items-center justify-center hover:bg-black cursor-pointer"
+                  className="absolute top-2.5 right-2.5 z-10 w-7 h-7 rounded-full bg-black/55 text-white flex items-center justify-center hover:bg-black cursor-pointer"
                 >
                   <X className="w-4 h-4" />
                 </button>
-                <span className="absolute bottom-2.5 left-3 px-2.5 py-0.5 rounded-full bg-[#d4af37] text-[#122a21] text-xs font-bold uppercase">
+                <span className="pointer-events-none absolute bottom-2.5 left-3 z-10 px-2.5 py-0.5 rounded-full bg-[#d4af37] text-[#122a21] text-xs font-bold uppercase">
                   {selected.category || selected.type}
                 </span>
               </div>
@@ -287,6 +320,13 @@ export default function InteractiveMapPage() {
           )}
         </div>
       </div>
+      <ImageLightbox
+        images={selectedGallery}
+        index={lightboxIndex}
+        onClose={() => setLightboxIndex(null)}
+        onChangeIndex={setLightboxIndex}
+        title={selected?.title}
+      />
     </div>
   );
 }
