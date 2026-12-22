@@ -2,12 +2,7 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   output: "standalone",
-  images: {
-    unoptimized: true,
-    remotePatterns: [
-      { protocol: "https", hostname: "**.angiangstay.vn" },
-    ],
-  },
+  images: { unoptimized: true },
 };
 
 export default nextConfig;

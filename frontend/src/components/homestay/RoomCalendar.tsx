@@ -7,28 +7,20 @@ import { api } from "@/lib/api";
 import { addDays, toIsoDate } from "@/lib/format";
 import type { RoomCalendarDay } from "@/types/api";
 
-interface RoomCalendarProps {
-  roomId: number | null;
-  roomLabel?: string;
-  checkIn?: string;
-  checkOut?: string;
-  onSelectDate?: (isoDate: string) => void;
-}
-
 const STATUS_STYLE: Record<RoomCalendarDay["status"], string> = {
   AVAILABLE: "bg-emerald-50 text-emerald-900 border-emerald-200 hover:border-[#1c3d31] cursor-pointer",
   PENDING_HOLD: "bg-amber-100 text-amber-900 border-amber-300 cursor-not-allowed",
   BOOKED: "bg-rose-100 text-rose-800 border-rose-200 line-through cursor-not-allowed",
   LOCKED: "bg-stone-200 text-stone-600 border-stone-300 cursor-not-allowed",
 };
+const LEGEND = [
+  ["bg-emerald-100 border-emerald-300", "Còn trống"], ["bg-amber-100 border-amber-300", "Đang giữ chỗ"],
+  ["bg-rose-100 border-rose-300", "Đã đặt"], ["bg-stone-200 border-stone-300", "Đã khóa"],
+];
 
-export function RoomCalendar({
-  roomId,
-  roomLabel,
-  checkIn,
-  checkOut,
-  onSelectDate,
-}: RoomCalendarProps) {
+export function RoomCalendar({ roomId, roomLabel, checkIn, checkOut, onSelectDate }: {
+  roomId: number | null; roomLabel?: string; checkIn?: string; checkOut?: string; onSelectDate?: (isoDate: string) => void;
+}) {
   const [days, setDays] = useState<RoomCalendarDay[]>([]);
   const [loading, setLoading] = useState(false);
 
@@ -37,14 +29,8 @@ export function RoomCalendar({
     setLoading(true);
     try {
       const fromDate = toIsoDate(new Date());
-      const toDate = addDays(fromDate, 27);
-      const res = await api.public.roomCalendar(roomId, { fromDate, toDate });
-      setDays(res);
-    } catch {
-      setDays([]);
-    } finally {
-      setLoading(false);
-    }
+      setDays(await api.public.roomCalendar(roomId, { fromDate, toDate: addDays(fromDate, 27) }));
+    } catch { setDays([]); } finally { setLoading(false); }
   }, [roomId]);
 
   useEffect(() => {
@@ -53,83 +39,34 @@ export function RoomCalendar({
     return () => clearInterval(timer);
   }, [fetchCalendar]);
 
-  if (!roomId) {
-    return (
-      <div className="p-5 rounded-2xl bg-[#f4efeb] text-sm text-[#6b7280]">
-        Chọn một phòng để xem lịch trống.
-      </div>
-    );
-  }
+  if (!roomId) return <div className="p-5 rounded-2xl bg-[#f4efeb] text-sm text-[#6b7280]">Chọn một phòng để xem lịch trống.</div>;
 
   return (
     <div className="bg-white rounded-2xl border border-black/5 p-5 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
         <div className="flex items-center gap-2">
           <CalendarDays className="w-5 h-5 text-[#1c3d31]" />
-          <h4 className="font-serif text-base font-bold text-[#1c3d31]">
-            Lịch phòng {roomLabel || `#${roomId}`}
-          </h4>
+          <h4 className="font-serif text-base font-bold text-[#1c3d31]">Lịch phòng {roomLabel || `#${roomId}`}</h4>
         </div>
-        <button
-          type="button"
-          onClick={fetchCalendar}
-          disabled={loading}
-          className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1c3d31] hover:text-[#d4af37] cursor-pointer"
-        >
-          <RefreshCw className={clsx("w-3.5 h-3.5", loading && "animate-spin")} />
-          Làm mới
+        <button type="button" onClick={fetchCalendar} disabled={loading} className="inline-flex items-center gap-1.5 text-xs font-medium text-[#1c3d31] hover:text-[#d4af37] cursor-pointer">
+          <RefreshCw className={clsx("w-3.5 h-3.5", loading && "animate-spin")} />Làm mới
         </button>
       </div>
-
       <div className="flex flex-wrap items-center gap-3 text-xs mb-4">
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded bg-emerald-100 border border-emerald-300" />
-          Còn trống
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded bg-amber-100 border border-amber-300" />
-          Đang giữ chỗ
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded bg-rose-100 border border-rose-300" />
-          Đã đặt
-        </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="w-3 h-3 rounded bg-stone-200 border border-stone-300" />
-          Đã khóa
-        </span>
+        {LEGEND.map(([color, text]) => <span key={text} className="inline-flex items-center gap-1.5"><span className={clsx("w-3 h-3 rounded border", color)} />{text}</span>)}
       </div>
-
       {days.length === 0 ? (
-        <p className="text-sm text-[#6b7280] py-4 text-center">
-          Chưa tải được lịch phòng.
-        </p>
+        <p className="text-sm text-[#6b7280] py-4 text-center">Chưa tải được lịch phòng.</p>
       ) : (
         <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
           {days.map((day) => {
-            const isSelectedRange =
-              checkIn &&
-              checkOut &&
-              day.date >= checkIn &&
-              day.date < checkOut;
-            const isStartOrEnd = day.date === checkIn || day.date === checkOut;
+            const inRange = checkIn && checkOut && day.date >= checkIn && day.date < checkOut;
             const [, mm, dd] = day.date.split("-");
-
             return (
-              <button
-                key={day.date}
-                type="button"
-                disabled={day.status !== "AVAILABLE"}
-                onClick={() => day.status === "AVAILABLE" && onSelectDate?.(day.date)}
-                className={clsx(
-                  "rounded-xl border px-2 py-2.5 text-center transition-all text-xs font-semibold",
-                  isStartOrEnd
-                    ? "bg-[#1c3d31] text-[#f0d870] border-[#1c3d31] font-bold shadow-sm"
-                    : isSelectedRange
-                    ? "bg-[#d4af37]/25 text-[#122a21] border-[#d4af37]"
-                    : STATUS_STYLE[day.status]
-                )}
-              >
+              <button key={day.date} type="button" disabled={day.status !== "AVAILABLE"} onClick={() => day.status === "AVAILABLE" && onSelectDate?.(day.date)}
+                className={clsx("rounded-xl border px-2 py-2.5 text-center transition-all text-xs font-semibold",
+                  day.date === checkIn || day.date === checkOut ? "bg-[#1c3d31] text-[#f0d870] border-[#1c3d31] font-bold shadow-sm"
+                    : inRange ? "bg-[#d4af37]/25 text-[#122a21] border-[#d4af37]" : STATUS_STYLE[day.status])}>
                 {dd}/{mm}
               </button>
             );

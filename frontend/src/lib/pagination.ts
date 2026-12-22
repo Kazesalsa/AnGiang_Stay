@@ -1,112 +1,38 @@
-export const DEFAULT_PAGE = 1;
 export const DEFAULT_PAGE_SIZE = 10;
 export const PAGE_SIZE_OPTIONS = [10, 20, 50] as const;
 
-export interface PaginationParams {
-  /** 1-based page number (for URL & UI) */
-  page: number;
-  /** Items per page */
-  limit: number;
-  /** 0-based page index (for Spring Boot API) */
-  apiPage: number;
-  /** Offset = (page - 1) * limit */
-  offset: number;
-}
+type ParamSource = URLSearchParams | { get: (key: string) => string | null } | Record<string, string | undefined>;
 
-export interface PaginatedResult<T> {
-  data: T[];
-  total: number;
-  page: number;
-  limit: number;
-  totalPages: number;
-}
-
-/**
- * Parse 1-based `page` and `limit` from URLSearchParams or plain object.
- */
-export function parsePaginationParams(
-  input: URLSearchParams | { get: (key: string) => string | null } | Record<string, string | undefined>,
-  defaultLimit = DEFAULT_PAGE_SIZE
-): PaginationParams {
-  const rawPage =
+/** Đọc `page` (1-based) và `limit` từ URLSearchParams/object; trả thêm chỉ số trang 0-based cho API Spring. */
+export function parsePaginationParams(input: ParamSource, defaultLimit = DEFAULT_PAGE_SIZE) {
+  const read = (key: string) =>
     "get" in input && typeof input.get === "function"
-      ? input.get("page")
-      : (input as Record<string, string | undefined>).page;
-  const rawLimit =
-    "get" in input && typeof input.get === "function"
-      ? input.get("limit")
-      : (input as Record<string, string | undefined>).limit;
-
-  const parsedPage = Number.parseInt(rawPage || "", 10);
-  const parsedLimit = Number.parseInt(rawLimit || "", 10);
-
-  const page = Number.isFinite(parsedPage) && parsedPage >= 1 ? parsedPage : DEFAULT_PAGE;
-  const limit =
-    Number.isFinite(parsedLimit) && parsedLimit >= 1 && parsedLimit <= 100
-      ? parsedLimit
-      : defaultLimit;
-
-  return {
-    page,
-    limit,
-    apiPage: page - 1,
-    offset: (page - 1) * limit,
-  };
+      ? input.get(key)
+      : (input as Record<string, string | undefined>)[key];
+  const page = Number.parseInt(read("page") || "", 10);
+  const limit = Number.parseInt(read("limit") || "", 10);
+  const safePage = page >= 1 ? page : 1;
+  const safeLimit = limit >= 1 && limit <= 100 ? limit : defaultLimit;
+  return { page: safePage, limit: safeLimit, apiPage: safePage - 1, offset: (safePage - 1) * safeLimit };
 }
 
-/**
- * Helper phân trang dùng chung trả về `{ data, total, page, limit, totalPages }`.
- */
-export function paginateList<T>(items: T[], page: number, limit: number): PaginatedResult<T> {
-  const safeLimit = Math.max(1, Math.min(100, limit));
-  const total = items.length;
-  const totalPages = Math.max(1, Math.ceil(total / safeLimit));
-  const safePage = Math.max(1, Math.min(page, totalPages));
-  const start = (safePage - 1) * safeLimit;
-  return {
-    data: items.slice(start, start + safeLimit),
-    total,
-    page: safePage,
-    limit: safeLimit,
-    totalPages,
-  };
-}
-
-/**
- * Định dạng chuỗi tóm tắt: "Hiển thị 1–10 / 58 kết quả" hoặc "Không có kết quả nào".
- */
+/** "Hiển thị 1–10 / 58 kết quả" */
 export function formatPaginationSummary(page: number, limit: number, total: number): string {
-  if (total <= 0) {
-    return "Hiển thị 0 / 0 kết quả";
-  }
-  const safePage = Math.max(1, page);
-  const safeLimit = Math.max(1, limit);
-  const from = Math.min((safePage - 1) * safeLimit + 1, total);
-  const to = Math.min(safePage * safeLimit, total);
-  return `Hiển thị ${from}–${to} / ${total} kết quả`;
+  if (total <= 0) return "Hiển thị 0 / 0 kết quả";
+  const from = Math.min((Math.max(1, page) - 1) * limit + 1, total);
+  return `Hiển thị ${from}–${Math.min(Math.max(1, page) * limit, total)} / ${total} kết quả`;
 }
 
-/**
- * Trả về danh sách nút số trang kèm dấu "..." khi tổng số trang lớn.
- */
-export function getVisiblePageNumbers(
-  currentPage: number,
-  totalPages: number
-): Array<number | "ellipsis"> {
-  if (totalPages <= 7) {
-    return Array.from({ length: Math.max(1, totalPages) }, (_, i) => i + 1);
-  }
-
-  const pages: Array<number | "ellipsis"> = [1];
-  const start = Math.max(2, currentPage - 1);
-  const end = Math.min(totalPages - 1, currentPage + 1);
-
-  if (start > 2) pages.push("ellipsis");
-  for (let p = start; p <= end; p += 1) {
-    pages.push(p);
-  }
-  if (end < totalPages - 1) pages.push("ellipsis");
-
-  pages.push(totalPages);
-  return pages;
+/** Danh sách nút số trang, chèn "ellipsis" khi có nhiều trang. */
+export function getVisiblePageNumbers(current: number, totalPages: number): Array<number | "ellipsis"> {
+  if (totalPages <= 7) return Array.from({ length: Math.max(1, totalPages) }, (_, i) => i + 1);
+  const start = Math.max(2, current - 1);
+  const end = Math.min(totalPages - 1, current + 1);
+  return [
+    1,
+    ...(start > 2 ? (["ellipsis"] as const) : []),
+    ...Array.from({ length: end - start + 1 }, (_, i) => start + i),
+    ...(end < totalPages - 1 ? (["ellipsis"] as const) : []),
+    totalPages,
+  ];
 }

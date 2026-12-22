@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
+import { SITE_URL } from "@/lib/format";
 
 export default function robots(): MetadataRoute.Robots {
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
   return {
     rules: [
       {
@@ -10,6 +10,6 @@ export default function robots(): MetadataRoute.Robots {
         disallow: ["/admin", "/host", "/account", "/checkout"],
       },
     ],
-    sitemap: `${siteUrl}/sitemap.xml`,
+    sitemap: SITE_URL ? `${SITE_URL}/sitemap.xml` : undefined,
   };
 }

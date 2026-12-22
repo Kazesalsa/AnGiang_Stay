@@ -6,18 +6,11 @@ import { api, setStoredToken } from "@/lib/api";
 import { trackEvent } from "@/lib/tracking";
 import type { UserProfile } from "@/types/api";
 
+type RegisterPayload = Parameters<typeof api.auth.register>[0];
 interface AuthContextValue {
-  user: UserProfile | null;
-  loading: boolean;
-  refreshUser: () => Promise<void>;
+  user: UserProfile | null; loading: boolean; refreshUser: () => Promise<void>;
   login: (email: string, password: string) => Promise<UserProfile>;
-  register: (payload: {
-    email: string;
-    password: string;
-    fullName: string;
-    phone: string;
-    role?: "CUSTOMER" | "HOST";
-  }) => Promise<UserProfile>;
+  register: (payload: RegisterPayload) => Promise<UserProfile>;
   logout: () => Promise<void>;
 }
 
@@ -29,74 +22,29 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
 
   const refreshUser = useCallback(async () => {
-    try {
-      const profile = await api.auth.me();
-      setUser(profile);
-    } catch {
-      setUser(null);
-    } finally {
-      setLoading(false);
-    }
+    try { setUser(await api.auth.me()); } catch { setUser(null); } finally { setLoading(false); }
   }, []);
 
-  useEffect(() => {
-    refreshUser();
-  }, [refreshUser]);
+  useEffect(() => { refreshUser(); }, [refreshUser]);
+  useEffect(() => { if (pathname) trackEvent("page_view", { pathname }); }, [pathname]);
 
-  // Tự động bắn sự kiện page_view mỗi lần đổi trang (phục vụ Event Tracking 5 bước phễu)
-  useEffect(() => {
-    if (pathname) {
-      trackEvent("page_view", { pathname });
-    }
-  }, [pathname]);
-
-  const login = useCallback(async (email: string, password: string) => {
-    const res = await api.auth.login({ email, password });
+  const start = useCallback((res: Awaited<ReturnType<typeof api.auth.login>>) => {
     setStoredToken(res.accessToken);
     setUser(res.user);
     return res.user;
   }, []);
 
-  const register = useCallback(
-    async (payload: {
-      email: string;
-      password: string;
-      fullName: string;
-      phone: string;
-      role?: "CUSTOMER" | "HOST";
-    }) => {
-      const res = await api.auth.register(payload);
-      setStoredToken(res.accessToken);
-      setUser(res.user);
-      return res.user;
-    },
-    []
-  );
-
+  const login = useCallback(async (email: string, password: string) => start(await api.auth.login({ email, password })), [start]);
+  const register = useCallback(async (payload: RegisterPayload) => start(await api.auth.register(payload)), [start]);
   const logout = useCallback(async () => {
-    try {
-      await api.auth.logout();
-    } catch {
-      // ignore network error on logout
-    } finally {
-      setStoredToken(null);
-      setUser(null);
-    }
+    try { await api.auth.logout(); } catch { /* vẫn xóa phiên cục bộ */ } finally { setStoredToken(null); setUser(null); }
   }, []);
 
-  return (
-    <AuthContext.Provider
-      value={{ user, loading, refreshUser, login, register, logout }}
-    >
-      {children}
-    </AuthContext.Provider>
-  );
+  return <AuthContext.Provider value={{ user, loading, refreshUser, login, register, logout }}>{children}</AuthContext.Provider>;
 }
 
 export function useAuth(): AuthContextValue {
   const ctx = useContext(AuthContext);
-  if (!ctx) {
-    throw new Error("useAuth phải được gọi bên trong AuthProvider");
-  }
+  if (!ctx) throw new Error("useAuth phải được gọi bên trong AuthProvider");
   return ctx;
 }

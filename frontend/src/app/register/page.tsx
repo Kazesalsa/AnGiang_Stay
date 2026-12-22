@@ -1,276 +1,97 @@
 "use client";
 
 import React, { Suspense, useState } from "react";
-import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import clsx from "clsx";
-import { AlertCircle, Eye, EyeOff, Loader2 } from "lucide-react";
-import { SiteHeader } from "@/components/layout/SiteHeader";
-import { BrandLogo } from "@/components/ui/BrandLogo";
+import { Loader2 } from "lucide-react";
+import { AuthLink, AuthShell, Field, FormAlert, PasswordField } from "@/components/ui/AuthForm";
 import { ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
+import { isValidVnPhone, safeInternalPath } from "@/lib/format";
 
 const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const PHONE_RE = /^[0-9+\-.\s]{9,20}$/;
+type FieldName = "fullName" | "email" | "phone" | "password";
+type Errors = Partial<Record<FieldName, string>>;
+const ORDER: FieldName[] = ["fullName", "email", "phone", "password"];
+const IDS: Record<FieldName, string> = { fullName: "reg-fullname", email: "reg-email", phone: "reg-phone", password: "reg-password" };
+
+function validate(v: Record<FieldName, string>): Errors {
+  const e: Errors = {};
+  if (!v.fullName.trim()) e.fullName = "Vui lòng nhập họ và tên.";
+  else if (v.fullName.trim().length < 2) e.fullName = "Họ và tên cần có ít nhất 2 ký tự.";
+  if (!v.email.trim()) e.email = "Vui lòng nhập địa chỉ Email.";
+  else if (!EMAIL_RE.test(v.email.trim())) e.email = "Email không đúng định dạng (ví dụ: ten@gmail.com).";
+  if (!v.phone.trim()) e.phone = "Vui lòng nhập số điện thoại liên hệ.";
+  else if (!isValidVnPhone(v.phone))
+    e.phone = "Số điện thoại không hợp lệ: cần 10 chữ số đầu 03/05/07/08/09 (VD: 0901234567 hoặc +84901234567).";
+  if (!v.password) e.password = "Vui lòng nhập mật khẩu.";
+  else if (v.password.length < 8) e.password = `Mật khẩu cần ít nhất 8 ký tự (bạn mới nhập ${v.password.length} ký tự).`;
+  return e;
+}
 
 function RegisterForm() {
   const router = useRouter();
-  const searchParams = useSearchParams();
+  const sp = useSearchParams();
   const { register } = useAuth();
-
-  const initialRole = searchParams.get("role") === "HOST" ? "HOST" : "CUSTOMER";
-  const [role, setRole] = useState<"CUSTOMER" | "HOST">(initialRole);
-  const [fullName, setFullName] = useState("");
-  const [email, setEmail] = useState("");
-  const [phone, setPhone] = useState("");
-  const [password, setPassword] = useState("");
-  const [showPassword, setShowPassword] = useState(false);
-  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
-  const [error, setError] = useState<string | null>(null);
+  const [role, setRole] = useState<"CUSTOMER" | "HOST">(sp.get("role") === "HOST" ? "HOST" : "CUSTOMER");
+  const [values, setValues] = useState<Record<FieldName, string>>({ fullName: "", email: "", phone: "", password: "" });
+  const [errors, setErrors] = useState<Errors>({});
+  const [formError, setFormError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
+
+  const showErrors = (next: Errors) => {
+    setErrors(next);
+    const first = ORDER.find((f) => next[f]);
+    if (first) document.getElementById(IDS[first])?.focus();
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    setError(null);
+    setFormError(null);
+    const clientErrors = validate(values);
+    if (Object.keys(clientErrors).length > 0) return showErrors(clientErrors);
 
-    const nextFieldErrors: Record<string, string> = {};
-    const cleanName = fullName.trim();
-    const cleanEmail = email.trim();
-    const cleanPhone = phone.trim();
-    const digitCount = cleanPhone.replace(/\D/g, "").length;
-
-    if (!cleanName) {
-      nextFieldErrors.fullName = "Vui lòng nhập họ và tên.";
-    } else if (cleanName.length < 2) {
-      nextFieldErrors.fullName = "Họ và tên cần có ít nhất 2 ký tự.";
-    }
-
-    if (!cleanEmail) {
-      nextFieldErrors.email = "Vui lòng nhập địa chỉ Email.";
-    } else if (!EMAIL_RE.test(cleanEmail)) {
-      nextFieldErrors.email = "Email chưa đúng định dạng (ví dụ: ten@gmail.com).";
-    }
-
-    if (!cleanPhone) {
-      nextFieldErrors.phone = "Vui lòng nhập số điện thoại liên hệ.";
-    } else if (!PHONE_RE.test(cleanPhone) || digitCount < 9 || digitCount > 15) {
-      nextFieldErrors.phone = "Số điện thoại cần từ 9–15 chữ số (ví dụ: 0901234567).";
-    }
-
-    if (!password) {
-      nextFieldErrors.password = "Vui lòng nhập mật khẩu.";
-    } else if (password.length < 8) {
-      nextFieldErrors.password = `Mật khẩu cần ít nhất 8 ký tự (bạn mới nhập ${password.length} ký tự).`;
-    }
-
-    if (Object.keys(nextFieldErrors).length > 0) {
-      setFieldErrors(nextFieldErrors);
-      return;
-    }
-
-    setFieldErrors({});
-    setLoading(true);
+    setErrors({}); setLoading(true);
     try {
-      const user = await register({
-        fullName: cleanName,
-        email: cleanEmail,
-        phone: cleanPhone,
-        password,
-        role,
-      });
-      router.push(user.role === "HOST" ? "/host" : "/account");
+      const user = await register({ fullName: values.fullName.trim(), email: values.email.trim(), phone: values.phone.trim(), password: values.password, role });
+      router.push(safeInternalPath(sp.get("redirect"), user.role === "HOST" ? "/host" : "/account"));
     } catch (err: unknown) {
-      if (err instanceof ApiError) {
-        if (err.fieldErrors && Object.keys(err.fieldErrors).length > 0) {
-          setFieldErrors(err.fieldErrors);
-        } else if (err.errorCode === "EMAIL_ALREADY_EXISTS") {
-          setFieldErrors({ email: err.message });
-        }
-        setError(err.message);
-      } else {
-        setError("Đăng ký thất bại. Vui lòng thử lại.");
-      }
-    } finally {
-      setLoading(false);
-    }
+      if (!(err instanceof ApiError)) return setFormError("Đăng ký thất bại. Vui lòng thử lại.");
+      const mapped: Errors = {};
+      for (const f of ORDER) if (err.fieldErrors?.[f]) mapped[f] = err.fieldErrors[f];
+      if (err.errorCode === "EMAIL_ALREADY_EXISTS") mapped.email ||= err.message || "Email đã được sử dụng";
+      if (err.errorCode === "PHONE_ALREADY_EXISTS") mapped.phone ||= err.message || "Số điện thoại đã được sử dụng";
+      if (Object.keys(mapped).length > 0) showErrors(mapped);
+      else setFormError(err.message);
+    } finally { setLoading(false); }
   };
+
+  const bind = (name: FieldName) => ({
+    id: IDS[name], value: values[name], error: errors[name],
+    onChange: (e: React.ChangeEvent<HTMLInputElement>) => {
+      setValues((prev) => ({ ...prev, [name]: e.target.value }));
+      if (errors[name]) setErrors((prev) => ({ ...prev, [name]: undefined }));
+    },
+  });
 
   return (
     <>
-      {/* Role Toggle */}
       <div className="grid grid-cols-2 gap-2 p-1 rounded-2xl bg-[#f4efeb]">
         {(["CUSTOMER", "HOST"] as const).map((r) => (
-          <button
-            key={r}
-            type="button"
-            onClick={() => setRole(r)}
-            className={clsx(
-              "py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer",
-              role === r
-                ? "bg-[#1c3d31] text-[#f0d870] shadow-sm"
-                : "text-[#6b7280] hover:text-[#1c3d31]"
-            )}
-          >
+          <button key={r} type="button" onClick={() => setRole(r)}
+            className={clsx("py-2 rounded-xl text-xs font-semibold transition-all cursor-pointer", role === r ? "bg-[#1c3d31] text-[#f0d870] shadow-sm" : "text-[#6b7280] hover:text-[#1c3d31]")}>
             {r === "CUSTOMER" ? "Khách du lịch" : "Chủ Homestay"}
           </button>
         ))}
       </div>
-
-      {error && (
-        <div className="p-3.5 rounded-xl bg-rose-50 border border-rose-200 text-xs text-rose-800 flex items-start gap-2">
-          <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
-          <span>{error}</span>
-        </div>
-      )}
-
+      <FormAlert message={formError} />
       <form onSubmit={handleSubmit} noValidate className="space-y-3.5">
-        <div>
-          <label
-            htmlFor="reg-fullname"
-            className="block text-xs font-semibold text-[#1c3d31] mb-1"
-          >
-            Họ và tên
-          </label>
-          <input
-            id="reg-fullname"
-            type="text"
-            autoComplete="name"
-            placeholder="Nguyễn Văn A"
-            value={fullName}
-            onChange={(e) => {
-              setFullName(e.target.value);
-              if (fieldErrors.fullName) {
-                setFieldErrors((prev) => ({ ...prev, fullName: "" }));
-              }
-            }}
-            className={clsx(
-              "w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none",
-              fieldErrors.fullName
-                ? "border-rose-400 bg-rose-50/30 focus:border-rose-600"
-                : "border-black/15 focus:border-[#1c3d31]"
-            )}
-          />
-          {fieldErrors.fullName && (
-            <p className="mt-1 text-xs text-rose-700 font-medium">{fieldErrors.fullName}</p>
-          )}
-        </div>
-
-        <div>
-          <label
-            htmlFor="reg-email"
-            className="block text-xs font-semibold text-[#1c3d31] mb-1"
-          >
-            Email
-          </label>
-          <input
-            id="reg-email"
-            type="email"
-            autoComplete="email"
-            placeholder="ten@gmail.com"
-            value={email}
-            onChange={(e) => {
-              setEmail(e.target.value);
-              if (fieldErrors.email) {
-                setFieldErrors((prev) => ({ ...prev, email: "" }));
-              }
-            }}
-            className={clsx(
-              "w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none",
-              fieldErrors.email
-                ? "border-rose-400 bg-rose-50/30 focus:border-rose-600"
-                : "border-black/15 focus:border-[#1c3d31]"
-            )}
-          />
-          {fieldErrors.email && (
-            <p className="mt-1 text-xs text-rose-700 font-medium">{fieldErrors.email}</p>
-          )}
-        </div>
-
-        <div>
-          <div className="flex items-center justify-between mb-1">
-            <label
-              htmlFor="reg-phone"
-              className="block text-xs font-semibold text-[#1c3d31]"
-            >
-              Số điện thoại
-            </label>
-            <span className="text-xs text-[#6b7280]">9–11 chữ số</span>
-          </div>
-          <input
-            id="reg-phone"
-            type="tel"
-            autoComplete="tel"
-            placeholder="0901234567"
-            value={phone}
-            onChange={(e) => {
-              setPhone(e.target.value);
-              if (fieldErrors.phone) {
-                setFieldErrors((prev) => ({ ...prev, phone: "" }));
-              }
-            }}
-            className={clsx(
-              "w-full px-3.5 py-2.5 rounded-xl border text-sm focus:outline-none",
-              fieldErrors.phone
-                ? "border-rose-400 bg-rose-50/30 focus:border-rose-600"
-                : "border-black/15 focus:border-[#1c3d31]"
-            )}
-          />
-          {fieldErrors.phone && (
-            <p className="mt-1 text-xs text-rose-700 font-medium">{fieldErrors.phone}</p>
-          )}
-        </div>
-
-        <div>
-          <div className="flex items-center justify-between mb-1">
-            <label
-              htmlFor="reg-password"
-              className="block text-xs font-semibold text-[#1c3d31]"
-            >
-              Mật khẩu
-            </label>
-            <span className="text-xs text-[#6b7280]">Tối thiểu 8 ký tự</span>
-          </div>
-          <div className="relative">
-            <input
-              id="reg-password"
-              type={showPassword ? "text" : "password"}
-              autoComplete="new-password"
-              placeholder="Nhập tối thiểu 8 ký tự"
-              value={password}
-              onChange={(e) => {
-                setPassword(e.target.value);
-                if (fieldErrors.password) {
-                  setFieldErrors((prev) => ({ ...prev, password: "" }));
-                }
-              }}
-              className={clsx(
-                "w-full pl-3.5 pr-10 py-2.5 rounded-xl border text-sm focus:outline-none",
-                fieldErrors.password
-                  ? "border-rose-400 bg-rose-50/30 focus:border-rose-600"
-                  : "border-black/15 focus:border-[#1c3d31]"
-              )}
-            />
-            <button
-              type="button"
-              onClick={() => setShowPassword((v) => !v)}
-              aria-label={showPassword ? "Ẩn mật khẩu" : "Hiện mật khẩu"}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-[#6b7280] hover:text-[#1c3d31] cursor-pointer"
-            >
-              {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
-            </button>
-          </div>
-          {fieldErrors.password && (
-            <p className="mt-1 text-xs text-rose-700 font-medium">{fieldErrors.password}</p>
-          )}
-        </div>
-
-        <button
-          type="submit"
-          disabled={loading}
-          className="w-full ag-btn-gold py-3 text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 mt-2"
-        >
-          {loading && <Loader2 className="w-4 h-4 animate-spin" />}
-          Đăng ký tài khoản
+        <Field label="Họ và tên" type="text" autoComplete="name" placeholder="Nguyễn Văn A" {...bind("fullName")} />
+        <Field label="Email" type="email" autoComplete="email" placeholder="ten@gmail.com" {...bind("email")} />
+        <Field label="Số điện thoại" hint="VD: 0901234567, +84901234567" type="tel" autoComplete="tel" placeholder="0901234567" {...bind("phone")} />
+        <PasswordField label="Mật khẩu" hint="Tối thiểu 8 ký tự" autoComplete="new-password" placeholder="Nhập tối thiểu 8 ký tự" {...bind("password")} />
+        <button type="submit" disabled={loading} className="w-full ag-btn-gold py-3 text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60 mt-2">
+          {loading && <Loader2 className="w-4 h-4 animate-spin" />}Đăng ký tài khoản
         </button>
       </form>
     </>
@@ -279,29 +100,8 @@ function RegisterForm() {
 
 export default function RegisterPage() {
   return (
-    <div className="min-h-screen bg-[#f4efeb] flex flex-col">
-      <SiteHeader solid />
-      <main className="flex-1 pt-28 pb-16 px-4 flex items-center justify-center">
-        <div className="w-full max-w-md bg-white rounded-3xl p-8 border border-black/5 shadow-xl space-y-6">
-          <div className="text-center space-y-2 flex flex-col items-center">
-            <BrandLogo variant="dark" layout="stacked" subtitle="" />
-            <h1 className="font-serif text-3xl font-bold text-[#1c3d31] pt-1">
-              Tạo Tài Khoản Mới
-            </h1>
-          </div>
-
-          <Suspense fallback={<div className="h-64 rounded-xl bg-[#f4efeb]/60 animate-pulse" />}>
-            <RegisterForm />
-          </Suspense>
-
-          <p className="text-center text-xs text-[#6b7280]">
-            Đã có tài khoản?{" "}
-            <Link href="/login" className="font-semibold text-[#1c3d31] hover:text-[#d4af37]">
-              Đăng nhập
-            </Link>
-          </p>
-        </div>
-      </main>
-    </div>
+    <AuthShell title="Tạo Tài Khoản Mới" footer={<>Đã có tài khoản? <AuthLink href="/login">Đăng nhập</AuthLink></>}>
+      <Suspense fallback={<div className="h-64 rounded-xl bg-[#f4efeb]/60 animate-pulse" />}><RegisterForm /></Suspense>
+    </AuthShell>
   );
 }

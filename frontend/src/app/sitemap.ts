@@ -1,64 +1,42 @@
 import type { MetadataRoute } from "next";
 import { SERVER_API_BASE_URL } from "@/lib/api";
+import { SITE_URL } from "@/lib/format";
+
+type Entry = MetadataRoute.Sitemap[number];
+
+async function fetchSlugs(path: string): Promise<string[]> {
+  try {
+    const res = await fetch(`${SERVER_API_BASE_URL}${path}?size=50`, {
+      next: { revalidate: 3600 },
+      signal: AbortSignal.timeout(3000),
+    });
+    const items = res.ok ? (await res.json())?.data?.content : null;
+    return Array.isArray(items) ? items.map((x: { slug: string }) => x.slug) : [];
+  } catch {
+    return []; // backend không truy cập được → chỉ trả các route tĩnh
+  }
+}
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
-  const apiUrl = SERVER_API_BASE_URL;
+  if (!SITE_URL) return []; // sitemap cần URL tuyệt đối: đặt NEXT_PUBLIC_SITE_URL
   const now = new Date();
-
-  const staticRoutes: MetadataRoute.Sitemap = [
-    { url: `${siteUrl}/`, lastModified: now, changeFrequency: "daily", priority: 1.0 },
-    { url: `${siteUrl}/homestays`, lastModified: now, changeFrequency: "daily", priority: 0.9 },
-    { url: `${siteUrl}/experiences`, lastModified: now, changeFrequency: "weekly", priority: 0.85 },
-    { url: `${siteUrl}/map`, lastModified: now, changeFrequency: "weekly", priority: 0.85 },
-    { url: `${siteUrl}/blog`, lastModified: now, changeFrequency: "weekly", priority: 0.8 },
+  const entry = (path: string, changeFrequency: Entry["changeFrequency"], priority: number): Entry => ({
+    url: `${SITE_URL}${path}`,
+    lastModified: now,
+    changeFrequency,
+    priority,
+  });
+  const [homestays, blogs] = await Promise.all([
+    fetchSlugs("/api/v1/public/homestays"),
+    fetchSlugs("/api/v1/public/blogs"),
+  ]);
+  return [
+    entry("/", "daily", 1),
+    entry("/homestays", "daily", 0.9),
+    entry("/experiences", "weekly", 0.85),
+    entry("/map", "weekly", 0.85),
+    entry("/blog", "weekly", 0.8),
+    ...homestays.map((s) => entry(`/homestays/${s}`, "daily", 0.85)),
+    ...blogs.map((s) => entry(`/blog/${s}`, "weekly", 0.75)),
   ];
-
-  let homestaySlugs: string[] = [];
-  let blogSlugs: string[] = [];
-
-  try {
-    const [hRes, bRes] = await Promise.all([
-      fetch(`${apiUrl}/api/v1/public/homestays?size=50`, {
-        next: { revalidate: 3600 },
-        signal: AbortSignal.timeout(3000),
-      }),
-      fetch(`${apiUrl}/api/v1/public/blogs?size=50`, {
-        next: { revalidate: 3600 },
-        signal: AbortSignal.timeout(3000),
-      }),
-    ]);
-    if (hRes.ok) {
-      const hJson = await hRes.json();
-      const items = hJson?.data?.content;
-      if (Array.isArray(items)) {
-        homestaySlugs = items.map((x: { slug: string }) => x.slug);
-      }
-    }
-    if (bRes.ok) {
-      const bJson = await bRes.json();
-      const items = bJson?.data?.content;
-      if (Array.isArray(items)) {
-        blogSlugs = items.map((x: { slug: string }) => x.slug);
-      }
-    }
-  } catch {
-    // Return static routes if backend is unreachable
-  }
-
-  const homestayRoutes: MetadataRoute.Sitemap = homestaySlugs.map((slug) => ({
-    url: `${siteUrl}/homestays/${slug}`,
-    lastModified: now,
-    changeFrequency: "daily",
-    priority: 0.85,
-  }));
-
-  const blogRoutes: MetadataRoute.Sitemap = blogSlugs.map((slug) => ({
-    url: `${siteUrl}/blog/${slug}`,
-    lastModified: now,
-    changeFrequency: "weekly",
-    priority: 0.75,
-  }));
-
-  return [...staticRoutes, ...homestayRoutes, ...blogRoutes];
 }
