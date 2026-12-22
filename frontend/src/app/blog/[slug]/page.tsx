@@ -65,7 +65,7 @@ export default async function BlogDetailPage({ params }: Props) {
               <h2 className="font-serif text-2xl font-bold text-[#1c3d31]">Homestay Gợi Ý Trong Hành Trình Này</h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                 {post.recommendedHomestays.map((hs) => (
-                  <Link key={hs.id} href={`/homestays/${hs.slug}?utm_source=seo_blog&utm_campaign=${encodeURIComponent(post.slug)}`} className="ag-card overflow-hidden flex items-center gap-4 p-3 group">
+                  <Link key={hs.id} href={`/homestays/${hs.slug}`} className="ag-card overflow-hidden flex items-center gap-4 p-3 group">
                     {/* eslint-disable-next-line @next/next/no-img-element */}
                     <img src={getHomestayImage(hs)} alt={hs.name} className="w-24 h-24 rounded-xl object-cover shrink-0" />
                     <div className="min-w-0 flex-1">
