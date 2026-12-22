@@ -1,2 +1,7 @@
 package com.angiangstay.common.enums;
-public enum Role { CUSTOMER, HOST, ADMIN }
+
+public enum Role {
+    CUSTOMER,
+    HOST,
+    ADMIN,
+}

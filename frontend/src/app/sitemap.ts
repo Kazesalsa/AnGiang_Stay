@@ -20,7 +20,11 @@ async function fetchSlugs(path: string): Promise<string[]> {
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
   if (!SITE_URL) return []; // sitemap cần URL tuyệt đối: đặt NEXT_PUBLIC_SITE_URL
   const now = new Date();
-  const entry = (path: string, changeFrequency: Entry["changeFrequency"], priority: number): Entry => ({
+  const entry = (
+    path: string,
+    changeFrequency: Entry["changeFrequency"],
+    priority: number,
+  ): Entry => ({
     url: `${SITE_URL}${path}`,
     lastModified: now,
     changeFrequency,

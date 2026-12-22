@@ -27,7 +27,8 @@ function LoginForm() {
     const cleanEmail = email.trim();
     const next: typeof errors = {};
     if (!cleanEmail) next.email = "Vui lòng nhập địa chỉ Email.";
-    else if (!EMAIL_RE.test(cleanEmail)) next.email = "Email chưa đúng định dạng (ví dụ: ten@gmail.com).";
+    else if (!EMAIL_RE.test(cleanEmail))
+      next.email = "Email chưa đúng định dạng (ví dụ: ten@gmail.com).";
     if (!password) next.password = "Vui lòng nhập mật khẩu.";
     setErrors(next);
     if (next.email || next.password) return;
@@ -43,18 +44,47 @@ function LoginForm() {
       } else {
         setFormError("Đăng nhập thất bại. Vui lòng kiểm tra lại email và mật khẩu.");
       }
-    } finally { setLoading(false); }
+    } finally {
+      setLoading(false);
+    }
   };
 
   return (
     <>
       <FormAlert message={formError} />
       <form onSubmit={handleSubmit} noValidate className="space-y-4">
-        <Field id="login-email" label="Email tài khoản" type="email" autoComplete="email" placeholder="ten@gmail.com" icon={<Mail />}
-          value={email} error={errors.email} onChange={(e) => { setEmail(e.target.value); setErrors((p) => ({ ...p, email: undefined })); }} />
-        <PasswordField id="login-password" label="Mật khẩu" autoComplete="current-password" placeholder="Nhập mật khẩu" icon={<Lock />}
-          value={password} error={errors.password} onChange={(e) => { setPassword(e.target.value); setErrors((p) => ({ ...p, password: undefined })); }} />
-        <button type="submit" disabled={loading} className="w-full ag-btn-gold py-3 text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60">
+        <Field
+          id="login-email"
+          label="Email tài khoản"
+          type="email"
+          autoComplete="email"
+          placeholder="ten@gmail.com"
+          icon={<Mail />}
+          value={email}
+          error={errors.email}
+          onChange={(e) => {
+            setEmail(e.target.value);
+            setErrors((p) => ({ ...p, email: undefined }));
+          }}
+        />
+        <PasswordField
+          id="login-password"
+          label="Mật khẩu"
+          autoComplete="current-password"
+          placeholder="Nhập mật khẩu"
+          icon={<Lock />}
+          value={password}
+          error={errors.password}
+          onChange={(e) => {
+            setPassword(e.target.value);
+            setErrors((p) => ({ ...p, password: undefined }));
+          }}
+        />
+        <button
+          type="submit"
+          disabled={loading}
+          className="w-full ag-btn-gold py-3 text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
+        >
           {loading && <Loader2 className="w-4 h-4 animate-spin" />}Đăng nhập
         </button>
       </form>
@@ -64,8 +94,17 @@ function LoginForm() {
 
 export default function LoginPage() {
   return (
-    <AuthShell title="Đăng Nhập Tài Khoản" footer={<>Chưa có tài khoản? <AuthLink href="/register">Đăng ký ngay</AuthLink></>}>
-      <Suspense fallback={<div className="h-44 rounded-xl bg-[#f4efeb]/60 animate-pulse" />}><LoginForm /></Suspense>
+    <AuthShell
+      title="Đăng Nhập Tài Khoản"
+      footer={
+        <>
+          Chưa có tài khoản? <AuthLink href="/register">Đăng ký ngay</AuthLink>
+        </>
+      }
+    >
+      <Suspense fallback={<div className="h-44 rounded-xl bg-[#f4efeb]/60 animate-pulse" />}>
+        <LoginForm />
+      </Suspense>
     </AuthShell>
   );
 }

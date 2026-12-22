@@ -2,7 +2,12 @@
 
 import React from "react";
 import { AlertCircle } from "lucide-react";
-import { PaymentCard, PaymentLinks, PaymentShell, useBookingParams } from "../_components/PaymentShell";
+import {
+  PaymentCard,
+  PaymentLinks,
+  PaymentShell,
+  useBookingParams,
+} from "../_components/PaymentShell";
 
 function PaymentCancelContent() {
   const { id, code } = useBookingParams();

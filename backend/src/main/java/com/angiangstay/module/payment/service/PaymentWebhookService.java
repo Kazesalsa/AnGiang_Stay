@@ -1,4 +1,5 @@
 package com.angiangstay.module.payment.service;
+
 import com.angiangstay.common.enums.*;
 import com.angiangstay.common.exception.*;
 import com.angiangstay.common.security.*;
@@ -25,8 +26,12 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.payos.PayOS;
 import vn.payos.type.*;
-@Slf4j @Service @RequiredArgsConstructor
+
+@Slf4j
+@Service
+@RequiredArgsConstructor
 public class PaymentWebhookService {
+
     private static final DateTimeFormatter VN_DATE_FMT = DateTimeFormatter.ofPattern("dd/MM/yyyy");
     private final ObjectMapper objectMapper;
     private final BookingRepository bookingRepository;
@@ -34,86 +39,262 @@ public class PaymentWebhookService {
     private final OwnershipChecker ownershipChecker;
     private final SmtpEmailService smtpEmailService;
     private final Environment env;
-    @Value("${app.payos.client-id:}") private String clientId;
-    @Value("${app.payos.api-key:}") private String apiKey;
-    @Value("${app.payos.checksum-key:}") private String checksumKey;
-    @Value("${app.payos.return-url:http://localhost:3000/payment/success}") private String returnUrl;
-    @Value("${app.payos.cancel-url:http://localhost:3000/payment/cancel}") private String cancelUrl;
+
+    @Value("${app.payos.client-id:}")
+    private String clientId;
+
+    @Value("${app.payos.api-key:}")
+    private String apiKey;
+
+    @Value("${app.payos.checksum-key:}")
+    private String checksumKey;
+
+    @Value("${app.payos.return-url:http://localhost:3000/payment/success}")
+    private String returnUrl;
+
+    @Value("${app.payos.cancel-url:http://localhost:3000/payment/cancel}")
+    private String cancelUrl;
+
     private PayOS payOSClient;
 
-    @Builder @JsonInclude(JsonInclude.Include.NON_NULL)
-    public record PaymentLinkResponse(Long paymentId, Long bookingId, String bookingCode, String txId, Long orderCode, String paymentMethod,
-            String checkoutUrl, String qrCode, String bin, String accountNumber, String accountName, BigDecimal amount, PaymentStatus status, LocalDateTime holdExpiresAt, LocalDateTime paidAt) { }
+    @Builder
+    @JsonInclude(JsonInclude.Include.NON_NULL)
+    public record PaymentLinkResponse(
+        Long paymentId,
+        Long bookingId,
+        String bookingCode,
+        String txId,
+        Long orderCode,
+        String paymentMethod,
+        String checkoutUrl,
+        String qrCode,
+        String bin,
+        String accountNumber,
+        String accountName,
+        BigDecimal amount,
+        PaymentStatus status,
+        LocalDateTime holdExpiresAt,
+        LocalDateTime paidAt
+    ) {}
 
-    @PostConstruct void init() { if (!clientId.isBlank() && !apiKey.isBlank() && !checksumKey.isBlank() && !clientId.startsWith("your-")) payOSClient = new PayOS(clientId, apiKey, checksumKey); }
+    @PostConstruct
+    void init() {
+        if (
+            !clientId.isBlank() &&
+            !apiKey.isBlank() &&
+            !checksumKey.isBlank() &&
+            !clientId.startsWith("your-")
+        ) payOSClient = new PayOS(clientId, apiKey, checksumKey);
+    }
 
     @Transactional
     public PaymentLinkResponse createPaymentLink(CustomUserDetails u, Long bookingId) {
-        PayOS payOS = requirePayOS(); Booking b = findBooking(bookingId); ownershipChecker.assertCustomerOwnsBooking(u, b);
-        if (b.getStatus() != BookingStatus.PENDING_HOLD) throw new BusinessException("BOOKING_NOT_PAYABLE", "Đơn hàng không ở trạng thái chờ thanh toán");
-        if (b.getHoldExpiresAt().isBefore(LocalDateTime.now(DynamicPricingService.VN_ZONE))) throw new BusinessException("BOOKING_HOLD_EXPIRED", "Đơn giữ chỗ 15 phút đã hết hạn thanh toán");
-        BigDecimal total = DynamicPricingService.roundVnd(b.getTotalAmount()); long orderCode = nextOrderCode(b.getId());
+        PayOS payOS = requirePayOS();
+        Booking b = findBooking(bookingId);
+        ownershipChecker.assertCustomerOwnsBooking(u, b);
+        if (b.getStatus() != BookingStatus.PENDING_HOLD) throw new BusinessException(
+            "BOOKING_NOT_PAYABLE",
+            "Đơn hàng không ở trạng thái chờ thanh toán"
+        );
+        if (
+            b.getHoldExpiresAt().isBefore(LocalDateTime.now(DynamicPricingService.VN_ZONE))
+        ) throw new BusinessException("BOOKING_HOLD_EXPIRED", "Đơn giữ chỗ 15 phút đã hết hạn thanh toán");
+        BigDecimal total = DynamicPricingService.roundVnd(b.getTotalAmount());
+        long orderCode = nextOrderCode(b.getId());
         CheckoutResponseData d = createPayOSLink(payOS, b, orderCode, total);
-        Payment p = paymentRepository.save(Payment.builder().booking(b).txId(String.valueOf(orderCode)).amount(total).build());
-        return PaymentLinkResponse.builder().paymentId(p.getId()).bookingId(b.getId()).bookingCode(b.getBookingCode()).txId(p.getTxId()).orderCode(orderCode)
-                .paymentMethod(p.getPaymentMethod()).checkoutUrl(d.getCheckoutUrl()).qrCode(d.getQrCode()).bin(d.getBin()).accountNumber(d.getAccountNumber())
-                .accountName(d.getAccountName()).amount(total).status(p.getStatus()).holdExpiresAt(b.getHoldExpiresAt()).build();
+        Payment p = paymentRepository.save(
+            Payment.builder().booking(b).txId(String.valueOf(orderCode)).amount(total).build()
+        );
+        return PaymentLinkResponse.builder()
+            .paymentId(p.getId())
+            .bookingId(b.getId())
+            .bookingCode(b.getBookingCode())
+            .txId(p.getTxId())
+            .orderCode(orderCode)
+            .paymentMethod(p.getPaymentMethod())
+            .checkoutUrl(d.getCheckoutUrl())
+            .qrCode(d.getQrCode())
+            .bin(d.getBin())
+            .accountNumber(d.getAccountNumber())
+            .accountName(d.getAccountName())
+            .amount(total)
+            .status(p.getStatus())
+            .holdExpiresAt(b.getHoldExpiresAt())
+            .build();
     }
 
     @Transactional
     public PaymentLinkResponse syncPaymentFromPayOS(CustomUserDetails u, Long bookingId) {
-        PayOS payOS = requirePayOS(); Booking b = findBooking(bookingId); ownershipChecker.assertCanAccessBooking(u, b);
-        Payment latest = paymentRepository.findByBooking_Id(bookingId).stream().max(Comparator.comparing(Payment::getId))
-                .orElseThrow(() -> new ResourceNotFoundException("Đơn đặt phòng chưa có giao dịch PayOS"));
+        PayOS payOS = requirePayOS();
+        Booking b = findBooking(bookingId);
+        ownershipChecker.assertCanAccessBooking(u, b);
+        Payment latest = paymentRepository
+            .findByBooking_Id(bookingId)
+            .stream()
+            .max(Comparator.comparing(Payment::getId))
+            .orElseThrow(() -> new ResourceNotFoundException("Đơn đặt phòng chưa có giao dịch PayOS"));
         if (latest.getStatus() == PaymentStatus.PENDING) {
             try {
                 PaymentLinkData info = payOS.getPaymentLinkInformation(Long.parseLong(latest.getTxId()));
-                if ("PAID".equalsIgnoreCase(info.getStatus())) { confirmPayment(latest.getTxId(), BigDecimal.valueOf(info.getAmountPaid())); latest = paymentRepository.findById(latest.getId()).orElse(latest); }
-                else if ("CANCELLED".equalsIgnoreCase(info.getStatus()) || "EXPIRED".equalsIgnoreCase(info.getStatus())) { latest.setStatus(PaymentStatus.FAILED); paymentRepository.save(latest); }
-            } catch (BusinessException ex) { throw ex; }
-            catch (Exception ex) { log.error("Lỗi tra cứu trạng thái PayOS bookingId={}", bookingId, ex); throw new BusinessException(HttpStatus.BAD_GATEWAY, "PAYOS_SYNC_ERROR", "Không thể tra cứu trạng thái giao dịch từ PayOS"); }
+                if ("PAID".equalsIgnoreCase(info.getStatus())) {
+                    confirmPayment(latest.getTxId(), BigDecimal.valueOf(info.getAmountPaid()));
+                    latest = paymentRepository.findById(latest.getId()).orElse(latest);
+                } else if (
+                    "CANCELLED".equalsIgnoreCase(info.getStatus()) ||
+                    "EXPIRED".equalsIgnoreCase(info.getStatus())
+                ) {
+                    latest.setStatus(PaymentStatus.FAILED);
+                    paymentRepository.save(latest);
+                }
+            } catch (BusinessException ex) {
+                throw ex;
+            } catch (Exception ex) {
+                log.error("Lỗi tra cứu trạng thái PayOS bookingId={}", bookingId, ex);
+                throw new BusinessException(
+                    HttpStatus.BAD_GATEWAY,
+                    "PAYOS_SYNC_ERROR",
+                    "Không thể tra cứu trạng thái giao dịch từ PayOS"
+                );
+            }
         }
-        return PaymentLinkResponse.builder().paymentId(latest.getId()).bookingId(b.getId()).bookingCode(b.getBookingCode()).txId(latest.getTxId())
-                .paymentMethod(latest.getPaymentMethod()).amount(latest.getAmount()).status(latest.getStatus()).holdExpiresAt(b.getHoldExpiresAt()).paidAt(latest.getPaidAt()).build();
+        return PaymentLinkResponse.builder()
+            .paymentId(latest.getId())
+            .bookingId(b.getId())
+            .bookingCode(b.getBookingCode())
+            .txId(latest.getTxId())
+            .paymentMethod(latest.getPaymentMethod())
+            .amount(latest.getAmount())
+            .status(latest.getStatus())
+            .holdExpiresAt(b.getHoldExpiresAt())
+            .paidAt(latest.getPaidAt())
+            .build();
     }
 
     @Transactional
     public String processPayOSWebhook(JsonNode rawPayload) {
-        if (!env.acceptsProfiles(Profiles.of("prod")) && rawPayload.path("data").path("orderCode").asLong(0L) == 123L) return "PAYOS_WEBHOOK_PING_OK";
-        PayOS payOS = requirePayOS(); Webhook body; WebhookData verified;
-        try { body = objectMapper.convertValue(rawPayload, Webhook.class); verified = payOS.verifyPaymentWebhookData(body); }
-        catch (Exception ex) { throw new BusinessException(HttpStatus.BAD_REQUEST, "INVALID_WEBHOOK_SIGNATURE", "Xác thực chữ ký PayOS Webhook thất bại"); }
-        boolean ok = "00".equals(verified.getCode()) || "00".equals(body.getCode()) || Boolean.TRUE.equals(body.getSuccess());
+        if (
+            !env.acceptsProfiles(Profiles.of("prod")) &&
+            rawPayload.path("data").path("orderCode").asLong(0L) == 123L
+        ) return "PAYOS_WEBHOOK_PING_OK";
+        PayOS payOS = requirePayOS();
+        Webhook body;
+        WebhookData verified;
+        try {
+            body = objectMapper.convertValue(rawPayload, Webhook.class);
+            verified = payOS.verifyPaymentWebhookData(body);
+        } catch (Exception ex) {
+            throw new BusinessException(
+                HttpStatus.BAD_REQUEST,
+                "INVALID_WEBHOOK_SIGNATURE",
+                "Xác thực chữ ký PayOS Webhook thất bại"
+            );
+        }
+        boolean ok =
+            "00".equals(verified.getCode()) ||
+            "00".equals(body.getCode()) ||
+            Boolean.TRUE.equals(body.getSuccess());
         if (!ok || verified.getOrderCode() == null) return "IGNORED_NON_SUCCESS";
-        return confirmPayment(String.valueOf(verified.getOrderCode()), verified.getAmount() != null ? BigDecimal.valueOf(verified.getAmount()) : BigDecimal.ZERO);
+        return confirmPayment(
+            String.valueOf(verified.getOrderCode()),
+            verified.getAmount() != null ? BigDecimal.valueOf(verified.getAmount()) : BigDecimal.ZERO
+        );
     }
 
     private String confirmPayment(String txId, BigDecimal paidAmount) {
-        Payment p = paymentRepository.findByTxId(txId).orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy giao dịch txId=" + txId));
+        Payment p = paymentRepository
+            .findByTxId(txId)
+            .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy giao dịch txId=" + txId));
         if (p.getStatus() == PaymentStatus.PAID) return "ALREADY_PROCESSED";
-        Booking b = p.getBooking(); BigDecimal expected = DynamicPricingService.roundVnd(b.getTotalAmount());
-        if (DynamicPricingService.roundVnd(paidAmount).compareTo(expected) != 0) throw new BusinessException(HttpStatus.BAD_REQUEST, "PAYMENT_AMOUNT_MISMATCH", "Số tiền thanh toán không khớp với giá trị đơn hàng");
-        if (b.getStatus() != BookingStatus.PENDING_HOLD) throw new BusinessException(HttpStatus.CONFLICT, "BOOKING_NOT_PENDING_HOLD", "Đơn hàng đã hết hạn giữ chỗ hoặc đã bị hủy");
+        Booking b = p.getBooking();
+        BigDecimal expected = DynamicPricingService.roundVnd(b.getTotalAmount());
+        if (DynamicPricingService.roundVnd(paidAmount).compareTo(expected) != 0) throw new BusinessException(
+            HttpStatus.BAD_REQUEST,
+            "PAYMENT_AMOUNT_MISMATCH",
+            "Số tiền thanh toán không khớp với giá trị đơn hàng"
+        );
+        if (b.getStatus() != BookingStatus.PENDING_HOLD) throw new BusinessException(
+            HttpStatus.CONFLICT,
+            "BOOKING_NOT_PENDING_HOLD",
+            "Đơn hàng đã hết hạn giữ chỗ hoặc đã bị hủy"
+        );
         LocalDateTime now = LocalDateTime.now(DynamicPricingService.VN_ZONE);
-        p.setStatus(PaymentStatus.PAID); p.setHmacVerified(true); p.setWebhookTimestamp(now); p.setPaidAt(now); paymentRepository.save(p);
-        b.setStatus(BookingStatus.CONFIRMED); bookingRepository.save(b);
-        smtpEmailService.sendTemplateEmail(b, b.getUser().getEmail(), "[ThatSon Trails] Xác nhận đặt phòng thành công — " + b.getBookingCode(), EmailType.E_CONTRACT,
-                Map.of("customerName", b.getUser().getFullName(), "homestayName", b.getHomestay().getName(), "bookingCode", b.getBookingCode(),
-                        "roomName", b.getRoom().getRoomType().getName() + " (" + b.getRoom().getRoomCode() + ")", "checkIn", b.getCheckIn().format(VN_DATE_FMT),
-                        "checkOut", b.getCheckOut().format(VN_DATE_FMT), "totalAmount", NumberFormat.getNumberInstance(Locale.forLanguageTag("vi-VN")).format(expected) + " VNĐ"));
+        p.setStatus(PaymentStatus.PAID);
+        p.setHmacVerified(true);
+        p.setWebhookTimestamp(now);
+        p.setPaidAt(now);
+        paymentRepository.save(p);
+        b.setStatus(BookingStatus.CONFIRMED);
+        bookingRepository.save(b);
+        smtpEmailService.sendTemplateEmail(
+            b,
+            b.getUser().getEmail(),
+            "[ThatSon Trails] Xác nhận đặt phòng thành công — " + b.getBookingCode(),
+            EmailType.E_CONTRACT,
+            Map.of(
+                "customerName",
+                b.getUser().getFullName(),
+                "homestayName",
+                b.getHomestay().getName(),
+                "bookingCode",
+                b.getBookingCode(),
+                "roomName",
+                b.getRoom().getRoomType().getName() + " (" + b.getRoom().getRoomCode() + ")",
+                "checkIn",
+                b.getCheckIn().format(VN_DATE_FMT),
+                "checkOut",
+                b.getCheckOut().format(VN_DATE_FMT),
+                "totalAmount",
+                NumberFormat.getNumberInstance(Locale.forLanguageTag("vi-VN")).format(expected) + " VNĐ"
+            )
+        );
         return "CONFIRMED";
     }
 
     private CheckoutResponseData createPayOSLink(PayOS payOS, Booking b, long orderCode, BigDecimal total) {
         try {
-            String code = b.getBookingCode(), q = "bookingId=" + b.getId() + "&bookingCode=" + code;
-            return payOS.createPaymentLink(PaymentData.builder().orderCode(orderCode).amount(total.intValueExact()).description(code.length() > 25 ? code.substring(0, 25) : code)
-                    .returnUrl(returnUrl + (returnUrl.contains("?") ? "&" : "?") + q).cancelUrl(cancelUrl + (cancelUrl.contains("?") ? "&" : "?") + q)
-                    .buyerName(b.getUser().getFullName()).buyerEmail(b.getUser().getEmail()).buyerPhone(b.getUser().getPhone())
-                    .expiredAt(b.getHoldExpiresAt().atZone(DynamicPricingService.VN_ZONE).toEpochSecond()).build());
-        } catch (Exception ex) { log.error("Lỗi tạo link thanh toán PayOS bookingId={}", b.getId(), ex); throw new BusinessException(HttpStatus.BAD_GATEWAY, "PAYOS_ERROR", "Không thể tạo link thanh toán PayOS"); }
+            String code = b.getBookingCode(),
+                q = "bookingId=" + b.getId() + "&bookingCode=" + code;
+            return payOS.createPaymentLink(
+                PaymentData.builder()
+                    .orderCode(orderCode)
+                    .amount(total.intValueExact())
+                    .description(code.length() > 25 ? code.substring(0, 25) : code)
+                    .returnUrl(returnUrl + (returnUrl.contains("?") ? "&" : "?") + q)
+                    .cancelUrl(cancelUrl + (cancelUrl.contains("?") ? "&" : "?") + q)
+                    .buyerName(b.getUser().getFullName())
+                    .buyerEmail(b.getUser().getEmail())
+                    .buyerPhone(b.getUser().getPhone())
+                    .expiredAt(b.getHoldExpiresAt().atZone(DynamicPricingService.VN_ZONE).toEpochSecond())
+                    .build()
+            );
+        } catch (Exception ex) {
+            log.error("Lỗi tạo link thanh toán PayOS bookingId={}", b.getId(), ex);
+            throw new BusinessException(
+                HttpStatus.BAD_GATEWAY,
+                "PAYOS_ERROR",
+                "Không thể tạo link thanh toán PayOS"
+            );
+        }
     }
-    private PayOS requirePayOS() { if (payOSClient == null) throw new BusinessException(HttpStatus.SERVICE_UNAVAILABLE, "PAYOS_NOT_CONFIGURED", "Cổng thanh toán PayOS hiện chưa sẵn sàng"); return payOSClient; }
-    private Booking findBooking(Long id) { return bookingRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn đặt phòng id=" + id)); }
-    private long nextOrderCode(Long id) { long c = (System.currentTimeMillis() % 100_000_000_000L) * 100L + (id % 100L); while (paymentRepository.existsByTxId(String.valueOf(c))) c++; return c; }
+
+    private PayOS requirePayOS() {
+        if (payOSClient == null) throw new BusinessException(
+            HttpStatus.SERVICE_UNAVAILABLE,
+            "PAYOS_NOT_CONFIGURED",
+            "Cổng thanh toán PayOS hiện chưa sẵn sàng"
+        );
+        return payOSClient;
+    }
+
+    private Booking findBooking(Long id) {
+        return bookingRepository
+            .findById(id)
+            .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy đơn đặt phòng id=" + id));
+    }
+
+    private long nextOrderCode(Long id) {
+        long c = (System.currentTimeMillis() % 100_000_000_000L) * 100L + (id % 100L);
+        while (paymentRepository.existsByTxId(String.valueOf(c))) c++;
+        return c;
+    }
 }

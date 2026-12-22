@@ -27,7 +27,12 @@ interface LeafletMapProps {
 }
 
 function escapeHtml(raw: string): string {
-  return raw.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+  return raw
+    .replaceAll("&", "&amp;")
+    .replaceAll("<", "&lt;")
+    .replaceAll(">", "&gt;")
+    .replaceAll('"', "&quot;")
+    .replaceAll("'", "&#39;");
 }
 
 const THEME = {
@@ -45,7 +50,8 @@ function createPopupHtml(raw: MapMarkerItem): string {
   const item = { ...raw, href: safeMediaUrl(raw.href) || undefined };
   const { bg, fg, label } = THEME[item.type];
   const badge = item.type === "homestay" ? label : escapeHtml(item.category || label);
-  const line = (text: string | undefined, style: string) => (text ? `<div style="${style}">${escapeHtml(text)}</div>` : "");
+  const line = (text: string | undefined, style: string) =>
+    text ? `<div style="${style}">${escapeHtml(text)}</div>` : "";
   return `<div style="padding:12px 14px;font-family:var(--font-be-vietnam),sans-serif;min-width:210px;">
     <div style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:10px;font-weight:700;letter-spacing:0.06em;background:${bg};color:${fg};margin-bottom:6px;">${badge}</div>
     <div style="font-weight:700;font-size:14px;color:#1c3d31;margin-bottom:4px;line-height:1.3;">${escapeHtml(item.title)}</div>
@@ -55,7 +61,14 @@ function createPopupHtml(raw: MapMarkerItem): string {
   </div>`;
 }
 
-export function LeafletMap({ markers, center = [10.55, 105.12], zoom = 10, selectedId, onSelect, className = "w-full h-[420px]" }: LeafletMapProps) {
+export function LeafletMap({
+  markers,
+  center = [10.55, 105.12],
+  zoom = 10,
+  selectedId,
+  onSelect,
+  className = "w-full h-[420px]",
+}: LeafletMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layerRef = useRef<L.LayerGroup | null>(null);
@@ -122,7 +135,8 @@ export function LeafletMap({ markers, center = [10.55, 105.12], zoom = 10, selec
   useEffect(() => {
     const map = mapRef.current;
     const target = selectedId ? markers.find((m) => m.id === selectedId) : null;
-    if (ready && map && target) map.flyTo([target.lat, target.lng], Math.max(map.getZoom(), 13), { duration: 0.7 });
+    if (ready && map && target)
+      map.flyTo([target.lat, target.lng], Math.max(map.getZoom(), 13), { duration: 0.7 });
   }, [ready, selectedId, markers]);
 
   // Cập nhật center khi lọc phân khu

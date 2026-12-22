@@ -6,13 +6,20 @@ const WEBSITE_SCHEMA = {
   "@type": "WebSite",
   name: "ThatSon Trails — Đặt phòng Homestay & Trải nghiệm Du lịch An Giang",
   url: SITE_URL || "/",
-  potentialAction: { "@type": "SearchAction", target: `${SITE_URL}/homestays?keyword={search_term_string}`, "query-input": "required name=search_term_string" },
+  potentialAction: {
+    "@type": "SearchAction",
+    target: `${SITE_URL}/homestays?keyword={search_term_string}`,
+    "query-input": "required name=search_term_string",
+  },
 };
 
 export default function HomePage() {
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(WEBSITE_SCHEMA) }} />
+      <script
+        type="application/ld+json"
+        dangerouslySetInnerHTML={{ __html: jsonLd(WEBSITE_SCHEMA) }}
+      />
       <HomeClient />
     </>
   );

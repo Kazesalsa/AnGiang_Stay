@@ -28,33 +28,64 @@ export default function BlogListPage() {
     <>
       <SiteHeader />
       <section className="bg-[#1c3d31] pt-32 pb-12 px-4 text-center text-white">
-        <h1 className="font-serif text-3xl sm:text-5xl font-bold text-white">Cẩm Nang Khám Phá An Giang</h1>
+        <h1 className="font-serif text-3xl sm:text-5xl font-bold text-white">
+          Cẩm Nang Khám Phá An Giang
+        </h1>
         <div className="mt-6 max-w-md mx-auto relative">
           <Search className="w-4 h-4 text-[#6b7280] absolute left-4 top-1/2 -translate-y-1/2" />
-          <input type="text" placeholder="Tìm bài viết về Trà Sư, Núi Sam, Tà Pạ..." value={keyword} onChange={(e) => setKeyword(e.target.value)} className="w-full pl-11 pr-4 py-3 rounded-full bg-white text-[#1c3d31] text-sm shadow-lg focus:outline-none" />
+          <input
+            type="text"
+            placeholder="Tìm bài viết về Trà Sư, Núi Sam, Tà Pạ..."
+            value={keyword}
+            onChange={(e) => setKeyword(e.target.value)}
+            className="w-full pl-11 pr-4 py-3 rounded-full bg-white text-[#1c3d31] text-sm shadow-lg focus:outline-none"
+          />
         </div>
       </section>
       <main className="flex-1 bg-[#f4efeb] py-12">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           {loading ? (
-            <div className="py-20 flex flex-col items-center gap-3 text-[#1c3d31]"><Loader2 className="w-8 h-8 animate-spin" /><span className="text-sm font-medium">Đang tải bài viết...</span></div>
+            <div className="py-20 flex flex-col items-center gap-3 text-[#1c3d31]">
+              <Loader2 className="w-8 h-8 animate-spin" />
+              <span className="text-sm font-medium">Đang tải bài viết...</span>
+            </div>
           ) : blogs.length === 0 ? (
-            <div className="bg-white rounded-2xl p-12 text-center border border-black/5 shadow-sm"><p className="font-serif text-xl font-bold text-[#1c3d31]">Không tìm thấy bài viết phù hợp</p></div>
+            <div className="bg-white rounded-2xl p-12 text-center border border-black/5 shadow-sm">
+              <p className="font-serif text-xl font-bold text-[#1c3d31]">
+                Không tìm thấy bài viết phù hợp
+              </p>
+            </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
               {blogs.map((post, idx) => (
                 <Reveal key={post.id} index={idx}>
                   <article className="ag-card overflow-hidden flex flex-col h-full group">
-                    <Link href={`/blog/${post.slug}`} className="block aspect-[16/10] overflow-hidden relative bg-[#1c3d31]/10">
+                    <Link
+                      href={`/blog/${post.slug}`}
+                      className="block aspect-[16/10] overflow-hidden relative bg-[#1c3d31]/10"
+                    >
                       {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img src={getBlogImage(post.slug, post.title)} alt={post.title} loading="lazy" onError={handleImageFallback} className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105" />
+                      <img
+                        src={getBlogImage(post.slug, post.title)}
+                        alt={post.title}
+                        loading="lazy"
+                        onError={handleImageFallback}
+                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      />
                     </Link>
                     <div className="p-5 flex-1 flex flex-col">
                       <Link href={`/blog/${post.slug}`}>
-                        <h2 className="font-serif text-lg font-bold text-[#1c3d31] group-hover:text-[#d4af37] transition-colors mb-2 line-clamp-2">{post.title}</h2>
+                        <h2 className="font-serif text-lg font-bold text-[#1c3d31] group-hover:text-[#d4af37] transition-colors mb-2 line-clamp-2">
+                          {post.title}
+                        </h2>
                       </Link>
-                      <p className="text-sm text-[#6b7280] leading-relaxed line-clamp-3 mb-5">{post.metaDesc}</p>
-                      <Link href={`/blog/${post.slug}`} className="mt-auto w-full ag-btn-forest py-2.5 text-xs flex items-center justify-center gap-1.5">
+                      <p className="text-sm text-[#6b7280] leading-relaxed line-clamp-3 mb-5">
+                        {post.metaDesc}
+                      </p>
+                      <Link
+                        href={`/blog/${post.slug}`}
+                        className="mt-auto w-full ag-btn-forest py-2.5 text-xs flex items-center justify-center gap-1.5"
+                      >
                         Đọc bài viết <ArrowRight className="w-3.5 h-3.5" />
                       </Link>
                     </div>

@@ -21,12 +21,21 @@ export function CampaignLinkCopy({ slug }: { slug: string }) {
         {KEYS.map((k) => (
           <label key={k} className="text-xs font-semibold text-[#6b7280] space-y-1">
             utm_{k}
-            <input value={utm[k]} onChange={(e) => setUtm({ ...utm, [k]: e.target.value })} className="w-full rounded-lg border border-black/15 bg-white px-2.5 py-1.5 text-xs text-[#1c3d31] focus:outline-none focus:border-[#1c3d31]" />
+            <input
+              value={utm[k]}
+              onChange={(e) => setUtm({ ...utm, [k]: e.target.value })}
+              className="w-full rounded-lg border border-black/15 bg-white px-2.5 py-1.5 text-xs text-[#1c3d31] focus:outline-none focus:border-[#1c3d31]"
+            />
           </label>
         ))}
       </div>
       <div className="flex flex-wrap items-center gap-2">
-        <CopyButton text={buildUrl} label="Sao chép link chiến dịch" icon={<Link2 className="w-3.5 h-3.5" />} className="px-3.5 py-2 rounded-full bg-[#1c3d31] text-white text-xs font-semibold hover:bg-[#122a21] inline-flex items-center gap-1.5 cursor-pointer" />
+        <CopyButton
+          text={buildUrl}
+          label="Sao chép link chiến dịch"
+          icon={<Link2 className="w-3.5 h-3.5" />}
+          className="px-3.5 py-2 rounded-full bg-[#1c3d31] text-white text-xs font-semibold hover:bg-[#122a21] inline-flex items-center gap-1.5 cursor-pointer"
+        />
       </div>
     </section>
   );

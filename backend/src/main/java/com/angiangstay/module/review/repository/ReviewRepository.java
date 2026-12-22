@@ -9,6 +9,6 @@ import org.springframework.data.jpa.repository.JpaRepository;
 public interface ReviewRepository extends JpaRepository<Review, Long> {
     boolean existsByBooking_Id(Long bookingId);
 
-    @EntityGraph(attributePaths = {"booking", "homestay", "user"})
+    @EntityGraph(attributePaths = { "booking", "homestay", "user" })
     Page<Review> findByHomestay_Id(Long homestayId, Pageable pageable);
 }

@@ -4,8 +4,14 @@ import React, { useEffect, useRef } from "react";
 import type { ECharts, EChartsCoreOption } from "echarts";
 
 /** Apache ECharts wrapper (client-only, ResizeObserver, click → cross-filter). */
-export function EChartBox({ option, height = 320, onChartClick }: {
-  option: EChartsCoreOption; height?: number; onChartClick?: (params: Record<string, unknown>) => void;
+export function EChartBox({
+  option,
+  height = 320,
+  onChartClick,
+}: {
+  option: EChartsCoreOption;
+  height?: number;
+  onChartClick?: (params: Record<string, unknown>) => void;
 }) {
   const box = useRef<HTMLDivElement | null>(null);
   const chart = useRef<ECharts | null>(null);
@@ -26,9 +32,16 @@ export function EChartBox({ option, height = 320, onChartClick }: {
       observer = new ResizeObserver(() => inst.resize());
       observer.observe(box.current);
     });
-    return () => { disposed = true; observer?.disconnect(); chart.current?.dispose(); chart.current = null; };
+    return () => {
+      disposed = true;
+      observer?.disconnect();
+      chart.current?.dispose();
+      chart.current = null;
+    };
   }, []);
 
-  useEffect(() => { chart.current?.setOption(option, { notMerge: true }); }, [option]);
+  useEffect(() => {
+    chart.current?.setOption(option, { notMerge: true });
+  }, [option]);
   return <div ref={box} style={{ height }} className="w-full" />;
 }

@@ -21,13 +21,19 @@ public class ReviewController {
     /** Newest first; size bounded to 1..50. */
     @GetMapping("/api/v1/public/homestays/{homestayId}/reviews")
     public ApiResponse<PageResponse<ReviewResponse>> list(
-            @PathVariable Long homestayId, @RequestParam(defaultValue = "0") int page, @RequestParam(defaultValue = "10") int size) {
+        @PathVariable Long homestayId,
+        @RequestParam(defaultValue = "0") int page,
+        @RequestParam(defaultValue = "10") int size
+    ) {
         return ApiResponse.ok(reviewService.listHomestayReviews(homestayId, page, size));
     }
 
-    @PostMapping("/api/v1/reviews") @ResponseStatus(HttpStatus.CREATED)
+    @PostMapping("/api/v1/reviews")
+    @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<ReviewResponse> create(
-            @AuthenticationPrincipal CustomUserDetails user, @Valid @RequestBody CreateReviewRequest request) {
+        @AuthenticationPrincipal CustomUserDetails user,
+        @Valid @RequestBody CreateReviewRequest request
+    ) {
         return ApiResponse.ok("Gửi đánh giá thành công", reviewService.createReview(user, request));
     }
 

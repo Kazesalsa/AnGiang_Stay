@@ -1,11 +1,11 @@
 package com.angiangstay.module.analytics.service;
 
+import static com.angiangstay.module.analytics.repository.AnalyticsRepository.bd;
+import static com.angiangstay.module.analytics.repository.AnalyticsRepository.round2;
+
 import com.angiangstay.common.exception.BusinessException;
 import com.angiangstay.module.analytics.dto.AnalyticsDtos.*;
 import com.angiangstay.module.analytics.repository.AnalyticsRepository;
-import lombok.RequiredArgsConstructor;
-import org.springframework.stereotype.Service;
-
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.Date;
@@ -15,40 +15,86 @@ import java.time.MonthDay;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
 import java.util.regex.Pattern;
-
-import static com.angiangstay.module.analytics.repository.AnalyticsRepository.bd;
-import static com.angiangstay.module.analytics.repository.AnalyticsRepository.round2;
+import lombok.RequiredArgsConstructor;
+import org.springframework.stereotype.Service;
 
 /** Nghiệp vụ tổng hợp BI Dashboard (SQL Views V3/V4) & ghi nhận Event Tracking. */
 @Service
 @RequiredArgsConstructor
 public class AnalyticsService {
+
     private static final Set<String> VALID_ZONES = Set.of("CHAU_DOC", "TINH_BIEN", "TRI_TON", "LONG_XUYEN");
     private static final Set<String> VALID_DEVICES = Set.of("DESKTOP", "MOBILE", "TABLET");
-    private static final Set<String> VALID_EVENTS = Set.of("page_view", "homestay_view", "select_room",
-            "start_checkout", "booking_confirmed", "voucher_copy", "blog_homestay_click");
+    private static final Set<String> VALID_EVENTS = Set.of(
+        "page_view",
+        "homestay_view",
+        "select_room",
+        "start_checkout",
+        "booking_confirmed",
+        "voucher_copy",
+        "blog_homestay_click"
+    );
     private static final List<String[]> FUNNEL_ORDER = List.of(
-            new String[]{"page_view", "1. Xem trang"}, new String[]{"homestay_view", "2. Xem chi tiết Homestay"},
-            new String[]{"select_room", "3. Chọn phòng & Ưu đãi"}, new String[]{"start_checkout", "4. Bắt đầu đặt phòng"},
-            new String[]{"booking_confirmed", "5. Xác nhận đặt phòng"});
-    private static final Map<String, String> EVENT_ALIASES = Map.of("product_view", "homestay_view",
-            "add_to_cart", "select_room", "begin_checkout", "start_checkout", "purchase", "booking_confirmed");
-    private static final Map<String, String> UTM_ALIASES = Map.of("organic_google", "organic_seo",
-            "social_facebook", "facebook", "social_tiktok", "tiktok");
-    private static final Map<String, String> SEASON_LABELS = Map.of("VIA_BA", "Lễ Vía Bà Chúa Xứ", "TET", "Tết Nguyên Đán",
-            "HOLIDAY_30_4", "Lễ 30/04 – 01/05", "WEEKEND", "Cuối tuần (Thứ 6 – Thứ 7)", "WEEKDAY", "Ngày thường");
+        new String[] { "page_view", "1. Xem trang" },
+        new String[] { "homestay_view", "2. Xem chi tiết Homestay" },
+        new String[] { "select_room", "3. Chọn phòng & Ưu đãi" },
+        new String[] { "start_checkout", "4. Bắt đầu đặt phòng" },
+        new String[] { "booking_confirmed", "5. Xác nhận đặt phòng" }
+    );
+    private static final Map<String, String> EVENT_ALIASES = Map.of(
+        "product_view",
+        "homestay_view",
+        "add_to_cart",
+        "select_room",
+        "begin_checkout",
+        "start_checkout",
+        "purchase",
+        "booking_confirmed"
+    );
+    private static final Map<String, String> UTM_ALIASES = Map.of(
+        "organic_google",
+        "organic_seo",
+        "social_facebook",
+        "facebook",
+        "social_tiktok",
+        "tiktok"
+    );
+    private static final Map<String, String> SEASON_LABELS = Map.of(
+        "VIA_BA",
+        "Lễ Vía Bà Chúa Xứ",
+        "TET",
+        "Tết Nguyên Đán",
+        "HOLIDAY_30_4",
+        "Lễ 30/04 – 01/05",
+        "WEEKEND",
+        "Cuối tuần (Thứ 6 – Thứ 7)",
+        "WEEKDAY",
+        "Ngày thường"
+    );
     private static final Pattern SESSION_RE = Pattern.compile("[A-Za-z0-9_.:-]{1,80}");
     private static final Pattern UTM_UNSAFE = Pattern.compile("[^A-Za-z0-9_.:-]");
-    private static final long[] ZERO = {0, 0};
+    private static final long[] ZERO = { 0, 0 };
     private final AnalyticsRepository repo;
 
-    private static LocalDate from(LocalDate d) { return d != null ? d : LocalDate.of(2026, 1, 1); }
-    private static LocalDate to(LocalDate d) { return d != null ? d : LocalDate.of(2026, 6, 30); }
-    private static double pct(long part, long whole) { return whole > 0 ? round2(part * 100.0 / whole) : 0.0; }
-    private static BigDecimal div(BigDecimal num, long den) { return num.divide(BigDecimal.valueOf(den), 0, RoundingMode.HALF_UP); }
+    private static LocalDate from(LocalDate d) {
+        return d != null ? d : LocalDate.of(2026, 1, 1);
+    }
+
+    private static LocalDate to(LocalDate d) {
+        return d != null ? d : LocalDate.of(2026, 6, 30);
+    }
+
+    private static double pct(long part, long whole) {
+        return whole > 0 ? round2((part * 100.0) / whole) : 0.0;
+    }
+
+    private static BigDecimal div(BigDecimal num, long den) {
+        return num.divide(BigDecimal.valueOf(den), 0, RoundingMode.HALF_UP);
+    }
 
     public OverviewResponse getOverview(LocalDate fromDate, LocalDate toDate, String zoneCode) {
-        LocalDate from = from(fromDate), to = to(toDate);
+        LocalDate from = from(fromDate),
+            to = to(toDate);
         String zone = normalize(zoneCode, VALID_ZONES);
         long days = Math.max(1L, ChronoUnit.DAYS.between(from, to) + 1L);
         int availableRooms = repo.countAvailableRooms(zone);
@@ -62,30 +108,61 @@ public class AnalyticsService {
         long cancelled = ((Number) fin.get("cancelled_bookings")).longValue();
         long expired = ((Number) fin.get("expired_bookings")).longValue();
         Map<String, long[]> funnel = repo.queryFunnelCounts(from, to, zone, null, null);
-        double funnelCr = pct(funnel.getOrDefault("booking_confirmed", ZERO)[1], funnel.getOrDefault("page_view", ZERO)[1]);
-        return new OverviewResponse(from, to, zone, availableRooms, roomNights, occupied,
-                round2(occupied * 100.0 / roomNights), bd(fin.get("completed_room_revenue")),
-                bd(fin.get("completed_exp_revenue")), bd(fin.get("gmv")), adr, div(occRev, roomNights),
-                completed, cancelled, expired, pct(cancelled, completed + cancelled),
-                round2(((Number) fin.get("avg_lead_time_days")).doubleValue()), funnelCr,
-                repo.countTotalSecurityAlerts(from, to), repo.mapEscrow(fin));
+        double funnelCr = pct(
+            funnel.getOrDefault("booking_confirmed", ZERO)[1],
+            funnel.getOrDefault("page_view", ZERO)[1]
+        );
+        return new OverviewResponse(
+            from,
+            to,
+            zone,
+            availableRooms,
+            roomNights,
+            occupied,
+            round2((occupied * 100.0) / roomNights),
+            bd(fin.get("completed_room_revenue")),
+            bd(fin.get("completed_exp_revenue")),
+            bd(fin.get("gmv")),
+            adr,
+            div(occRev, roomNights),
+            completed,
+            cancelled,
+            expired,
+            pct(cancelled, completed + cancelled),
+            round2(((Number) fin.get("avg_lead_time_days")).doubleValue()),
+            funnelCr,
+            repo.countTotalSecurityAlerts(from, to),
+            repo.mapEscrow(fin)
+        );
     }
 
     public OccupancyRevparResponse getOccupancyRevpar(LocalDate fromDate, LocalDate toDate, String zoneCode) {
-        LocalDate from = from(fromDate), to = to(toDate);
+        LocalDate from = from(fromDate),
+            to = to(toDate);
         String zone = normalize(zoneCode, VALID_ZONES);
         int rooms = Math.max(1, repo.countAvailableRooms(zone));
         List<DailyOccupancyRevparPoint> daily = new ArrayList<>();
         Map<String, SeasonAcc> seasons = new LinkedHashMap<>();
-        for (String tag : List.of("VIA_BA", "TET", "HOLIDAY_30_4", "WEEKEND", "WEEKDAY")) seasons.put(tag, new SeasonAcc());
+        for (String tag : List.of("VIA_BA", "TET", "HOLIDAY_30_4", "WEEKEND", "WEEKDAY"))
+            seasons.put(tag, new SeasonAcc());
         for (Map<String, Object> r : repo.queryDailyOccupancyRevpar(from, to, zone)) {
             LocalDate day = ((Date) r.get("stay_date")).toLocalDate();
             long occupied = ((Number) r.get("occupied_room_nights")).longValue();
             BigDecimal rev = bd(r.get("room_revenue"));
-            double occPct = round2(occupied * 100.0 / rooms);
+            double occPct = round2((occupied * 100.0) / rooms);
             String tag = classifySeason(day);
-            daily.add(new DailyOccupancyRevparPoint(day, occupied, rooms, occPct, rev,
-                    occupied > 0 ? div(rev, occupied) : BigDecimal.ZERO, div(rev, rooms), tag));
+            daily.add(
+                new DailyOccupancyRevparPoint(
+                    day,
+                    occupied,
+                    rooms,
+                    occPct,
+                    rev,
+                    occupied > 0 ? div(rev, occupied) : BigDecimal.ZERO,
+                    div(rev, rooms),
+                    tag
+                )
+            );
             SeasonAcc acc = seasons.get(tag);
             acc.dayCount++;
             acc.occupied += occupied;
@@ -94,65 +171,162 @@ public class AnalyticsService {
         }
         List<SeasonSummaryItem> breakdown = new ArrayList<>();
         seasons.forEach((tag, a) -> {
-            if (a.dayCount > 0) breakdown.add(new SeasonSummaryItem(tag, SEASON_LABELS.getOrDefault(tag, tag),
-                    a.dayCount, a.occupied, round2(a.occPctSum / a.dayCount), div(a.revenue, (long) a.dayCount * rooms), a.revenue));
+            if (a.dayCount > 0) breakdown.add(
+                new SeasonSummaryItem(
+                    tag,
+                    SEASON_LABELS.getOrDefault(tag, tag),
+                    a.dayCount,
+                    a.occupied,
+                    round2(a.occPctSum / a.dayCount),
+                    div(a.revenue, (long) a.dayCount * rooms),
+                    a.revenue
+                )
+            );
         });
         return new OccupancyRevparResponse(from, to, zone, daily, breakdown);
     }
-    public List<ZoneSummaryItem> getZoneSummaries(LocalDate fromDate, LocalDate toDate) { return repo.queryZoneSummaries(from(fromDate), to(toDate)); }
-    public List<HomestayDrilldownItem> getHomestaysByZone(String zoneCode, LocalDate fromDate, LocalDate toDate) { return repo.queryHomestaysByZone(normalize(zoneCode, VALID_ZONES), from(fromDate), to(toDate)); }
 
-    public FunnelTrafficResponse getFunnelAndTraffic(LocalDate fromDate, LocalDate toDate, String zoneCode,
-                                                     String utmSource, String deviceType) {
-        LocalDate from = from(fromDate), to = to(toDate);
-        String zone = normalize(zoneCode, VALID_ZONES), dev = normalize(deviceType, VALID_DEVICES);
-        String utm = (utmSource == null || utmSource.isBlank() || "ALL".equalsIgnoreCase(utmSource.trim())) ? null : utmSource.trim();
+    public List<ZoneSummaryItem> getZoneSummaries(LocalDate fromDate, LocalDate toDate) {
+        return repo.queryZoneSummaries(from(fromDate), to(toDate));
+    }
+
+    public List<HomestayDrilldownItem> getHomestaysByZone(
+        String zoneCode,
+        LocalDate fromDate,
+        LocalDate toDate
+    ) {
+        return repo.queryHomestaysByZone(normalize(zoneCode, VALID_ZONES), from(fromDate), to(toDate));
+    }
+
+    public FunnelTrafficResponse getFunnelAndTraffic(
+        LocalDate fromDate,
+        LocalDate toDate,
+        String zoneCode,
+        String utmSource,
+        String deviceType
+    ) {
+        LocalDate from = from(fromDate),
+            to = to(toDate);
+        String zone = normalize(zoneCode, VALID_ZONES),
+            dev = normalize(deviceType, VALID_DEVICES);
+        String utm =
+            utmSource == null || utmSource.isBlank() || "ALL".equalsIgnoreCase(utmSource.trim())
+                ? null
+                : utmSource.trim();
         Map<String, long[]> counts = repo.queryFunnelCounts(from, to, zone, utm, dev);
-        long top = counts.getOrDefault("page_view", ZERO)[1], prev = top;
+        long top = counts.getOrDefault("page_view", ZERO)[1],
+            prev = top;
         List<FunnelStepItem> steps = new ArrayList<>(FUNNEL_ORDER.size());
         for (int i = 0; i < FUNNEL_ORDER.size(); i++) {
             String key = FUNNEL_ORDER.get(i)[0];
             long[] pair = counts.getOrDefault(key, ZERO);
             double fromPrev = i == 0 ? (pair[1] > 0 ? 100.0 : 0.0) : pct(pair[1], prev);
-            steps.add(new FunnelStepItem(i + 1, key, FUNNEL_ORDER.get(i)[1], pair[0], pair[1], pct(pair[1], top), fromPrev));
+            steps.add(
+                new FunnelStepItem(
+                    i + 1,
+                    key,
+                    FUNNEL_ORDER.get(i)[1],
+                    pair[0],
+                    pair[1],
+                    pct(pair[1], top),
+                    fromPrev
+                )
+            );
             prev = pair[1];
         }
-        return new FunnelTrafficResponse(from, to, zone, utm, dev, steps, repo.queryTrafficBySource(from, to, zone, dev),
-                repo.queryDeviceBreakdown(from, to, zone, utm), repo.queryTrafficByCampaign(from, to, zone, dev));
+        return new FunnelTrafficResponse(
+            from,
+            to,
+            zone,
+            utm,
+            dev,
+            steps,
+            repo.queryTrafficBySource(from, to, zone, dev),
+            repo.queryDeviceBreakdown(from, to, zone, utm),
+            repo.queryTrafficByCampaign(from, to, zone, dev)
+        );
     }
 
-    public SecurityMonitorResponse getSecurityMonitor(LocalDate fromDate, LocalDate toDate, String eventType, Integer limit) {
-        LocalDate from = from(fromDate), to = to(toDate);
-        String evType = (eventType == null || eventType.isBlank() || "ALL".equalsIgnoreCase(eventType.trim())) ? null : eventType.trim();
-        int safeLimit = (limit == null || limit <= 0) ? 50 : Math.min(limit, 200);
+    public SecurityMonitorResponse getSecurityMonitor(
+        LocalDate fromDate,
+        LocalDate toDate,
+        String eventType,
+        Integer limit
+    ) {
+        LocalDate from = from(fromDate),
+            to = to(toDate);
+        String evType =
+            eventType == null || eventType.isBlank() || "ALL".equalsIgnoreCase(eventType.trim())
+                ? null
+                : eventType.trim();
+        int safeLimit = limit == null || limit <= 0 ? 50 : Math.min(limit, 200);
         long totalAlerts = repo.countTotalSecurityAlerts(from, to);
         List<SecurityTypeSummary> byType = repo.querySecurityByType(from, to, totalAlerts);
         long[] pay = repo.queryPaymentErrorCounts(from, to);
-        long abnormal = byType.stream().filter(s -> "ABNORMAL_CANCELLATION".equals(s.eventType()))
-                .mapToLong(SecurityTypeSummary::alertCount).sum();
-        return new SecurityMonitorResponse(from, to, totalAlerts, pay[0], pay[1], pct(pay[0], pay[1]), abnormal, byType,
-                repo.querySecurityDailySeries(from, to, evType), repo.queryRecentSecurityLogs(from, to, evType, safeLimit));
+        long abnormal = byType
+            .stream()
+            .filter(s -> "ABNORMAL_CANCELLATION".equals(s.eventType()))
+            .mapToLong(SecurityTypeSummary::alertCount)
+            .sum();
+        return new SecurityMonitorResponse(
+            from,
+            to,
+            totalAlerts,
+            pay[0],
+            pay[1],
+            pct(pay[0], pay[1]),
+            abnormal,
+            byType,
+            repo.querySecurityDailySeries(from, to, evType),
+            repo.queryRecentSecurityLogs(from, to, evType, safeLimit)
+        );
     }
 
     public TrackingEventReceipt recordTrackingEvent(TrackingEventRequest req) {
-        String sessionId = blank(req.sessionId()) ? "web_" + java.util.UUID.randomUUID() : req.sessionId().trim();
-        if (!SESSION_RE.matcher(sessionId).matches())
-            throw new BusinessException("INVALID_SESSION", "sessionId không hợp lệ (tối đa 80 ký tự: chữ, số, _ . : -)");
+        String sessionId = blank(req.sessionId())
+            ? "web_" + java.util.UUID.randomUUID()
+            : req.sessionId().trim();
+        if (!SESSION_RE.matcher(sessionId).matches()) throw new BusinessException(
+            "INVALID_SESSION",
+            "sessionId không hợp lệ (tối đa 80 ký tự: chữ, số, _ . : -)"
+        );
         String raw = blank(req.eventName()) ? "page_view" : req.eventName().trim().toLowerCase(Locale.ROOT);
         String eventName = EVENT_ALIASES.getOrDefault(raw, raw);
-        if (!VALID_EVENTS.contains(eventName)) throw new BusinessException("INVALID_EVENT", "Tên sự kiện không hợp lệ");
-        String device = blank(req.deviceType()) ? "DESKTOP" : req.deviceType().trim().toUpperCase(Locale.ROOT);
-        if (!VALID_DEVICES.contains(device)) throw new BusinessException("INVALID_DEVICE", "Loại thiết bị không hợp lệ");
-        if (req.bookingId() != null && req.bookingId() <= 0)
-            throw new BusinessException("INVALID_ID", "bookingId phải là số dương");
+        if (!VALID_EVENTS.contains(eventName)) throw new BusinessException(
+            "INVALID_EVENT",
+            "Tên sự kiện không hợp lệ"
+        );
+        String device = blank(req.deviceType())
+            ? "DESKTOP"
+            : req.deviceType().trim().toUpperCase(Locale.ROOT);
+        if (!VALID_DEVICES.contains(device)) throw new BusinessException(
+            "INVALID_DEVICE",
+            "Loại thiết bị không hợp lệ"
+        );
+        if (req.bookingId() != null && req.bookingId() <= 0) throw new BusinessException(
+            "INVALID_ID",
+            "bookingId phải là số dương"
+        );
         String source = sanitizeUtm(req.utmSource(), "direct").toLowerCase(Locale.ROOT);
         source = UTM_ALIASES.getOrDefault(source, source);
         // utmMedium được chấp nhận nhưng bỏ qua (bảng tracking_events không có cột tương ứng)
         // userId/isDemo từ client bị bỏ qua (chống làm sai lệch KPI): ẩn danh & luôn là dữ liệu thật
-        return repo.insertTrackingEvent(sessionId, null, req.bookingId(), eventName, source,
-                sanitizeUtm(req.utmCampaign(), "organic"), device, false);
+        return repo.insertTrackingEvent(
+            sessionId,
+            null,
+            req.bookingId(),
+            eventName,
+            source,
+            sanitizeUtm(req.utmCampaign(), "organic"),
+            device,
+            false
+        );
     }
-    private static boolean blank(String s) { return s == null || s.isBlank(); }
+
+    private static boolean blank(String s) {
+        return s == null || s.isBlank();
+    }
+
     private static String sanitizeUtm(String s, String fallback) {
         if (blank(s)) return fallback;
         String clean = UTM_UNSAFE.matcher(s.trim()).replaceAll("_");
@@ -174,5 +348,11 @@ public class AnalyticsService {
         return dow == DayOfWeek.FRIDAY || dow == DayOfWeek.SATURDAY ? "WEEKEND" : "WEEKDAY";
     }
 
-    private static final class SeasonAcc { int dayCount; long occupied; double occPctSum; BigDecimal revenue = BigDecimal.ZERO; }
+    private static final class SeasonAcc {
+
+        int dayCount;
+        long occupied;
+        double occPctSum;
+        BigDecimal revenue = BigDecimal.ZERO;
+    }
 }

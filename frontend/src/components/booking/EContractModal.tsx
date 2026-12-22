@@ -23,64 +23,144 @@ function buildSignatureDigest(b: Booking): string {
 const Info = ({ title, rows }: { title: string; rows: [string, React.ReactNode][] }) => (
   <div className="space-y-1">
     <p className="font-bold text-[#1c3d31] uppercase">{title}</p>
-    {rows.map(([k, v]) => <p key={k}>{k}: <strong>{v}</strong></p>)}
+    {rows.map(([k, v]) => (
+      <p key={k}>
+        {k}: <strong>{v}</strong>
+      </p>
+    ))}
   </div>
 );
 
-export function EContractModal({ booking, onClose }: { booking: Booking | null; onClose: () => void }) {
+export function EContractModal({
+  booking,
+  onClose,
+}: {
+  booking: Booking | null;
+  onClose: () => void;
+}) {
   const signature = useMemo(() => (booking ? buildSignatureDigest(booking) : ""), [booking]);
   if (!booking) return null;
 
   const origin = typeof window !== "undefined" ? window.location.origin : SITE_URL;
   const qrPayload = JSON.stringify({
-    platform: "ThatSon Trails", bookingCode: booking.bookingCode, homestay: booking.homestayName,
-    room: booking.roomCode, checkIn: booking.checkIn, checkOut: booking.checkOut, status: booking.status,
-    signature, verifyUrl: `${origin}/account?booking=${booking.bookingCode}`,
+    platform: "ThatSon Trails",
+    bookingCode: booking.bookingCode,
+    homestay: booking.homestayName,
+    room: booking.roomCode,
+    checkIn: booking.checkIn,
+    checkOut: booking.checkOut,
+    status: booking.status,
+    signature,
+    verifyUrl: `${origin}/account?booking=${booking.bookingCode}`,
   });
   const facts: [string, string][] = [
-    ["Nhận phòng", formatDateVi(booking.checkIn)], ["Trả phòng", formatDateVi(booking.checkOut)],
-    ["Thời gian", `${booking.nights} đêm`], ["Số khách", `${booking.guests} người`],
+    ["Nhận phòng", formatDateVi(booking.checkIn)],
+    ["Trả phòng", formatDateVi(booking.checkOut)],
+    ["Thời gian", `${booking.nights} đêm`],
+    ["Số khách", `${booking.guests} người`],
   ];
   const lines: [string, string, string?][] = [
     [`Tiền phòng (${booking.nights} đêm)`, formatVnd(booking.roomRevenue)],
-    ...(booking.experienceRevenue > 0 ? [["Trải nghiệm bản địa đi kèm", formatVnd(booking.experienceRevenue)] as [string, string]] : []),
-    ...(booking.voucherDiscount > 0 ? [[`Giảm giá (${booking.voucherCode})`, `-${formatVnd(booking.voucherDiscount)}`, "text-emerald-700"] as [string, string, string]] : []),
+    ...(booking.experienceRevenue > 0
+      ? [["Trải nghiệm bản địa đi kèm", formatVnd(booking.experienceRevenue)] as [string, string]]
+      : []),
+    ...(booking.voucherDiscount > 0
+      ? [
+          [
+            `Giảm giá (${booking.voucherCode})`,
+            `-${formatVnd(booking.voucherDiscount)}`,
+            "text-emerald-700",
+          ] as [string, string, string],
+        ]
+      : []),
   ];
 
   return (
     <div className="fixed inset-0 z-50 bg-black/60 backdrop-blur-sm flex items-center justify-center p-4 overflow-y-auto">
       <div className="bg-white rounded-2xl max-w-3xl w-full shadow-2xl overflow-hidden my-6">
         <div className="no-print flex items-center justify-between px-6 py-4 bg-[#122a21] text-white">
-          <div className="flex items-center gap-2"><ShieldCheck className="w-5 h-5 text-[#f0d870]" /><span className="font-serif font-bold">Xác Nhận Đặt Phòng — {booking.bookingCode}</span></div>
           <div className="flex items-center gap-2">
-            <button type="button" onClick={() => window.print()} className="ag-btn-gold px-4 py-1.5 text-xs inline-flex items-center gap-1.5 cursor-pointer"><Printer className="w-3.5 h-3.5" />In / Lưu PDF</button>
-            <button type="button" onClick={onClose} aria-label="Đóng" className="p-1.5 rounded-full hover:bg-white/15 cursor-pointer"><X className="w-5 h-5" /></button>
+            <ShieldCheck className="w-5 h-5 text-[#f0d870]" />
+            <span className="font-serif font-bold">Xác Nhận Đặt Phòng — {booking.bookingCode}</span>
+          </div>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => window.print()}
+              className="ag-btn-gold px-4 py-1.5 text-xs inline-flex items-center gap-1.5 cursor-pointer"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              In / Lưu PDF
+            </button>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Đóng"
+              className="p-1.5 rounded-full hover:bg-white/15 cursor-pointer"
+            >
+              <X className="w-5 h-5" />
+            </button>
           </div>
         </div>
 
         <div id="ag-econtract-print-area" className="p-6 sm:p-8 space-y-6 text-sm text-[#2c2c2c]">
           <div className="flex flex-col sm:flex-row sm:items-start justify-between gap-4 pb-5 border-b-2 border-[#1c3d31]">
             <div>
-              <h2 className="font-serif text-2xl font-bold text-[#1c3d31]">PHIẾU XÁC NHẬN ĐẶT PHÒNG</h2>
-              <p className="text-xs text-[#6b7280] mt-1">Mã đơn: <strong className="text-[#1c3d31]">{booking.bookingCode}</strong> • {formatDateTimeVi(booking.createdAt)}</p>
+              <h2 className="font-serif text-2xl font-bold text-[#1c3d31]">
+                PHIẾU XÁC NHẬN ĐẶT PHÒNG
+              </h2>
+              <p className="text-xs text-[#6b7280] mt-1">
+                Mã đơn: <strong className="text-[#1c3d31]">{booking.bookingCode}</strong> •{" "}
+                {formatDateTimeVi(booking.createdAt)}
+              </p>
             </div>
-            <div className="shrink-0"><QrCodeBox value={qrPayload} size={108} /></div>
+            <div className="shrink-0">
+              <QrCodeBox value={qrPayload} size={108} />
+            </div>
           </div>
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 bg-[#f4efeb] rounded-xl p-4 text-xs">
-            <Info title="Cơ sở lưu trú" rows={[["Nền tảng", "ThatSon Trails"], ["Homestay", booking.homestayName], ["Phòng", `${booking.roomCode} (${booking.roomTypeName})`]]} />
-            <Info title="Khách đặt phòng" rows={[["Họ và tên", booking.customerName], ["Email", booking.customerEmail], ["Số điện thoại", booking.customerPhone]]} />
+            <Info
+              title="Cơ sở lưu trú"
+              rows={[
+                ["Nền tảng", "ThatSon Trails"],
+                ["Homestay", booking.homestayName],
+                ["Phòng", `${booking.roomCode} (${booking.roomTypeName})`],
+              ]}
+            />
+            <Info
+              title="Khách đặt phòng"
+              rows={[
+                ["Họ và tên", booking.customerName],
+                ["Email", booking.customerEmail],
+                ["Số điện thoại", booking.customerPhone],
+              ]}
+            />
           </div>
 
           <div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs mb-3">
-              {facts.map(([k, v]) => <div key={k} className="p-3 rounded-xl border border-black/10"><span className="text-[#6b7280] block">{k}</span><strong className="text-[#1c3d31]">{v}</strong></div>)}
+              {facts.map(([k, v]) => (
+                <div key={k} className="p-3 rounded-xl border border-black/10">
+                  <span className="text-[#6b7280] block">{k}</span>
+                  <strong className="text-[#1c3d31]">{v}</strong>
+                </div>
+              ))}
             </div>
             <div className="border border-black/10 rounded-xl overflow-hidden text-xs">
               {lines.map(([k, v, cls]) => (
-                <div key={k} className={`flex justify-between px-4 py-2.5 border-b border-black/5 ${cls || ""}`}><span>{k}</span><span className={cls ? "" : "font-semibold"}>{v}</span></div>
+                <div
+                  key={k}
+                  className={`flex justify-between px-4 py-2.5 border-b border-black/5 ${cls || ""}`}
+                >
+                  <span>{k}</span>
+                  <span className={cls ? "" : "font-semibold"}>{v}</span>
+                </div>
               ))}
-              <div className="flex justify-between px-4 py-3 bg-[#1c3d31]/5 font-bold text-sm text-[#1c3d31]"><span>Tổng thanh toán</span><span>{formatVnd(booking.totalAmount)}</span></div>
+              <div className="flex justify-between px-4 py-3 bg-[#1c3d31]/5 font-bold text-sm text-[#1c3d31]">
+                <span>Tổng thanh toán</span>
+                <span>{formatVnd(booking.totalAmount)}</span>
+              </div>
             </div>
           </div>
 

@@ -4,7 +4,12 @@ import React, { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { CheckCircle2, Loader2 } from "lucide-react";
 import { api } from "@/lib/api";
-import { PaymentCard, PaymentLinks, PaymentShell, useBookingParams } from "../_components/PaymentShell";
+import {
+  PaymentCard,
+  PaymentLinks,
+  PaymentShell,
+  useBookingParams,
+} from "../_components/PaymentShell";
 
 function PaymentSuccessContent() {
   const router = useRouter();
@@ -29,8 +34,14 @@ function PaymentSuccessContent() {
 
   return (
     <PaymentCard>
-      {syncing ? <Loader2 className="w-10 h-10 animate-spin text-[#1c3d31] mx-auto" /> : <CheckCircle2 className="w-12 h-12 text-emerald-700 mx-auto" />}
-      <h1 className="font-serif text-2xl font-bold text-[#1c3d31]">{syncing ? "Đang xác nhận thanh toán..." : "Đã ghi nhận thanh toán"}</h1>
+      {syncing ? (
+        <Loader2 className="w-10 h-10 animate-spin text-[#1c3d31] mx-auto" />
+      ) : (
+        <CheckCircle2 className="w-12 h-12 text-emerald-700 mx-auto" />
+      )}
+      <h1 className="font-serif text-2xl font-bold text-[#1c3d31]">
+        {syncing ? "Đang xác nhận thanh toán..." : "Đã ghi nhận thanh toán"}
+      </h1>
       {code && <p className="text-sm text-[#6b7280]">Mã đơn: {code}</p>}
       {!syncing && <PaymentLinks bookingId={id} primary="Xem chi tiết & Hợp đồng" />}
     </PaymentCard>

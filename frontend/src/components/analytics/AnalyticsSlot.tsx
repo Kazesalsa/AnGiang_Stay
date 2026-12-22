@@ -3,15 +3,36 @@
 import React, { useCallback, useEffect, useMemo, useState } from "react";
 import type { EChartsCoreOption } from "echarts";
 import {
-  Activity, AlertTriangle, Building2, Calendar, CheckCircle2, Filter, Globe, Loader2,
-  RefreshCw, RotateCcw, ShieldAlert, TrendingUp, Wallet,
+  Activity,
+  AlertTriangle,
+  Building2,
+  Calendar,
+  CheckCircle2,
+  Filter,
+  Globe,
+  Loader2,
+  RefreshCw,
+  RotateCcw,
+  ShieldAlert,
+  TrendingUp,
+  Wallet,
 } from "lucide-react";
 import { DataTable } from "@/components/portal/PortalKit";
 import { formatVnd, toIsoDate } from "@/lib/format";
 import {
-  analyticsApi, esc, formatCompactVnd, SECURITY_LABELS, UTM_LABELS, ZONE_LABELS,
-  type AnalyticsFilter, type FunnelTrafficResponse, type HomestayDrilldownItem,
-  type OccupancyRevparResponse, type OverviewResponse, type SecurityMonitorResponse, type ZoneSummaryItem,
+  analyticsApi,
+  esc,
+  formatCompactVnd,
+  SECURITY_LABELS,
+  UTM_LABELS,
+  ZONE_LABELS,
+  type AnalyticsFilter,
+  type FunnelTrafficResponse,
+  type HomestayDrilldownItem,
+  type OccupancyRevparResponse,
+  type OverviewResponse,
+  type SecurityMonitorResponse,
+  type ZoneSummaryItem,
 } from "./analytics-api";
 import { EChartBox } from "./EChartBox";
 import { ZoneGeoMap } from "./ZoneGeoMap";
@@ -23,37 +44,88 @@ const buildPresets = (now: Date) => {
     { label: "Quý 1", from: "2026-01-01", to: "2026-03-31" },
     { label: "Quý 2 (Mùa Vía Bà)", from: "2026-04-01", to: "2026-06-30" },
     { label: "Cả năm 2026", from: "2026-01-01", to: "2026-12-31" },
-    { label: "Tháng hiện tại", from: toIsoDate(new Date(y, now.getMonth(), 1)), to: toIsoDate(new Date(y, now.getMonth() + 1, 0)) },
+    {
+      label: "Tháng hiện tại",
+      from: toIsoDate(new Date(y, now.getMonth(), 1)),
+      to: toIsoDate(new Date(y, now.getMonth() + 1, 0)),
+    },
   ];
 };
-const SEASON_COLORS: Record<string, string> = { VIA_BA: "#b45309", TET: "#be123c", HOLIDAY_30_4: "#7c3aed", WEEKEND: "#1c3d31", WEEKDAY: "#64748b" };
-const BAR_COLORS: Record<string, string> = { VIA_BA: "#d4af37", TET: "#e11d48", HOLIDAY_30_4: "#7c3aed" };
-const DEVICE_LABELS: Record<string, string> = { MOBILE: "Điện thoại", DESKTOP: "Máy tính", TABLET: "Máy tính bảng" };
+const SEASON_COLORS: Record<string, string> = {
+  VIA_BA: "#b45309",
+  TET: "#be123c",
+  HOLIDAY_30_4: "#7c3aed",
+  WEEKEND: "#1c3d31",
+  WEEKDAY: "#64748b",
+};
+const BAR_COLORS: Record<string, string> = {
+  VIA_BA: "#d4af37",
+  TET: "#e11d48",
+  HOLIDAY_30_4: "#7c3aed",
+};
+const DEVICE_LABELS: Record<string, string> = {
+  MOBILE: "Điện thoại",
+  DESKTOP: "Máy tính",
+  TABLET: "Máy tính bảng",
+};
 const CARD = "bg-white rounded-2xl p-5 sm:p-6 border border-black/10 space-y-4";
 const INPUT = "text-xs px-3 py-2 rounded-xl border border-black/15 bg-[#faf8f5] text-[#1c3d31]";
 const CHIPS = {
-  zoneCode: ["bg-amber-100 text-amber-900", ZONE_LABELS], utmSource: ["bg-emerald-100 text-emerald-900", UTM_LABELS],
-  deviceType: ["bg-sky-100 text-sky-900", DEVICE_LABELS], securityEventType: ["bg-rose-100 text-rose-900", SECURITY_LABELS],
+  zoneCode: ["bg-amber-100 text-amber-900", ZONE_LABELS],
+  utmSource: ["bg-emerald-100 text-emerald-900", UTM_LABELS],
+  deviceType: ["bg-sky-100 text-sky-900", DEVICE_LABELS],
+  securityEventType: ["bg-rose-100 text-rose-900", SECURITY_LABELS],
 } as const;
-const AXIS = { color: "#6b7280", fontSize: 12 }, SPLIT = { lineStyle: { color: "#f3f4f6" } };
-const TOOLTIP = { backgroundColor: "#1c3d31", borderColor: "#d4af37", textStyle: { color: "#ffffff", fontSize: 12 } };
+const AXIS = { color: "#6b7280", fontSize: 12 },
+  SPLIT = { lineStyle: { color: "#f3f4f6" } };
+const TOOLTIP = {
+  backgroundColor: "#1c3d31",
+  borderColor: "#d4af37",
+  textStyle: { color: "#ffffff", fontSize: 12 },
+};
 const vi = (n: number) => Number(n).toLocaleString("vi-VN");
 const tipHtml = (title: string, lines: string[]) =>
   `<div style="min-width:190px;line-height:1.5"><div style="font-weight:700;color:#f0d870;margin-bottom:4px">${esc(title)}</div>${lines.map((l) => `<div>${l}</div>`).join("")}</div>`;
-const idxOf = (p: unknown) => ((Array.isArray(p) ? p[0] : p) as { dataIndex?: number } | undefined)?.dataIndex ?? 0;
+const idxOf = (p: unknown) =>
+  ((Array.isArray(p) ? p[0] : p) as { dataIndex?: number } | undefined)?.dataIndex ?? 0;
 const pick = (on: boolean, any: boolean, base: string) => (on ? "#d4af37" : any ? "#cbd5e1" : base);
-type UtmRow = { key: string; name: string; uniqueSessions: number; pageViews: number; purchases: number; conversionRatePct: number; attributedGmv?: number };
+type UtmRow = {
+  key: string;
+  name: string;
+  uniqueSessions: number;
+  pageViews: number;
+  purchases: number;
+  conversionRatePct: number;
+  attributedGmv?: number;
+};
 
 /** Dựng ECharts bar option (dọc/ngang) dùng chung cho Nguồn khách & Giám sát an toàn. */
 function buildBarOption(cfg: {
-  horizontal?: boolean; name: string; categories: string[]; data: Record<string, unknown>[];
-  grid: Record<string, number>; barMaxWidth: number; tooltip?: Record<string, unknown>;
-  formatter: (idx: number) => string; valAxisFmt?: (v: number) => string; catAxisStyle?: Record<string, unknown>;
+  horizontal?: boolean;
+  name: string;
+  categories: string[];
+  data: Record<string, unknown>[];
+  grid: Record<string, number>;
+  barMaxWidth: number;
+  tooltip?: Record<string, unknown>;
+  formatter: (idx: number) => string;
+  valAxisFmt?: (v: number) => string;
+  catAxisStyle?: Record<string, unknown>;
 }): EChartsCoreOption {
-  const valAxis = { type: "value", splitLine: SPLIT, axisLabel: cfg.valAxisFmt ? { ...AXIS, formatter: cfg.valAxisFmt } : AXIS };
+  const valAxis = {
+    type: "value",
+    splitLine: SPLIT,
+    axisLabel: cfg.valAxisFmt ? { ...AXIS, formatter: cfg.valAxisFmt } : AXIS,
+  };
   const catAxis = { type: "category", data: cfg.categories, axisLabel: cfg.catAxisStyle ?? AXIS };
   return {
-    tooltip: { trigger: "axis", axisPointer: { type: "shadow" }, ...TOOLTIP, ...cfg.tooltip, formatter: (p: unknown) => cfg.formatter(idxOf(p)) },
+    tooltip: {
+      trigger: "axis",
+      axisPointer: { type: "shadow" },
+      ...TOOLTIP,
+      ...cfg.tooltip,
+      formatter: (p: unknown) => cfg.formatter(idxOf(p)),
+    },
     grid: cfg.grid,
     xAxis: cfg.horizontal ? valAxis : catAxis,
     yAxis: cfg.horizontal ? catAxis : valAxis,
@@ -63,128 +135,376 @@ function buildBarOption(cfg: {
 
 export function AnalyticsSlot() {
   const presets = useMemo(() => buildPresets(new Date()), []);
-  const defaultFilter = useMemo<AnalyticsFilter>(() => ({ fromDate: presets[0].from, toDate: presets[0].to, zoneCode: null, utmSource: null, deviceType: null, securityEventType: null }), [presets]);
+  const defaultFilter = useMemo<AnalyticsFilter>(
+    () => ({
+      fromDate: presets[0].from,
+      toDate: presets[0].to,
+      zoneCode: null,
+      utmSource: null,
+      deviceType: null,
+      securityEventType: null,
+    }),
+    [presets],
+  );
   const [filter, setFilter] = useState<AnalyticsFilter>(defaultFilter);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [data, setData] = useState<{ overview: OverviewResponse; occ: OccupancyRevparResponse; zones: ZoneSummaryItem[]; funnel: FunnelTrafficResponse; security: SecurityMonitorResponse } | null>(null);
+  const [data, setData] = useState<{
+    overview: OverviewResponse;
+    occ: OccupancyRevparResponse;
+    zones: ZoneSummaryItem[];
+    funnel: FunnelTrafficResponse;
+    security: SecurityMonitorResponse;
+  } | null>(null);
   const [drill, setDrill] = useState<HomestayDrilldownItem[]>([]);
   const [drillLoading, setDrillLoading] = useState(false);
 
   const load = useCallback(async (f: AnalyticsFilter) => {
-    setLoading(true); setError(null);
+    setLoading(true);
+    setError(null);
     try {
       const [overview, occ, zones, funnel, security] = await Promise.all([
-        analyticsApi.overview(f), analyticsApi.occupancyRevpar(f), analyticsApi.zones(f), analyticsApi.funnelTraffic(f), analyticsApi.security(f),
+        analyticsApi.overview(f),
+        analyticsApi.occupancyRevpar(f),
+        analyticsApi.zones(f),
+        analyticsApi.funnelTraffic(f),
+        analyticsApi.security(f),
       ]);
       setData({ overview, occ, zones, funnel, security });
-    } catch (err) { setError(err instanceof Error ? err.message : "Không tải được dữ liệu thống kê. Vui lòng thử làm mới lại."); }
-    finally { setLoading(false); }
+    } catch (err) {
+      setError(
+        err instanceof Error
+          ? err.message
+          : "Không tải được dữ liệu thống kê. Vui lòng thử làm mới lại.",
+      );
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  useEffect(() => { load(filter); }, [filter, load]);
+  useEffect(() => {
+    load(filter);
+  }, [filter, load]);
 
   useEffect(() => {
-    if (!filter.zoneCode) { setDrill([]); return; }
-    let active = true; setDrillLoading(true);
-    analyticsApi.zoneHomestays(filter.zoneCode, filter)
+    if (!filter.zoneCode) {
+      setDrill([]);
+      return;
+    }
+    let active = true;
+    setDrillLoading(true);
+    analyticsApi
+      .zoneHomestays(filter.zoneCode, filter)
       .then((rows) => active && setDrill(rows))
       .catch(() => active && setDrill([]))
       .finally(() => active && setDrillLoading(false));
-    return () => { active = false; };
+    return () => {
+      active = false;
+    };
   }, [filter.zoneCode, filter.fromDate, filter.toDate]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const patch = useCallback((p: Partial<AnalyticsFilter>) => setFilter((prev) => ({ ...prev, ...p })), []);
-  const toggle = useCallback((k: keyof typeof CHIPS, v: string) => setFilter((p) => ({ ...p, [k]: p[k] === v ? null : v })), []);
+  const patch = useCallback(
+    (p: Partial<AnalyticsFilter>) => setFilter((prev) => ({ ...prev, ...p })),
+    [],
+  );
+  const toggle = useCallback(
+    (k: keyof typeof CHIPS, v: string) => setFilter((p) => ({ ...p, [k]: p[k] === v ? null : v })),
+    [],
+  );
 
   const { overview: o, occ, zones, funnel, security } = data ?? {};
   const activeChips = (Object.keys(CHIPS) as (keyof typeof CHIPS)[]).filter((k) => filter[k]);
-  const hasCrossFilter = activeChips.length > 0 || filter.fromDate !== defaultFilter.fromDate || filter.toDate !== defaultFilter.toDate;
+  const hasCrossFilter =
+    activeChips.length > 0 ||
+    filter.fromDate !== defaultFilter.fromDate ||
+    filter.toDate !== defaultFilter.toDate;
 
   const occOption = useMemo<EChartsCoreOption>(() => {
     const s = occ?.dailySeries ?? [];
     return {
       tooltip: {
-        trigger: "axis", ...TOOLTIP,
+        trigger: "axis",
+        ...TOOLTIP,
         formatter: (p: unknown) => {
           const pt = s[idxOf(p)];
-          return pt ? tipHtml(pt.stayDate, [
-            `Công suất phòng: <b>${pt.occupancyRatePct}%</b> (${pt.occupiedRoomNights}/${pt.availableRooms} phòng)`,
-            `RevPAR: <b>${formatVnd(Number(pt.revpar))}</b>`, `Giá TB/đêm (ADR): <b>${formatVnd(Number(pt.adr))}</b>`, `Doanh thu phòng: <b>${formatCompactVnd(Number(pt.roomRevenue))}</b>`,
-          ]) : "";
+          return pt
+            ? tipHtml(pt.stayDate, [
+                `Công suất phòng: <b>${pt.occupancyRatePct}%</b> (${pt.occupiedRoomNights}/${pt.availableRooms} phòng)`,
+                `RevPAR: <b>${formatVnd(Number(pt.revpar))}</b>`,
+                `Giá TB/đêm (ADR): <b>${formatVnd(Number(pt.adr))}</b>`,
+                `Doanh thu phòng: <b>${formatCompactVnd(Number(pt.roomRevenue))}</b>`,
+              ])
+            : "";
         },
       },
-      legend: { top: 0, left: "center", itemGap: 20, textStyle: { color: "#374151", fontSize: 12 } },
+      legend: {
+        top: 0,
+        left: "center",
+        itemGap: 20,
+        textStyle: { color: "#374151", fontSize: 12 },
+      },
       grid: { left: 64, right: 62, top: 48, bottom: 60 },
-      dataZoom: [{ type: "inside", start: 0, end: 100 }, { type: "slider", height: 20, bottom: 10, borderColor: "#e5e7eb", fillerColor: "rgba(28, 61, 49, 0.14)", handleStyle: { color: "#1c3d31" } }],
+      dataZoom: [
+        { type: "inside", start: 0, end: 100 },
+        {
+          type: "slider",
+          height: 20,
+          bottom: 10,
+          borderColor: "#e5e7eb",
+          fillerColor: "rgba(28, 61, 49, 0.14)",
+          handleStyle: { color: "#1c3d31" },
+        },
+      ],
       xAxis: { type: "category", data: s.map((d) => d.stayDate), axisLabel: AXIS },
       yAxis: [
-        { type: "value", name: "RevPAR (VNĐ)", nameTextStyle: AXIS, splitLine: SPLIT, axisLabel: { ...AXIS, formatter: (v: number) => `${Math.round(v / 1000)}k` } },
-        { type: "value", name: "Công suất (%)", min: 0, max: 100, nameTextStyle: AXIS, splitLine: { show: false }, axisLabel: { ...AXIS, formatter: "{value}%" } },
+        {
+          type: "value",
+          name: "RevPAR (VNĐ)",
+          nameTextStyle: AXIS,
+          splitLine: SPLIT,
+          axisLabel: { ...AXIS, formatter: (v: number) => `${Math.round(v / 1000)}k` },
+        },
+        {
+          type: "value",
+          name: "Công suất (%)",
+          min: 0,
+          max: 100,
+          nameTextStyle: AXIS,
+          splitLine: { show: false },
+          axisLabel: { ...AXIS, formatter: "{value}%" },
+        },
       ],
       series: [
-        { name: "RevPAR (VNĐ)", type: "bar", barMaxWidth: 14, itemStyle: { color: "#1c3d31" }, data: s.map((d) => ({ value: Number(d.revpar), itemStyle: { color: BAR_COLORS[d.seasonTag] ?? "#1c3d31", opacity: d.seasonTag === "WEEKDAY" ? 0.55 : 0.9, borderRadius: [3, 3, 0, 0] } })) },
-        { name: "Công suất (%)", type: "line", yAxisIndex: 1, smooth: 0.25, symbol: "none", data: s.map((d) => d.occupancyRatePct), lineStyle: { color: "#d4af37", width: 2.3 }, itemStyle: { color: "#d4af37" } },
+        {
+          name: "RevPAR (VNĐ)",
+          type: "bar",
+          barMaxWidth: 14,
+          itemStyle: { color: "#1c3d31" },
+          data: s.map((d) => ({
+            value: Number(d.revpar),
+            itemStyle: {
+              color: BAR_COLORS[d.seasonTag] ?? "#1c3d31",
+              opacity: d.seasonTag === "WEEKDAY" ? 0.55 : 0.9,
+              borderRadius: [3, 3, 0, 0],
+            },
+          })),
+        },
+        {
+          name: "Công suất (%)",
+          type: "line",
+          yAxisIndex: 1,
+          smooth: 0.25,
+          symbol: "none",
+          data: s.map((d) => d.occupancyRatePct),
+          lineStyle: { color: "#d4af37", width: 2.3 },
+          itemStyle: { color: "#d4af37" },
+        },
       ],
     };
   }, [occ]);
 
   const funnelOption = useMemo<EChartsCoreOption>(() => {
-    const steps = funnel?.funnelSteps ?? [], palette = ["#1c3d31", "#285746", "#3b755f", "#b6922e", "#d4af37"];
+    const steps = funnel?.funnelSteps ?? [],
+      palette = ["#1c3d31", "#285746", "#3b755f", "#b6922e", "#d4af37"];
     return {
-      tooltip: { trigger: "item", ...TOOLTIP, formatter: (p: unknown) => { const st = steps[idxOf(p)]; return st ? tipHtml(st.label, [`Số phiên: <b>${vi(st.uniqueSessions)}</b>`, `Tỷ lệ từ bước đầu: <b>${st.conversionFromTopPct}%</b>`, `Tỷ lệ qua bước kế: <b>${st.stepConversionPct}%</b>`]) : ""; } },
-      series: [{
-        name: "Phễu chuyển đổi", type: "funnel", left: "5%", right: "5%", top: 10, bottom: 10, minSize: "26%", maxSize: "100%", sort: "none", gap: 4,
-        label: { show: true, position: "inside", color: "#ffffff", fontSize: 12, fontWeight: 600, formatter: (p: unknown) => { const st = steps[idxOf(p)]; return st ? `${st.label}: ${vi(st.uniqueSessions)} (${st.conversionFromTopPct}%)` : ""; } },
-        itemStyle: { borderColor: "#ffffff", borderWidth: 1.5 },
-        data: steps.map((st, i) => ({ name: st.label, value: Math.max(1, st.conversionFromTopPct), itemStyle: { color: palette[i % palette.length] } })),
-      }],
+      tooltip: {
+        trigger: "item",
+        ...TOOLTIP,
+        formatter: (p: unknown) => {
+          const st = steps[idxOf(p)];
+          return st
+            ? tipHtml(st.label, [
+                `Số phiên: <b>${vi(st.uniqueSessions)}</b>`,
+                `Tỷ lệ từ bước đầu: <b>${st.conversionFromTopPct}%</b>`,
+                `Tỷ lệ qua bước kế: <b>${st.stepConversionPct}%</b>`,
+              ])
+            : "";
+        },
+      },
+      series: [
+        {
+          name: "Phễu chuyển đổi",
+          type: "funnel",
+          left: "5%",
+          right: "5%",
+          top: 10,
+          bottom: 10,
+          minSize: "26%",
+          maxSize: "100%",
+          sort: "none",
+          gap: 4,
+          label: {
+            show: true,
+            position: "inside",
+            color: "#ffffff",
+            fontSize: 12,
+            fontWeight: 600,
+            formatter: (p: unknown) => {
+              const st = steps[idxOf(p)];
+              return st
+                ? `${st.label}: ${vi(st.uniqueSessions)} (${st.conversionFromTopPct}%)`
+                : "";
+            },
+          },
+          itemStyle: { borderColor: "#ffffff", borderWidth: 1.5 },
+          data: steps.map((st, i) => ({
+            name: st.label,
+            value: Math.max(1, st.conversionFromTopPct),
+            itemStyle: { color: palette[i % palette.length] },
+          })),
+        },
+      ],
     };
   }, [funnel]);
 
   const trafficOption = useMemo<EChartsCoreOption>(() => {
-    const rows = [...(funnel?.trafficBySource ?? [])].reverse(), lbl = (s: string) => UTM_LABELS[s] || s;
+    const rows = [...(funnel?.trafficBySource ?? [])].reverse(),
+      lbl = (s: string) => UTM_LABELS[s] || s;
     return buildBarOption({
-      horizontal: true, name: "Doanh số", barMaxWidth: 22, grid: { left: 126, right: 20, top: 12, bottom: 24 },
-      categories: rows.map((s) => lbl(s.utmSource)), valAxisFmt: (v) => `${Math.round(v / 1e6)}tr`,
+      horizontal: true,
+      name: "Doanh số",
+      barMaxWidth: 22,
+      grid: { left: 126, right: 20, top: 12, bottom: 24 },
+      categories: rows.map((s) => lbl(s.utmSource)),
+      valAxisFmt: (v) => `${Math.round(v / 1e6)}tr`,
       catAxisStyle: { color: "#1c3d31", fontSize: 12, fontWeight: 600 },
-      formatter: (i) => { const s = rows[i]; return s ? tipHtml(lbl(s.utmSource), [`Lượt xem trang: <b>${vi(s.pageViews)}</b>`, `Đơn thành công: <b>${vi(s.purchases)}</b> (${s.conversionRatePct}%)`, `Doanh số: <b>${formatCompactVnd(Number(s.attributedGmv))}</b>`]) : ""; },
-      data: rows.map((s) => ({ value: Number(s.attributedGmv), utmSource: s.utmSource, itemStyle: { color: pick(filter.utmSource === s.utmSource, !!filter.utmSource, "#1c3d31"), borderRadius: [0, 5, 5, 0] } })),
+      formatter: (i) => {
+        const s = rows[i];
+        return s
+          ? tipHtml(lbl(s.utmSource), [
+              `Lượt xem trang: <b>${vi(s.pageViews)}</b>`,
+              `Đơn thành công: <b>${vi(s.purchases)}</b> (${s.conversionRatePct}%)`,
+              `Doanh số: <b>${formatCompactVnd(Number(s.attributedGmv))}</b>`,
+            ])
+          : "";
+      },
+      data: rows.map((s) => ({
+        value: Number(s.attributedGmv),
+        utmSource: s.utmSource,
+        itemStyle: {
+          color: pick(filter.utmSource === s.utmSource, !!filter.utmSource, "#1c3d31"),
+          borderRadius: [0, 5, 5, 0],
+        },
+      })),
     });
   }, [funnel, filter.utmSource]);
 
   const securityOption = useMemo<EChartsCoreOption>(() => {
-    const items = security?.byType ?? [], colors = ["#b91c1c", "#d97706", "#7c3aed", "#0f766e", "#334155"], lbl = (t: string) => SECURITY_LABELS[t] || t;
+    const items = security?.byType ?? [],
+      colors = ["#b91c1c", "#d97706", "#7c3aed", "#0f766e", "#334155"],
+      lbl = (t: string) => SECURITY_LABELS[t] || t;
     return buildBarOption({
-      name: "Số cảnh báo", barMaxWidth: 34, grid: { left: 40, right: 16, top: 16, bottom: 52 },
-      tooltip: { backgroundColor: "#1f2937", borderColor: "#f59e0b" }, categories: items.map((i) => lbl(i.eventType)),
+      name: "Số cảnh báo",
+      barMaxWidth: 34,
+      grid: { left: 40, right: 16, top: 16, bottom: 52 },
+      tooltip: { backgroundColor: "#1f2937", borderColor: "#f59e0b" },
+      categories: items.map((i) => lbl(i.eventType)),
       catAxisStyle: { color: "#374151", fontSize: 12, interval: 0, rotate: 12 },
-      formatter: (i) => { const it = items[i]; return it ? tipHtml(lbl(it.eventType), [`Số cảnh báo: <b>${it.alertCount}</b> (${it.sharePct}%)`]) : ""; },
-      data: items.map((it, i) => ({ value: it.alertCount, eventType: it.eventType, itemStyle: { color: pick(filter.securityEventType === it.eventType, !!filter.securityEventType, colors[i % colors.length]), borderRadius: [5, 5, 0, 0] } })),
+      formatter: (i) => {
+        const it = items[i];
+        return it
+          ? tipHtml(lbl(it.eventType), [`Số cảnh báo: <b>${it.alertCount}</b> (${it.sharePct}%)`])
+          : "";
+      },
+      data: items.map((it, i) => ({
+        value: it.alertCount,
+        eventType: it.eventType,
+        itemStyle: {
+          color: pick(
+            filter.securityEventType === it.eventType,
+            !!filter.securityEventType,
+            colors[i % colors.length],
+          ),
+          borderRadius: [5, 5, 0, 0],
+        },
+      })),
     });
   }, [security, filter.securityEventType]);
 
   const e = o?.escrow;
-  const escrowSegments = useMemo(() => (!e || Number(e.totalCollected) <= 0 ? [] : [
-    { label: "Trả Chủ nhà (85%)", value: Number(e.host85Total), color: "#1c3d31" },
-    { label: "Doanh thu ròng Sàn", value: Number(e.platformNetRevenue), color: "#d4af37" },
-    { label: "Đối tác Trải nghiệm", value: Number(e.partnerCostTotal), color: "#2563eb" },
-    { label: "Hoàn tiền hủy đơn", value: Number(e.totalRefunded), color: "#dc2626" },
-  ].map((s) => ({ ...s, pct: Math.max(0, Math.round((s.value / Number(e.totalCollected)) * 1000) / 10) }))), [e]);
+  const escrowSegments = useMemo(
+    () =>
+      !e || Number(e.totalCollected) <= 0
+        ? []
+        : [
+            { label: "Trả Chủ nhà (85%)", value: Number(e.host85Total), color: "#1c3d31" },
+            { label: "Doanh thu ròng Sàn", value: Number(e.platformNetRevenue), color: "#d4af37" },
+            { label: "Đối tác Trải nghiệm", value: Number(e.partnerCostTotal), color: "#2563eb" },
+            { label: "Hoàn tiền hủy đơn", value: Number(e.totalRefunded), color: "#dc2626" },
+          ].map((s) => ({
+            ...s,
+            pct: Math.max(0, Math.round((s.value / Number(e.totalCollected)) * 1000) / 10),
+          })),
+    [e],
+  );
 
   const kpis = [
-    { label: "Công suất phòng", icon: Activity, color: "text-[#1c3d31]", value: o && `${o.occupancyRatePct}%`, sub: o && `${vi(o.occupiedRoomNights)} / ${vi(o.totalAvailableRoomNights)} đêm` },
-    { label: "Doanh thu / phòng (RevPAR)", icon: TrendingUp, color: "text-[#d4af37]", value: o && formatCompactVnd(Number(o.revpar)), sub: o && `Giá TB: ${formatCompactVnd(Number(o.adr))}/đêm` },
-    { label: "Tổng doanh số (GMV)", icon: Wallet, color: "text-[#1c3d31]", value: o && formatCompactVnd(Number(o.gmv)), sub: o && `${vi(o.completedBookings)} đơn hoàn tất · Hủy ${o.cancellationRatePct}%` },
-    { label: "Doanh thu ròng Sàn", icon: CheckCircle2, color: "text-emerald-700", good: true, value: o && formatCompactVnd(Number(o.escrow.platformNetRevenue)), sub: o && `Trả Chủ nhà: ${formatCompactVnd(Number(o.escrow.host85Total))}` },
-    { label: "Tỷ lệ chuyển đổi", icon: ShieldAlert, color: "text-amber-600", value: o && `${o.funnelConversionRatePct}%`, sub: o && `${o.totalSecurityAlerts} cảnh báo vận hành` },
+    {
+      label: "Công suất phòng",
+      icon: Activity,
+      color: "text-[#1c3d31]",
+      value: o && `${o.occupancyRatePct}%`,
+      sub: o && `${vi(o.occupiedRoomNights)} / ${vi(o.totalAvailableRoomNights)} đêm`,
+    },
+    {
+      label: "Doanh thu / phòng (RevPAR)",
+      icon: TrendingUp,
+      color: "text-[#d4af37]",
+      value: o && formatCompactVnd(Number(o.revpar)),
+      sub: o && `Giá TB: ${formatCompactVnd(Number(o.adr))}/đêm`,
+    },
+    {
+      label: "Tổng doanh số (GMV)",
+      icon: Wallet,
+      color: "text-[#1c3d31]",
+      value: o && formatCompactVnd(Number(o.gmv)),
+      sub: o && `${vi(o.completedBookings)} đơn hoàn tất · Hủy ${o.cancellationRatePct}%`,
+    },
+    {
+      label: "Doanh thu ròng Sàn",
+      icon: CheckCircle2,
+      color: "text-emerald-700",
+      good: true,
+      value: o && formatCompactVnd(Number(o.escrow.platformNetRevenue)),
+      sub: o && `Trả Chủ nhà: ${formatCompactVnd(Number(o.escrow.host85Total))}`,
+    },
+    {
+      label: "Tỷ lệ chuyển đổi",
+      icon: ShieldAlert,
+      color: "text-amber-600",
+      value: o && `${o.funnelConversionRatePct}%`,
+      sub: o && `${o.totalSecurityAlerts} cảnh báo vận hành`,
+    },
   ];
-  const sources = funnel?.trafficBySource ?? [], campaigns = funnel?.trafficByCampaign ?? [];
-  const utmGroups: { title: string; head: string; gmv: boolean; empty: string; rows: UtmRow[] }[] = [
-    { title: "Theo nguồn (utm_source)", head: "Nguồn", gmv: true, empty: "Chưa có dữ liệu nguồn UTM.", rows: sources.map((s) => ({ ...s, key: s.utmSource, name: UTM_LABELS[s.utmSource] || s.utmSource })) },
-    { title: "Theo chiến dịch (utm_campaign)", head: "Chiến dịch", gmv: false, empty: "Chưa có dữ liệu chiến dịch UTM.", rows: campaigns.map((c) => ({ ...c, key: c.utmCampaign, name: c.utmCampaign || "(không có)" })) },
-  ];
-  const pillCls = (on: boolean) => `rounded-xl border transition-colors cursor-pointer tabular-nums ${on ? "bg-[#1c3d31] text-white border-[#1c3d31]" : "bg-[#faf8f5] text-[#1c3d31] border-black/10 hover:border-[#1c3d31]/50"}`;
+  const sources = funnel?.trafficBySource ?? [],
+    campaigns = funnel?.trafficByCampaign ?? [];
+  const utmGroups: { title: string; head: string; gmv: boolean; empty: string; rows: UtmRow[] }[] =
+    [
+      {
+        title: "Theo nguồn (utm_source)",
+        head: "Nguồn",
+        gmv: true,
+        empty: "Chưa có dữ liệu nguồn UTM.",
+        rows: sources.map((s) => ({
+          ...s,
+          key: s.utmSource,
+          name: UTM_LABELS[s.utmSource] || s.utmSource,
+        })),
+      },
+      {
+        title: "Theo chiến dịch (utm_campaign)",
+        head: "Chiến dịch",
+        gmv: false,
+        empty: "Chưa có dữ liệu chiến dịch UTM.",
+        rows: campaigns.map((c) => ({
+          ...c,
+          key: c.utmCampaign,
+          name: c.utmCampaign || "(không có)",
+        })),
+      },
+    ];
+  const pillCls = (on: boolean) =>
+    `rounded-xl border transition-colors cursor-pointer tabular-nums ${on ? "bg-[#1c3d31] text-white border-[#1c3d31]" : "bg-[#faf8f5] text-[#1c3d31] border-black/10 hover:border-[#1c3d31]/50"}`;
 
   return (
     <div className="space-y-6">
@@ -193,31 +513,87 @@ export function AnalyticsSlot() {
           <div className="flex flex-wrap items-center gap-1.5">
             <Calendar className="w-4 h-4 text-[#1c3d31] shrink-0 mr-1" />
             {presets.map((p) => (
-              <button key={p.label} type="button" onClick={() => patch({ fromDate: p.from, toDate: p.to })} className={`text-xs px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${filter.fromDate === p.from && filter.toDate === p.to ? "bg-[#1c3d31] text-[#f0d870]" : "bg-[#f4efeb] text-[#1c3d31] hover:bg-[#e8dfd6]"}`}>{p.label}</button>
+              <button
+                key={p.label}
+                type="button"
+                onClick={() => patch({ fromDate: p.from, toDate: p.to })}
+                className={`text-xs px-3 py-1.5 rounded-lg font-semibold transition-colors cursor-pointer ${filter.fromDate === p.from && filter.toDate === p.to ? "bg-[#1c3d31] text-[#f0d870]" : "bg-[#f4efeb] text-[#1c3d31] hover:bg-[#e8dfd6]"}`}
+              >
+                {p.label}
+              </button>
             ))}
           </div>
           <div className="flex flex-wrap items-center gap-2">
-            {hasCrossFilter && <button type="button" onClick={() => setFilter(defaultFilter)} className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl bg-[#1c3d31] text-[#f0d870] hover:bg-[#122a21] transition-colors cursor-pointer"><RotateCcw className="w-3.5 h-3.5" /> Đặt lại bộ lọc</button>}
-            <button type="button" onClick={() => load(filter)} className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl border border-black/15 hover:bg-[#f4efeb] text-[#1c3d31] transition-colors cursor-pointer"><RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} /> Làm mới</button>
+            {hasCrossFilter && (
+              <button
+                type="button"
+                onClick={() => setFilter(defaultFilter)}
+                className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl bg-[#1c3d31] text-[#f0d870] hover:bg-[#122a21] transition-colors cursor-pointer"
+              >
+                <RotateCcw className="w-3.5 h-3.5" /> Đặt lại bộ lọc
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={() => load(filter)}
+              className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl border border-black/15 hover:bg-[#f4efeb] text-[#1c3d31] transition-colors cursor-pointer"
+            >
+              <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} /> Làm mới
+            </button>
           </div>
         </div>
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-3 border-t border-black/5">
-          <input type="date" value={filter.fromDate} onChange={(ev) => patch({ fromDate: ev.target.value })} className={`${INPUT} tabular-nums`} aria-label="Từ ngày" />
-          <input type="date" value={filter.toDate} onChange={(ev) => patch({ toDate: ev.target.value })} className={`${INPUT} tabular-nums`} aria-label="Đến ngày" />
-          <select value={filter.zoneCode ?? ""} onChange={(ev) => patch({ zoneCode: ev.target.value || null })} className={INPUT} aria-label="Lọc theo phân khu">
+          <input
+            type="date"
+            value={filter.fromDate}
+            onChange={(ev) => patch({ fromDate: ev.target.value })}
+            className={`${INPUT} tabular-nums`}
+            aria-label="Từ ngày"
+          />
+          <input
+            type="date"
+            value={filter.toDate}
+            onChange={(ev) => patch({ toDate: ev.target.value })}
+            className={`${INPUT} tabular-nums`}
+            aria-label="Đến ngày"
+          />
+          <select
+            value={filter.zoneCode ?? ""}
+            onChange={(ev) => patch({ zoneCode: ev.target.value || null })}
+            className={INPUT}
+            aria-label="Lọc theo phân khu"
+          >
             <option value="">Tất cả 4 phân khu</option>
-            {Object.entries(ZONE_LABELS).map(([k, lbl]) => <option key={k} value={k}>{lbl}</option>)}
+            {Object.entries(ZONE_LABELS).map(([k, lbl]) => (
+              <option key={k} value={k}>
+                {lbl}
+              </option>
+            ))}
           </select>
-          <select value={filter.deviceType ?? ""} onChange={(ev) => patch({ deviceType: ev.target.value || null })} className={INPUT} aria-label="Lọc theo thiết bị">
+          <select
+            value={filter.deviceType ?? ""}
+            onChange={(ev) => patch({ deviceType: ev.target.value || null })}
+            className={INPUT}
+            aria-label="Lọc theo thiết bị"
+          >
             <option value="">Tất cả thiết bị</option>
-            {Object.entries(DEVICE_LABELS).map(([k, lbl]) => <option key={k} value={k}>{lbl}</option>)}
+            {Object.entries(DEVICE_LABELS).map(([k, lbl]) => (
+              <option key={k} value={k}>
+                {lbl}
+              </option>
+            ))}
           </select>
         </div>
         {activeChips.length > 0 && (
           <div className="flex flex-wrap items-center gap-2 text-xs pt-1">
             <span className="text-[#6b7280] font-medium">Đang lọc:</span>
             {activeChips.map((k) => (
-              <button key={k} type="button" onClick={() => patch({ [k]: null })} className={`px-2.5 py-1 rounded-full font-semibold cursor-pointer ${CHIPS[k][0]}`}>
+              <button
+                key={k}
+                type="button"
+                onClick={() => patch({ [k]: null })}
+                className={`px-2.5 py-1 rounded-full font-semibold cursor-pointer ${CHIPS[k][0]}`}
+              >
                 {(CHIPS[k][1] as Record<string, string>)[filter[k]!] || filter[k]} ×
               </button>
             ))}
@@ -225,24 +601,50 @@ export function AnalyticsSlot() {
         )}
       </div>
 
-      {error && <div className="rounded-2xl bg-rose-50 border border-rose-200 p-4 text-sm text-rose-800 flex items-center gap-2"><AlertTriangle className="w-5 h-5 shrink-0" /><span>{error}</span></div>}
+      {error && (
+        <div className="rounded-2xl bg-rose-50 border border-rose-200 p-4 text-sm text-rose-800 flex items-center gap-2">
+          <AlertTriangle className="w-5 h-5 shrink-0" />
+          <span>{error}</span>
+        </div>
+      )}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-4">
         {kpis.map(({ label, icon: Icon, color, value, sub, good }) => (
           <div key={label} className="bg-white rounded-2xl p-4 border border-black/10">
-            <div className="flex items-center justify-between text-xs font-medium text-[#6b7280]"><span>{label}</span><Icon className={`w-4 h-4 ${color}`} /></div>
-            <div className={`mt-1.5 text-2xl font-bold tabular-nums ${good ? "text-emerald-800" : "text-[#1c3d31]"}`}>{value ?? "—"}</div>
-            <div className={`mt-1 text-xs tabular-nums ${good ? "text-emerald-700 font-medium" : "text-[#6b7280]"}`}>{sub ?? "Đang tải..."}</div>
+            <div className="flex items-center justify-between text-xs font-medium text-[#6b7280]">
+              <span>{label}</span>
+              <Icon className={`w-4 h-4 ${color}`} />
+            </div>
+            <div
+              className={`mt-1.5 text-2xl font-bold tabular-nums ${good ? "text-emerald-800" : "text-[#1c3d31]"}`}
+            >
+              {value ?? "—"}
+            </div>
+            <div
+              className={`mt-1 text-xs tabular-nums ${good ? "text-emerald-700 font-medium" : "text-[#6b7280]"}`}
+            >
+              {sub ?? "Đang tải..."}
+            </div>
           </div>
         ))}
       </div>
 
       <div className={CARD}>
         <div className="flex flex-wrap items-center justify-between gap-2">
-          <h2 className="text-base font-bold text-[#1c3d31]">Công suất phòng &amp; RevPAR theo mùa vụ</h2>
+          <h2 className="text-base font-bold text-[#1c3d31]">
+            Công suất phòng &amp; RevPAR theo mùa vụ
+          </h2>
           <div className="flex flex-wrap gap-3 text-xs">
-            {[["Vía Bà", "#d4af37"], ["Tết", "#e11d48"], ["Lễ 30/04", "#7c3aed"], ["Cuối tuần / Ngày thường", "#1c3d31"]].map(([lbl, color]) => (
-              <span key={lbl} className="inline-flex items-center gap-1.5 text-[#4b5563]"><span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: color }} />{lbl}</span>
+            {[
+              ["Vía Bà", "#d4af37"],
+              ["Tết", "#e11d48"],
+              ["Lễ 30/04", "#7c3aed"],
+              ["Cuối tuần / Ngày thường", "#1c3d31"],
+            ].map(([lbl, color]) => (
+              <span key={lbl} className="inline-flex items-center gap-1.5 text-[#4b5563]">
+                <span className="w-2.5 h-2.5 rounded-sm" style={{ backgroundColor: color }} />
+                {lbl}
+              </span>
             ))}
           </div>
         </div>
@@ -250,10 +652,27 @@ export function AnalyticsSlot() {
         {occ && occ.seasonBreakdown.length > 0 && (
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 pt-3 border-t border-black/5">
             {occ.seasonBreakdown.map((s) => (
-              <div key={s.seasonTag} className="p-3 rounded-xl bg-[#faf8f5] border border-black/5 tabular-nums">
-                <div className="text-xs font-bold truncate" style={{ color: SEASON_COLORS[s.seasonTag] || "#1c3d31" }}>{s.seasonLabel}</div>
-                <div className="mt-1 flex items-baseline justify-between gap-1"><span className="text-base font-bold text-[#1c3d31]">{s.avgOccupancyRatePct}%</span><span className="text-xs font-semibold text-amber-800">{formatCompactVnd(Number(s.avgRevpar))}</span></div>
-                <div className="text-xs text-[#6b7280] mt-0.5">{vi(s.occupiedRoomNights)} đêm phòng</div>
+              <div
+                key={s.seasonTag}
+                className="p-3 rounded-xl bg-[#faf8f5] border border-black/5 tabular-nums"
+              >
+                <div
+                  className="text-xs font-bold truncate"
+                  style={{ color: SEASON_COLORS[s.seasonTag] || "#1c3d31" }}
+                >
+                  {s.seasonLabel}
+                </div>
+                <div className="mt-1 flex items-baseline justify-between gap-1">
+                  <span className="text-base font-bold text-[#1c3d31]">
+                    {s.avgOccupancyRatePct}%
+                  </span>
+                  <span className="text-xs font-semibold text-amber-800">
+                    {formatCompactVnd(Number(s.avgRevpar))}
+                  </span>
+                </div>
+                <div className="text-xs text-[#6b7280] mt-0.5">
+                  {vi(s.occupiedRoomNights)} đêm phòng
+                </div>
               </div>
             ))}
           </div>
@@ -262,15 +681,31 @@ export function AnalyticsSlot() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className={`lg:col-span-7 ${CARD}`}>
-          <div className="flex items-center gap-2"><Globe className="w-5 h-5 text-[#1c3d31]" /><h2 className="text-base font-bold text-[#1c3d31]">Hiệu suất theo 4 phân khu An Giang</h2></div>
-          <ZoneGeoMap zones={zones ?? []} selectedZone={filter.zoneCode} onSelectZone={(z) => toggle("zoneCode", z)} />
+          <div className="flex items-center gap-2">
+            <Globe className="w-5 h-5 text-[#1c3d31]" />
+            <h2 className="text-base font-bold text-[#1c3d31]">
+              Hiệu suất theo 4 phân khu An Giang
+            </h2>
+          </div>
+          <ZoneGeoMap
+            zones={zones ?? []}
+            selectedZone={filter.zoneCode}
+            onSelectZone={(z) => toggle("zoneCode", z)}
+          />
           <div className="grid grid-cols-2 sm:grid-cols-4 gap-2.5">
             {(zones ?? []).map((z) => {
               const on = filter.zoneCode === z.zoneCode;
               return (
-                <button key={z.zoneCode} type="button" onClick={() => toggle("zoneCode", z.zoneCode)} className={`text-left p-3 ${pillCls(on)}`}>
+                <button
+                  key={z.zoneCode}
+                  type="button"
+                  onClick={() => toggle("zoneCode", z.zoneCode)}
+                  className={`text-left p-3 ${pillCls(on)}`}
+                >
                   <div className="text-xs font-bold truncate">{z.zoneName}</div>
-                  <div className={`text-xs mt-0.5 ${on ? "text-[#f0d870]" : "text-[#6b7280]"}`}>{formatCompactVnd(Number(z.gmv))} · {z.occupancyRatePct}%</div>
+                  <div className={`text-xs mt-0.5 ${on ? "text-[#f0d870]" : "text-[#6b7280]"}`}>
+                    {formatCompactVnd(Number(z.gmv))} · {z.occupancyRatePct}%
+                  </div>
                 </button>
               );
             })}
@@ -278,31 +713,75 @@ export function AnalyticsSlot() {
           {filter.zoneCode && (
             <div className="pt-3 border-t border-black/10 space-y-2.5">
               <div className="flex items-center justify-between">
-                <div className="flex items-center gap-1.5 text-xs font-bold text-[#1c3d31]"><Building2 className="w-4 h-4 text-[#d4af37]" /> Chi tiết Homestay — {ZONE_LABELS[filter.zoneCode] || filter.zoneCode}</div>
+                <div className="flex items-center gap-1.5 text-xs font-bold text-[#1c3d31]">
+                  <Building2 className="w-4 h-4 text-[#d4af37]" /> Chi tiết Homestay —{" "}
+                  {ZONE_LABELS[filter.zoneCode] || filter.zoneCode}
+                </div>
                 {drillLoading && <Loader2 className="w-3.5 h-3.5 animate-spin text-[#1c3d31]" />}
               </div>
-              <DataTable dense className="overflow-x-auto" rows={drill} rowKey={(h) => h.homestayId} empty="Chưa có dữ liệu Homestay trong phân khu này." columns={[
-                { head: "Homestay", cell: (h) => <span className="font-medium text-[#1c3d31]">{h.homestayName}</span> },
-                { head: "Phòng", right: true, cell: (h) => h.totalRooms }, { head: "Đơn hoàn tất", right: true, cell: (h) => h.completedBookings },
-                { head: "Doanh số", right: true, cell: (h) => <b>{formatCompactVnd(Number(h.gmv))}</b> },
-                { head: "Đánh giá", right: true, cell: (h) => <span className="text-amber-700 font-semibold">{h.reviewCount > 0 ? `★ ${h.avgRating.toFixed(1)}` : "Chưa ĐG"}</span> },
-              ]} />
+              <DataTable
+                dense
+                className="overflow-x-auto"
+                rows={drill}
+                rowKey={(h) => h.homestayId}
+                empty="Chưa có dữ liệu Homestay trong phân khu này."
+                columns={[
+                  {
+                    head: "Homestay",
+                    cell: (h) => (
+                      <span className="font-medium text-[#1c3d31]">{h.homestayName}</span>
+                    ),
+                  },
+                  { head: "Phòng", right: true, cell: (h) => h.totalRooms },
+                  { head: "Đơn hoàn tất", right: true, cell: (h) => h.completedBookings },
+                  {
+                    head: "Doanh số",
+                    right: true,
+                    cell: (h) => <b>{formatCompactVnd(Number(h.gmv))}</b>,
+                  },
+                  {
+                    head: "Đánh giá",
+                    right: true,
+                    cell: (h) => (
+                      <span className="text-amber-700 font-semibold">
+                        {h.reviewCount > 0 ? `★ ${h.avgRating.toFixed(1)}` : "Chưa ĐG"}
+                      </span>
+                    ),
+                  },
+                ]}
+              />
             </div>
           )}
         </div>
 
         <div className={`lg:col-span-5 ${CARD}`}>
-          <div className="flex items-center gap-2"><Filter className="w-5 h-5 text-[#d4af37]" /><h2 className="text-base font-bold text-[#1c3d31]">Phễu chuyển đổi đặt phòng</h2></div>
+          <div className="flex items-center gap-2">
+            <Filter className="w-5 h-5 text-[#d4af37]" />
+            <h2 className="text-base font-bold text-[#1c3d31]">Phễu chuyển đổi đặt phòng</h2>
+          </div>
           <EChartBox option={funnelOption} height={310} />
           {funnel && funnel.deviceBreakdown.length > 0 && (
             <div className="grid grid-cols-3 gap-2 pt-3 border-t border-black/5">
               {funnel.deviceBreakdown.map((dev) => {
                 const on = filter.deviceType === dev.deviceType;
                 return (
-                  <button key={dev.deviceType} type="button" onClick={() => toggle("deviceType", dev.deviceType)} className={`p-2.5 text-center ${pillCls(on)}`}>
-                    <div className="text-xs font-bold">{DEVICE_LABELS[dev.deviceType] || dev.deviceType}</div>
-                    <div className={`text-xs font-semibold mt-0.5 ${on ? "text-[#f0d870]" : "text-[#374151]"}`}>{vi(dev.uniqueSessions)} phiên</div>
-                    <div className={`text-xs ${on ? "text-emerald-200" : "text-[#6b7280]"}`}>{dev.purchases} đơn</div>
+                  <button
+                    key={dev.deviceType}
+                    type="button"
+                    onClick={() => toggle("deviceType", dev.deviceType)}
+                    className={`p-2.5 text-center ${pillCls(on)}`}
+                  >
+                    <div className="text-xs font-bold">
+                      {DEVICE_LABELS[dev.deviceType] || dev.deviceType}
+                    </div>
+                    <div
+                      className={`text-xs font-semibold mt-0.5 ${on ? "text-[#f0d870]" : "text-[#374151]"}`}
+                    >
+                      {vi(dev.uniqueSessions)} phiên
+                    </div>
+                    <div className={`text-xs ${on ? "text-emerald-200" : "text-[#6b7280]"}`}>
+                      {dev.purchases} đơn
+                    </div>
                   </button>
                 );
               })}
@@ -313,11 +792,22 @@ export function AnalyticsSlot() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className={`lg:col-span-6 ${CARD}`}>
-          <h2 className="text-base font-bold text-[#1c3d31]">Nguồn khách hàng (UTM) &amp; Cơ cấu dòng tiền</h2>
+          <h2 className="text-base font-bold text-[#1c3d31]">
+            Nguồn khách hàng (UTM) &amp; Cơ cấu dòng tiền
+          </h2>
           {funnel && sources.length === 0 ? (
-            <div className="h-[250px] rounded-xl bg-[#faf8f5] border border-dashed border-black/10 flex items-center justify-center p-6 text-center text-xs text-[#6b7280]">Chưa phát sinh dữ liệu nguồn khách hàng trong khoảng thời gian đã chọn.</div>
+            <div className="h-[250px] rounded-xl bg-[#faf8f5] border border-dashed border-black/10 flex items-center justify-center p-6 text-center text-xs text-[#6b7280]">
+              Chưa phát sinh dữ liệu nguồn khách hàng trong khoảng thời gian đã chọn.
+            </div>
           ) : (
-            <EChartBox option={trafficOption} height={250} onChartClick={(p) => { const d = p.data as { utmSource?: string } | undefined; if (d?.utmSource) toggle("utmSource", d.utmSource); }} />
+            <EChartBox
+              option={trafficOption}
+              height={250}
+              onChartClick={(p) => {
+                const d = p.data as { utmSource?: string } | undefined;
+                if (d?.utmSource) toggle("utmSource", d.utmSource);
+              }}
+            />
           )}
           {funnel && (
             <div className="pt-3 border-t border-black/5 space-y-3" data-testid="utm-breakdown">
@@ -325,14 +815,37 @@ export function AnalyticsSlot() {
                 <div key={g.title}>
                   <div className="text-xs font-bold text-[#1c3d31] mb-1.5">{g.title}</div>
                   <DataTable
-                    dense className="max-h-[170px] overflow-auto border border-black/10 rounded-xl" rows={g.rows} rowKey={(r) => r.key} empty={g.empty}
+                    dense
+                    className="max-h-[170px] overflow-auto border border-black/10 rounded-xl"
+                    rows={g.rows}
+                    rowKey={(r) => r.key}
+                    empty={g.empty}
                     onRowClick={g.gmv ? (r) => toggle("utmSource", r.key) : undefined}
-                    rowClass={(r) => (g.gmv ? `cursor-pointer ${filter.utmSource === r.key ? "bg-[#d4af37]/15" : ""}` : "")}
+                    rowClass={(r) =>
+                      g.gmv
+                        ? `cursor-pointer ${filter.utmSource === r.key ? "bg-[#d4af37]/15" : ""}`
+                        : ""
+                    }
                     columns={[
-                      { head: g.head, cell: (r) => <span className="font-medium text-[#1c3d31]">{r.name}</span> },
-                      { head: "Phiên", right: true, cell: (r) => vi(r.uniqueSessions) }, { head: "Lượt xem", right: true, cell: (r) => vi(r.pageViews) },
-                      { head: "Đơn", right: true, cell: (r) => vi(r.purchases) }, { head: "Chuyển đổi", right: true, cell: (r) => `${r.conversionRatePct}%` },
-                      ...(g.gmv ? [{ head: "Doanh số", right: true, cell: (r: UtmRow) => <b>{formatCompactVnd(Number(r.attributedGmv))}</b> }] : []),
+                      {
+                        head: g.head,
+                        cell: (r) => <span className="font-medium text-[#1c3d31]">{r.name}</span>,
+                      },
+                      { head: "Phiên", right: true, cell: (r) => vi(r.uniqueSessions) },
+                      { head: "Lượt xem", right: true, cell: (r) => vi(r.pageViews) },
+                      { head: "Đơn", right: true, cell: (r) => vi(r.purchases) },
+                      { head: "Chuyển đổi", right: true, cell: (r) => `${r.conversionRatePct}%` },
+                      ...(g.gmv
+                        ? [
+                            {
+                              head: "Doanh số",
+                              right: true,
+                              cell: (r: UtmRow) => (
+                                <b>{formatCompactVnd(Number(r.attributedGmv))}</b>
+                              ),
+                            },
+                          ]
+                        : []),
                     ]}
                   />
                 </div>
@@ -341,15 +854,36 @@ export function AnalyticsSlot() {
           )}
           {o && e && escrowSegments.length > 0 && (
             <div className="pt-3 border-t border-black/5 space-y-2.5 tabular-nums">
-              <div className="flex items-center justify-between text-xs"><span className="font-bold text-[#1c3d31]">Tổng thu: {formatCompactVnd(Number(e.totalCollected))}</span><span className="text-xs font-semibold text-emerald-700">Ưu đãi Voucher: -{formatCompactVnd(Number(e.voucherCostTotal))}</span></div>
+              <div className="flex items-center justify-between text-xs">
+                <span className="font-bold text-[#1c3d31]">
+                  Tổng thu: {formatCompactVnd(Number(e.totalCollected))}
+                </span>
+                <span className="text-xs font-semibold text-emerald-700">
+                  Ưu đãi Voucher: -{formatCompactVnd(Number(e.voucherCostTotal))}
+                </span>
+              </div>
               <div className="h-3.5 w-full rounded-full overflow-hidden flex bg-[#f4efeb]">
-                {escrowSegments.map((s) => <div key={s.label} style={{ width: `${s.pct}%`, backgroundColor: s.color }} title={`${s.label}: ${formatCompactVnd(s.value)} (${s.pct}%)`} />)}
+                {escrowSegments.map((s) => (
+                  <div
+                    key={s.label}
+                    style={{ width: `${s.pct}%`, backgroundColor: s.color }}
+                    title={`${s.label}: ${formatCompactVnd(s.value)} (${s.pct}%)`}
+                  />
+                ))}
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
                 {escrowSegments.map((s) => (
                   <div key={s.label} className="flex items-center gap-1.5">
-                    <span className="w-2.5 h-2.5 rounded-sm shrink-0" style={{ backgroundColor: s.color }} />
-                    <div className="min-w-0"><div className="text-[#6b7280] truncate">{s.label}</div><div className="font-bold text-[#1c3d31]">{formatCompactVnd(s.value)} ({s.pct}%)</div></div>
+                    <span
+                      className="w-2.5 h-2.5 rounded-sm shrink-0"
+                      style={{ backgroundColor: s.color }}
+                    />
+                    <div className="min-w-0">
+                      <div className="text-[#6b7280] truncate">{s.label}</div>
+                      <div className="font-bold text-[#1c3d31]">
+                        {formatCompactVnd(s.value)} ({s.pct}%)
+                      </div>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -360,24 +894,85 @@ export function AnalyticsSlot() {
         <div className={`lg:col-span-6 ${CARD}`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-bold text-[#1c3d31]">Giám sát an toàn hệ thống</h2>
-            {security && <span className="px-2.5 py-1 rounded-full bg-rose-50 text-rose-800 text-xs font-semibold border border-rose-200 tabular-nums">Lỗi thanh toán: {security.paymentErrorRatePct}% ({security.paymentFailedCount}/{security.paymentTotalCount})</span>}
+            {security && (
+              <span className="px-2.5 py-1 rounded-full bg-rose-50 text-rose-800 text-xs font-semibold border border-rose-200 tabular-nums">
+                Lỗi thanh toán: {security.paymentErrorRatePct}% ({security.paymentFailedCount}/
+                {security.paymentTotalCount})
+              </span>
+            )}
           </div>
           {security && security.byType.length === 0 ? (
-            <div className="h-[225px] rounded-xl bg-emerald-50/50 border border-dashed border-emerald-200 flex items-center justify-center p-6 text-center text-xs text-emerald-800 font-medium">Hệ thống vận hành an toàn — chưa ghi nhận cảnh báo bất thường trong giai đoạn này.</div>
+            <div className="h-[225px] rounded-xl bg-emerald-50/50 border border-dashed border-emerald-200 flex items-center justify-center p-6 text-center text-xs text-emerald-800 font-medium">
+              Hệ thống vận hành an toàn — chưa ghi nhận cảnh báo bất thường trong giai đoạn này.
+            </div>
           ) : (
-            <EChartBox option={securityOption} height={225} onChartClick={(p) => { const d = p.data as { eventType?: string } | undefined; if (d?.eventType) toggle("securityEventType", d.eventType); }} />
+            <EChartBox
+              option={securityOption}
+              height={225}
+              onChartClick={(p) => {
+                const d = p.data as { eventType?: string } | undefined;
+                if (d?.eventType) toggle("securityEventType", d.eventType);
+              }}
+            />
           )}
           <div className="pt-2 border-t border-black/5 space-y-2">
             <div className="flex items-center justify-between text-xs">
-              <span className="font-bold text-[#1c3d31]">Nhật ký gần nhất ({security?.recentLogs.length ?? 0})</span>
-              {filter.securityEventType && <button type="button" onClick={() => patch({ securityEventType: null })} className="text-xs font-semibold text-rose-700 hover:underline cursor-pointer">Hiện tất cả</button>}
+              <span className="font-bold text-[#1c3d31]">
+                Nhật ký gần nhất ({security?.recentLogs.length ?? 0})
+              </span>
+              {filter.securityEventType && (
+                <button
+                  type="button"
+                  onClick={() => patch({ securityEventType: null })}
+                  className="text-xs font-semibold text-rose-700 hover:underline cursor-pointer"
+                >
+                  Hiện tất cả
+                </button>
+              )}
             </div>
-            <DataTable dense className="max-h-[170px] overflow-auto border border-black/10 rounded-xl" rows={(security?.recentLogs ?? []).slice(0, 12)} empty="Chưa có bản ghi cảnh báo nào." columns={[
-              { head: "Sự kiện", cell: (l) => <span className="font-semibold text-rose-800 whitespace-nowrap">{SECURITY_LABELS[l.eventType] || l.eventType}</span> },
-              { head: "Địa chỉ IP", cell: (l) => <span className="font-mono text-[#374151] whitespace-nowrap">{l.ipAddress}</span> },
-              { head: "Tài nguyên", cell: (l) => <span className="block text-[#4b5563] max-w-[160px] truncate" title={`${l.targetResource} — ${l.detail}`}>{l.targetResource}</span> },
-              { head: "Thời gian", cell: (l) => <span className="text-[#6b7280] whitespace-nowrap">{l.createdAt ? l.createdAt.replace("T", " ").slice(0, 16) : "—"}</span> },
-            ]} />
+            <DataTable
+              dense
+              className="max-h-[170px] overflow-auto border border-black/10 rounded-xl"
+              rows={(security?.recentLogs ?? []).slice(0, 12)}
+              empty="Chưa có bản ghi cảnh báo nào."
+              columns={[
+                {
+                  head: "Sự kiện",
+                  cell: (l) => (
+                    <span className="font-semibold text-rose-800 whitespace-nowrap">
+                      {SECURITY_LABELS[l.eventType] || l.eventType}
+                    </span>
+                  ),
+                },
+                {
+                  head: "Địa chỉ IP",
+                  cell: (l) => (
+                    <span className="font-mono text-[#374151] whitespace-nowrap">
+                      {l.ipAddress}
+                    </span>
+                  ),
+                },
+                {
+                  head: "Tài nguyên",
+                  cell: (l) => (
+                    <span
+                      className="block text-[#4b5563] max-w-[160px] truncate"
+                      title={`${l.targetResource} — ${l.detail}`}
+                    >
+                      {l.targetResource}
+                    </span>
+                  ),
+                },
+                {
+                  head: "Thời gian",
+                  cell: (l) => (
+                    <span className="text-[#6b7280] whitespace-nowrap">
+                      {l.createdAt ? l.createdAt.replace("T", " ").slice(0, 16) : "—"}
+                    </span>
+                  ),
+                },
+              ]}
+            />
           </div>
         </div>
       </div>

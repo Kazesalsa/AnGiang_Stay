@@ -1,2 +1,6 @@
 package com.angiangstay.common.enums;
-public enum PayoutStatus { PENDING, PAID }
+
+public enum PayoutStatus {
+    PENDING,
+    PAID,
+}

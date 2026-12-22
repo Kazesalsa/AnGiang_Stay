@@ -8,14 +8,32 @@ import { ArrowLeft, LogOut } from "lucide-react";
 import { BrandLogo } from "@/components/ui/BrandLogo";
 import { useAuth } from "@/lib/auth-context";
 
-interface PortalNavItem { id: string; label: string; icon: React.ComponentType<{ className?: string }>; badge?: number; }
+interface PortalNavItem {
+  id: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  badge?: number;
+}
 interface PortalShellProps {
-  title: string; roleLabel?: string; headerRight?: React.ReactNode;
-  navItems: PortalNavItem[]; activeTab: string; onTabChange: (id: string) => void; children: React.ReactNode;
+  title: string;
+  roleLabel?: string;
+  headerRight?: React.ReactNode;
+  navItems: PortalNavItem[];
+  activeTab: string;
+  onTabChange: (id: string) => void;
+  children: React.ReactNode;
 }
 const FOOTER_LINK = "flex items-center gap-2 px-2.5 py-2 rounded-lg transition-colors";
 
-export function PortalShell({ title, roleLabel, headerRight, navItems, activeTab, onTabChange, children }: PortalShellProps) {
+export function PortalShell({
+  title,
+  roleLabel,
+  headerRight,
+  navItems,
+  activeTab,
+  onTabChange,
+  children,
+}: PortalShellProps) {
   const { user, logout } = useAuth();
   const router = useRouter();
   return (
@@ -26,20 +44,35 @@ export function PortalShell({ title, roleLabel, headerRight, navItems, activeTab
             <BrandLogo variant="light" layout="horizontal" subtitle={roleLabel} />
           </Link>
         </div>
-        <nav aria-label="Điều hướng quản lý" className="p-3 flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-y-auto flex-1 min-h-0">
+        <nav
+          aria-label="Điều hướng quản lý"
+          className="p-3 flex lg:flex-col gap-1.5 overflow-x-auto lg:overflow-y-auto flex-1 min-h-0"
+        >
           {navItems.map(({ id, label, icon: Icon, badge }) => {
             const active = activeTab === id;
             return (
               <button
-                key={id} type="button" onClick={() => onTabChange(id)}
+                key={id}
+                type="button"
+                onClick={() => onTabChange(id)}
                 className={clsx(
                   "flex items-center justify-between gap-2.5 px-3.5 py-2.5 rounded-xl text-sm font-medium whitespace-nowrap transition-colors duration-150 cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#f0d870]",
-                  active ? "bg-[#d4af37] text-[#122a21] font-semibold" : "text-white/80 hover:bg-white/10 hover:text-white"
+                  active
+                    ? "bg-[#d4af37] text-[#122a21] font-semibold"
+                    : "text-white/80 hover:bg-white/10 hover:text-white",
                 )}
               >
-                <span className="flex items-center gap-2.5"><Icon className="w-4 h-4 shrink-0" /><span>{label}</span></span>
+                <span className="flex items-center gap-2.5">
+                  <Icon className="w-4 h-4 shrink-0" />
+                  <span>{label}</span>
+                </span>
                 {badge != null && badge > 0 && (
-                  <span className={clsx("px-2 py-0.5 rounded-full text-xs font-bold tabular-nums", active ? "bg-[#122a21] text-[#f0d870]" : "bg-[#d4af37] text-[#122a21]")}>
+                  <span
+                    className={clsx(
+                      "px-2 py-0.5 rounded-full text-xs font-bold tabular-nums",
+                      active ? "bg-[#122a21] text-[#f0d870]" : "bg-[#d4af37] text-[#122a21]",
+                    )}
+                  >
                     {badge}
                   </span>
                 )}
@@ -59,11 +92,21 @@ export function PortalShell({ title, roleLabel, headerRight, navItems, activeTab
               </div>
             </div>
           )}
-          <Link href="/" className={`${FOOTER_LINK} text-white/80 hover:text-white hover:bg-white/10`}>
+          <Link
+            href="/"
+            className={`${FOOTER_LINK} text-white/80 hover:text-white hover:bg-white/10`}
+          >
             <ArrowLeft className="w-3.5 h-3.5 shrink-0" /> Về trang khách
           </Link>
           {user && (
-            <button type="button" onClick={async () => { await logout(); router.push("/"); }} className={`${FOOTER_LINK} w-full text-rose-300 hover:bg-rose-500/15 cursor-pointer`}>
+            <button
+              type="button"
+              onClick={async () => {
+                await logout();
+                router.push("/");
+              }}
+              className={`${FOOTER_LINK} w-full text-rose-300 hover:bg-rose-500/15 cursor-pointer`}
+            >
               <LogOut className="w-3.5 h-3.5 shrink-0" /> Đăng xuất
             </button>
           )}

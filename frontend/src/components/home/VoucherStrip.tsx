@@ -8,7 +8,15 @@ import { trackEvent } from "@/lib/tracking";
 import type { Voucher } from "@/types/api";
 
 /** Dải mã ưu đãi dùng chung (Trang chủ & Trải nghiệm): sao chép mã + lưu sessionStorage + toast. */
-export function VoucherStrip({ vouchers, title, Heading = "h2" }: { vouchers: Voucher[]; title: string; Heading?: "h2" | "h3" }) {
+export function VoucherStrip({
+  vouchers,
+  title,
+  Heading = "h2",
+}: {
+  vouchers: Voucher[];
+  title: string;
+  Heading?: "h2" | "h3";
+}) {
   const [toast, setToast] = useState("");
   useEffect(() => {
     if (!toast) return;
@@ -17,7 +25,11 @@ export function VoucherStrip({ vouchers, title, Heading = "h2" }: { vouchers: Vo
   }, [toast]);
 
   const onCopied = (code: string) => {
-    try { window.sessionStorage.setItem("ag_saved_voucher", code); } catch { /* chế độ riêng tư */ }
+    try {
+      window.sessionStorage.setItem("ag_saved_voucher", code);
+    } catch {
+      /* chế độ riêng tư */
+    }
     trackEvent("voucher_copy", { voucherCode: code });
     setToast(`Đã sao chép mã ${code}, dán tại bước thanh toán`);
   };
@@ -31,21 +43,33 @@ export function VoucherStrip({ vouchers, title, Heading = "h2" }: { vouchers: Vo
       </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
         {vouchers.map((v) => (
-          <div key={v.id} className="rounded-2xl border border-dashed border-[#d4af37] bg-[#f4efeb]/60 p-4 flex flex-wrap items-center justify-between gap-3">
+          <div
+            key={v.id}
+            className="rounded-2xl border border-dashed border-[#d4af37] bg-[#f4efeb]/60 p-4 flex flex-wrap items-center justify-between gap-3"
+          >
             <div>
               <div className="font-mono font-bold text-base text-[#1c3d31]">{v.code}</div>
-              <div className="text-xs font-semibold text-[#d4af37] mt-0.5">Giảm {v.discountType === "PERCENT" ? `${v.discountValue}%` : formatVnd(v.discountValue)}</div>
+              <div className="text-xs font-semibold text-[#d4af37] mt-0.5">
+                Giảm{" "}
+                {v.discountType === "PERCENT" ? `${v.discountValue}%` : formatVnd(v.discountValue)}
+              </div>
               <div className="text-xs text-[#6b7280] mt-0.5">Đơn từ {formatVnd(v.minOrder)}</div>
             </div>
             <CopyButton
-              text={v.code} label="Sao chép mã" doneLabel="Đã chép" onCopied={() => onCopied(v.code)}
+              text={v.code}
+              label="Sao chép mã"
+              doneLabel="Đã chép"
+              onCopied={() => onCopied(v.code)}
               className="px-3.5 py-2 rounded-full bg-[#1c3d31] text-white text-xs font-semibold hover:bg-[#122a21] inline-flex items-center gap-1.5 shrink-0 cursor-pointer"
             />
           </div>
         ))}
       </div>
       {toast && (
-        <div role="status" className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[80] max-w-[90vw] rounded-full bg-[#122a21] px-5 py-2.5 text-sm font-medium text-white shadow-2xl">
+        <div
+          role="status"
+          className="fixed bottom-6 left-1/2 -translate-x-1/2 z-[80] max-w-[90vw] rounded-full bg-[#122a21] px-5 py-2.5 text-sm font-medium text-white shadow-2xl"
+        >
           {toast}
         </div>
       )}
