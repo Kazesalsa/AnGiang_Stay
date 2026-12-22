@@ -1,34 +1,13 @@
 package com.angiangstay.common.response;
-
-import lombok.AllArgsConstructor;
-import lombok.Builder;
-import lombok.Data;
-import lombok.NoArgsConstructor;
-import org.springframework.data.domain.Page;
-
 import java.util.List;
-
-@Data
+import lombok.Builder;
+import org.springframework.data.domain.*;
 @Builder
-@NoArgsConstructor
-@AllArgsConstructor
-public class PageResponse<T> {
-
-    private List<T> content;
-    private int page;
-    private int size;
-    private long totalElements;
-    private int totalPages;
-    private boolean last;
-
-    public static <T> PageResponse<T> from(Page<T> pageData) {
-        return PageResponse.<T>builder()
-                .content(pageData.getContent())
-                .page(pageData.getNumber())
-                .size(pageData.getSize())
-                .totalElements(pageData.getTotalElements())
-                .totalPages(pageData.getTotalPages())
-                .last(pageData.isLast())
-                .build();
+public record PageResponse<T>(List<T> content, int page, int size, long totalElements, int totalPages, boolean last) {
+    public static <T> PageResponse<T> from(Page<T> p) {
+        return new PageResponse<>(p.getContent(), p.getNumber(), p.getSize(), p.getTotalElements(), p.getTotalPages(), p.isLast());
+    }
+    public static Pageable pageable(int page, int size, Sort sort) {
+        return PageRequest.of(Math.max(0, page), Math.max(1, Math.min(size, 100)), sort);
     }
 }

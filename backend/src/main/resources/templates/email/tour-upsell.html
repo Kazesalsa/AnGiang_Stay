@@ -1,23 +1,8 @@
-<!DOCTYPE html>
-<html xmlns:th="http://www.thymeleaf.org" lang="vi">
-<head>
-    <meta charset="UTF-8"/>
-    <title>Gợi ý trải nghiệm bản địa An Giang - ThatSon Trails</title>
-</head>
-<body style="font-family: 'Be Vietnam Pro', 'Segoe UI', Tahoma, sans-serif; color: #2c2c2c; line-height: 1.6;">
-    <h2 style="color: #1c3d31;">Khám phá thêm trải nghiệm bản địa gần bạn</h2>
-    <p>Xin chào <strong th:text="${customerName}">Quý khách</strong>,</p>
-    <p>Hy vọng bạn đang có kỳ nghỉ tuyệt vời tại <strong th:text="${homestayName}">Homestay An Giang</strong>.</p>
-    <p>ThatSon Trails gợi ý cho bạn trải nghiệm bản địa nổi bật ngay gần khu vực bạn đang lưu trú:</p>
-    <p>
-        <strong th:text="${suggestedExperienceName}">Tham quan Làng Chăm Châu Giang</strong><br/>
-        <span th:text="${suggestedExperienceDesc}">Trải nghiệm văn hóa đặc sắc và ẩm thực truyền thống địa phương.</span>
-    </p>
-    <p>
-        <a th:href="${exploreUrl}" style="display: inline-block; padding: 10px 18px; background: #1c3d31; color: #f0d870; font-weight: 600; text-decoration: none; border-radius: 999px;">
-            Xem chi tiết trải nghiệm
-        </a>
-    </p>
-    <p>Trân trọng,<br/><strong>Đội ngũ ThatSon Trails</strong></p>
-</body>
-</html>
+<!DOCTYPE html><html xmlns:th="http://www.thymeleaf.org" lang="vi"><head><meta charset="UTF-8"/><title>Gợi ý trải nghiệm bản địa An Giang - ThatSon Trails</title></head>
+<body style="font-family:'Be Vietnam Pro','Segoe UI',Tahoma,sans-serif;color:#2c2c2c;line-height:1.6;">
+<h2 style="color:#1c3d31;">Khám phá thêm trải nghiệm bản địa gần bạn</h2>
+<p>Xin chào <strong th:text="${customerName}">Quý khách</strong>,</p>
+<p>Hy vọng bạn đang có kỳ nghỉ tuyệt vời tại <strong th:text="${homestayName}">Homestay An Giang</strong>. ThatSon Trails gợi ý trải nghiệm bản địa nổi bật gần khu vực bạn đang lưu trú:</p>
+<p><strong th:text="${suggestedExperienceName}">Tham quan Làng Chăm Châu Giang</strong><br/><span th:text="${suggestedExperienceDesc}">Trải nghiệm văn hóa đặc sắc và ẩm thực truyền thống địa phương.</span></p>
+<p><a th:href="${exploreUrl}" style="display:inline-block;padding:10px 18px;background:#1c3d31;color:#f0d870;font-weight:600;text-decoration:none;border-radius:999px;">Xem chi tiết trải nghiệm</a></p>
+<p>Trân trọng,<br/><strong>Đội ngũ ThatSon Trails</strong></p></body></html>

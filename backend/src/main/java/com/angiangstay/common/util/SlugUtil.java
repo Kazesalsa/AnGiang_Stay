@@ -1,50 +1,20 @@
 package com.angiangstay.common.util;
-
 import java.text.Normalizer;
 import java.util.Locale;
 import java.util.function.Predicate;
-
-/**
- * Tiện ích tạo URL slug chuẩn SEO từ tiếng Việt có dấu và tự động xử lý trùng slug (-2, -3...).
- */
 public final class SlugUtil {
-
-    private SlugUtil() {
-    }
-
+    private SlugUtil() { }
     public static String toSlug(String input) {
-        if (input == null || input.isBlank()) {
-            return "";
-        }
-        String replaced = input.replace('đ', 'd').replace('Đ', 'D');
-        String normalized = Normalizer.normalize(replaced, Normalizer.Form.NFD)
-                .replaceAll("\\p{InCombiningDiacriticalMarks}+", "");
-        return normalized
-                .toLowerCase(Locale.ROOT)
-                .replaceAll("[^a-z0-9\\s-]", "")
-                .trim()
-                .replaceAll("[\\s-]+", "-");
+        if (input == null || input.isBlank()) return "";
+        String s = Normalizer.normalize(input.replace('đ', 'd').replace('Đ', 'D'), Normalizer.Form.NFD).replaceAll("\\p{InCombiningDiacriticalMarks}+", "");
+        return s.toLowerCase(Locale.ROOT).replaceAll("[^a-z0-9\\s-]", "").trim().replaceAll("[\\s-]+", "-");
     }
-
-    public static String resolveUniqueSlug(
-            String requestedSlug,
-            String fallbackText,
-            String currentSlug,
-            String defaultSlug,
-            Predicate<String> existsBySlug
-    ) {
-        String baseSlug = toSlug(requestedSlug != null && !requestedSlug.isBlank() ? requestedSlug : fallbackText);
-        if (baseSlug.isBlank()) {
-            baseSlug = defaultSlug;
-        }
-        if (baseSlug.equals(currentSlug)) {
-            return baseSlug;
-        }
-        String candidate = baseSlug;
-        int suffix = 2;
-        while (existsBySlug.test(candidate)) {
-            candidate = baseSlug + "-" + suffix++;
-        }
-        return candidate;
+    public static String resolveUniqueSlug(String req, String fallback, String cur, String def, Predicate<String> exists) {
+        String base = toSlug(req != null && !req.isBlank() ? req : fallback);
+        if (base.isBlank()) base = def;
+        if (base.equals(cur)) return base;
+        String cand = base;
+        for (int i = 2; exists.test(cand); i++) cand = base + "-" + i;
+        return cand;
     }
 }

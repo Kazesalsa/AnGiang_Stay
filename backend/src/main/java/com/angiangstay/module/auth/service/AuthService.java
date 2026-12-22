@@ -1,126 +1,76 @@
 package com.angiangstay.module.auth.service;
-
 import com.angiangstay.common.enums.Role;
-import com.angiangstay.common.exception.BusinessException;
-import com.angiangstay.common.exception.ResourceNotFoundException;
+import com.angiangstay.common.exception.*;
 import com.angiangstay.common.security.JwtService;
-import com.angiangstay.module.auth.dto.*;
+import com.angiangstay.module.auth.dto.AuthDtos.*;
 import com.angiangstay.module.auth.entity.User;
 import com.angiangstay.module.auth.repository.UserRepository;
+import jakarta.annotation.PostConstruct;
+import java.time.*;
+import java.util.*;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
+import org.springframework.data.domain.*;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.crypto.password.PasswordEncoder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-@Service
-@RequiredArgsConstructor
+@Service @RequiredArgsConstructor
 public class AuthService {
-
+    public static final String VN_PHONE_REGEX = "^(0[35789]\\d{8}|02\\d{9})$";
+    private static final int MAX_FAILED_LOGINS = 5, LOCK_MINUTES = 15;
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
-
+    private String dummyHash;
+    @PostConstruct void init() { dummyHash = passwordEncoder.encode("timing-equalizer"); }
+    public static String normalizePhone(String raw) {
+        if (raw == null) return null;
+        String p = raw.replaceAll("[\\s.\\-()]", "");
+        return p.startsWith("+84") ? "0" + p.substring(3) : p.startsWith("84") ? "0" + p.substring(2) : p;
+    }
     @Transactional
-    public AuthResponse register(RegisterRequest request) {
-        String email = request.getEmail().trim().toLowerCase();
-        if (userRepository.existsByEmailIgnoreCase(email)) {
-            throw new BusinessException(HttpStatus.CONFLICT, "EMAIL_ALREADY_EXISTS", "Email đã được sử dụng");
-        }
-
-        Role targetRole = request.getRole() != null ? request.getRole() : Role.CUSTOMER;
-        if (targetRole == Role.ADMIN) {
-            throw new BusinessException(HttpStatus.FORBIDDEN, "FORBIDDEN_ROLE", "Không được phép tự đăng ký vai trò ADMIN");
-        }
-
-        User user = userRepository.save(User.builder()
-                .email(email)
-                .passwordHash(passwordEncoder.encode(request.getPassword()))
-                .fullName(request.getFullName().trim())
-                .phone(request.getPhone().trim())
-                .role(targetRole)
-                .tokenVersion(1)
-                .isLocked(false)
-                .failedLoginCount(0)
-                .build());
-
-        return buildAuthResponse(user);
+    public AuthResponse register(RegisterRequest req) {
+        if (userRepository.existsByEmailIgnoreCase(req.email())) throw new BusinessException(HttpStatus.CONFLICT, "EMAIL_ALREADY_EXISTS", "Email đã được sử dụng", "email");
+        if (userRepository.existsByPhone(req.phone())) throw new BusinessException(HttpStatus.CONFLICT, "PHONE_ALREADY_EXISTS", "Số điện thoại đã được sử dụng", "phone");
+        Role role = req.role() != null ? req.role() : Role.CUSTOMER;
+        if (role == Role.ADMIN) throw new BusinessException(HttpStatus.FORBIDDEN, "FORBIDDEN_ROLE", "Không được phép tự đăng ký vai trò ADMIN");
+        return authResponse(userRepository.save(User.builder().email(req.email()).passwordHash(passwordEncoder.encode(req.password()))
+                .fullName(req.fullName()).phone(req.phone()).role(role).build()));
     }
-
+    @Transactional(noRollbackFor = BusinessException.class)
+    public AuthResponse login(LoginRequest req) {
+        User u = userRepository.findByEmailIgnoreCase(req.email().trim().toLowerCase(Locale.ROOT)).orElse(null);
+        if (u == null) { passwordEncoder.matches(req.password(), dummyHash); throw invalidCreds(); }
+        LocalDateTime now = LocalDateTime.now();
+        if (Boolean.TRUE.equals(u.getIsLocked())) throw new BusinessException(HttpStatus.LOCKED, "ACCOUNT_LOCKED", "Tài khoản đã bị quản trị viên khóa");
+        if (u.getLockedUntil() != null) {
+            if (u.getLockedUntil().isAfter(now))
+                throw new BusinessException(HttpStatus.LOCKED, "ACCOUNT_LOCKED", "Tài khoản tạm khóa do đăng nhập sai nhiều lần, vui lòng thử lại sau " + (Duration.between(now, u.getLockedUntil()).toMinutes() + 1) + " phút");
+            u.setFailedLoginCount(0); u.setLockedUntil(null);
+        }
+        if (!passwordEncoder.matches(req.password(), u.getPasswordHash())) {
+            int failed = u.getFailedLoginCount() + 1; u.setFailedLoginCount(failed);
+            if (failed >= MAX_FAILED_LOGINS) { u.setLockedUntil(now.plusMinutes(LOCK_MINUTES)); userRepository.save(u); throw new BusinessException(HttpStatus.LOCKED, "ACCOUNT_LOCKED", "Tài khoản tạm khóa " + LOCK_MINUTES + " phút do đăng nhập sai nhiều lần"); }
+            userRepository.save(u); throw invalidCreds();
+        }
+        if (u.getFailedLoginCount() > 0 || u.getLockedUntil() != null) { u.setFailedLoginCount(0); u.setLockedUntil(null); userRepository.save(u); }
+        return authResponse(u);
+    }
+    @Transactional public void logout(Long id) { userRepository.findById(id).ifPresent(u -> u.setTokenVersion(u.getTokenVersion() + 1)); }
+    @Transactional(readOnly = true) public UserProfileResponse getProfile(Long id) { return UserProfileResponse.from(findUser(id)); }
     @Transactional(readOnly = true)
-    public AuthResponse login(LoginRequest request) {
-        String email = request.getEmail().trim().toLowerCase();
-        User user = userRepository.findByEmailIgnoreCase(email)
-                .orElseThrow(() -> new BusinessException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS",
-                        "Email hoặc mật khẩu không chính xác"));
-
-        if (Boolean.TRUE.equals(user.getIsLocked())) {
-            throw new BusinessException(HttpStatus.LOCKED, "ACCOUNT_LOCKED", "Tài khoản đã bị quản trị viên khóa");
-        }
-        if (!passwordEncoder.matches(request.getPassword(), user.getPasswordHash())) {
-            throw new BusinessException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS",
-                    "Email hoặc mật khẩu không chính xác");
-        }
-
-        return buildAuthResponse(user);
+    public Page<UserProfileResponse> listUsers(Role role, Boolean locked, String kw, Pageable p) {
+        String pat = kw != null && !kw.isBlank() ? "%" + kw.trim().toLowerCase(Locale.ROOT) + "%" : "%";
+        return userRepository.searchAdminUsers(role != null ? List.of(role) : List.of(Role.values()), locked != null ? List.of(locked) : List.of(true, false), pat, p).map(UserProfileResponse::from);
     }
-
     @Transactional
-    public void logout(Long userId) {
-        if (userId == null) {
-            return;
-        }
-        userRepository.findById(userId).ifPresent(user -> {
-            user.setTokenVersion(user.getTokenVersion() + 1);
-            userRepository.save(user);
-        });
+    public UserProfileResponse setAccountLocked(Long targetId, Long adminId, boolean locked) {
+        if (locked && targetId.equals(adminId)) throw new BusinessException("CANNOT_LOCK_SELF", "Không thể tự khóa tài khoản của chính mình");
+        User u = findUser(targetId); u.setIsLocked(locked);
+        if (locked) u.setTokenVersion(u.getTokenVersion() + 1); else { u.setLockedUntil(null); u.setFailedLoginCount(0); }
+        return UserProfileResponse.from(u);
     }
-
-    @Transactional(readOnly = true)
-    public UserProfileResponse getProfile(Long userId) {
-        return UserProfileResponse.from(findUserOrThrow(userId));
-    }
-
-    @Transactional(readOnly = true)
-    public Page<UserProfileResponse> listUsers(Role role, Boolean locked, String keyword, Pageable pageable) {
-        java.util.List<Role> roles = role != null
-                ? java.util.List.of(role)
-                : java.util.List.of(Role.values());
-        java.util.List<Boolean> lockStates = locked != null
-                ? java.util.List.of(locked)
-                : java.util.List.of(Boolean.TRUE, Boolean.FALSE);
-        String kwPattern = (keyword != null && !keyword.isBlank())
-                ? "%" + keyword.trim().toLowerCase(java.util.Locale.ROOT) + "%"
-                : "%";
-        return userRepository.searchAdminUsers(roles, lockStates, kwPattern, pageable)
-                .map(UserProfileResponse::from);
-    }
-
-    @Transactional
-    public UserProfileResponse setAccountLocked(Long targetUserId, Long adminId, boolean locked) {
-        if (locked && targetUserId.equals(adminId)) {
-            throw new BusinessException("CANNOT_LOCK_SELF", "Không thể tự khóa tài khoản của chính mình");
-        }
-        User target = findUserOrThrow(targetUserId);
-        target.setIsLocked(locked);
-        if (locked) {
-            target.setTokenVersion(target.getTokenVersion() + 1);
-        }
-        return UserProfileResponse.from(userRepository.save(target));
-    }
-
-    private User findUserOrThrow(Long userId) {
-        return userRepository.findById(userId)
-                .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng id=" + userId));
-    }
-
-    private AuthResponse buildAuthResponse(User user) {
-        return AuthResponse.builder()
-                .user(UserProfileResponse.from(user))
-                .accessToken(jwtService.generateToken(user))
-                .expiresInMs(jwtService.getExpirationMs())
-                .build();
-    }
+    private User findUser(Long id) { return userRepository.findById(id).orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy người dùng id=" + id)); }
+    private static BusinessException invalidCreds() { return new BusinessException(HttpStatus.UNAUTHORIZED, "INVALID_CREDENTIALS", "Email hoặc mật khẩu không chính xác"); }
+    private AuthResponse authResponse(User u) { return new AuthResponse(UserProfileResponse.from(u), jwtService.generateToken(u), jwtService.getExpirationMs()); }
 }
