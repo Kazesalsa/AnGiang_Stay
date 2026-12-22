@@ -1,9 +1,13 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import clsx from "clsx";
 import {
+  BedDouble,
   CalendarCheck,
   CheckCircle2,
+  ExternalLink,
   FileText,
   Home,
   Loader2,
@@ -11,14 +15,19 @@ import {
   Pencil,
   Plus,
   Unlock,
+  Users,
   Wallet,
+  ZoomIn,
 } from "lucide-react";
 import { EContractModal } from "@/components/booking/EContractModal";
+import { RoomCalendar } from "@/components/homestay/RoomCalendar";
 import { HomestayForm } from "@/components/portal/HostHomestayForm";
 import { HostRoomPanel } from "@/components/portal/HostRoomPanel";
 import {
+  chipBtnClass,
   DataTable,
   FeedbackBanner,
+  Field,
   GuardCard,
   PAYOUT_TYPE_LABELS,
   SearchBox,
@@ -27,6 +36,8 @@ import {
   type Column,
 } from "@/components/portal/PortalKit";
 import { PortalShell } from "@/components/portal/PortalShell";
+import { DateFieldVi } from "@/components/ui/DateFieldVi";
+import { ImageLightbox } from "@/components/ui/ImageLightbox";
 import { Pagination } from "@/components/ui/Pagination";
 import {
   ApprovalStatusBadge,
@@ -35,7 +46,8 @@ import {
 } from "@/components/ui/StatusBadge";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
-import { formatDateTimeVi, formatDateVi, formatVnd, toIsoDate } from "@/lib/format";
+import { addDays, formatDateTimeVi, formatDateVi, formatVnd, toIsoDate } from "@/lib/format";
+import { getHomestayGallery, getHomestayImage, handleImageFallback } from "@/lib/media";
 import type {
   Booking,
   BookingStatus,
@@ -74,10 +86,32 @@ const FALLBACK_ZONES: Zone[] = [
     centerLng: 105.435,
   },
 ];
+const LOCK_REASON_PRESETS = [
+  "Khách vãng lai",
+  "Bảo trì phòng",
+  "Gia đình sử dụng",
+  "Nghỉ lễ",
+] as const;
+
 const CARD = "bg-white rounded-2xl border border-black/5 shadow-sm";
 const BTN_LIGHT =
-  "px-3.5 py-1.5 rounded-full bg-[#f4efeb] text-xs font-semibold text-[#1c3d31] hover:bg-[#1c3d31] hover:text-white transition-colors cursor-pointer";
-const LOCK_INPUT = "rounded-xl border border-black/15 px-3 py-2";
+  "px-3 py-1.5 rounded-full bg-[#f4efeb] text-xs font-semibold text-[#1c3d31] hover:bg-[#1c3d31] hover:text-white transition-colors cursor-pointer";
+const LOCK_INPUT = "w-full rounded-xl border border-black/15 px-3 py-2 bg-white";
+
+function getLockDatePresets(): { label: string; startDate: string; endDate: string }[] {
+  const now = new Date();
+  const today = toIsoDate(now);
+  const tomorrow = addDays(today, 1);
+  const day = now.getDay(); // 0=CN, 6=T7
+  const weekendStart = day === 0 ? today : addDays(today, 6 - day);
+  const weekendEnd = day === 0 ? today : addDays(weekendStart, 1);
+  return [
+    { label: "Hôm nay", startDate: today, endDate: today },
+    { label: "Ngày mai", startDate: tomorrow, endDate: tomorrow },
+    { label: "Cuối tuần này", startDate: weekendStart, endDate: weekendEnd },
+    { label: "3 ngày tới", startDate: today, endDate: addDays(today, 2) },
+  ];
+}
 
 export default function HostPortalPage() {
   const { user, loading: authLoading } = useAuth();
@@ -88,6 +122,11 @@ export default function HostPortalPage() {
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState<string | null>(null);
   const [contract, setContract] = useState<Booking | null>(null);
+  const [lightbox, setLightbox] = useState<{
+    images: string[];
+    index: number;
+    title: string;
+  } | null>(null);
   const [zones, setZones] = useState<Zone[]>(FALLBACK_ZONES);
   const [homestays, setHomestays] = useState<HomestaySummary[]>([]);
   const [detail, setDetail] = useState<HomestayDetail | null>(null);
@@ -100,8 +139,11 @@ export default function HostPortalPage() {
     roomId: "",
     startDate: toIsoDate(new Date()),
     endDate: toIsoDate(new Date()),
-    reason: "Bảo trì phòng / Khách vãng lai",
+    reason: "Khách vãng lai",
   });
+  const [pickingLockEnd, setPickingLockEnd] = useState(false);
+  const [selectedLockedDate, setSelectedLockedDate] = useState<string | null>(null);
+  const [calendarRefreshKey, setCalendarRefreshKey] = useState(0);
 
   const [bStatus, setBStatus] = useState("CONFIRMED");
   const [bSearch, setBSearch] = useState("");
@@ -260,11 +302,17 @@ export default function HostPortalPage() {
     try {
       selectedId.current = id;
       setEditing(null);
+      setSelectedLockedDate(null);
+      setPickingLockEnd(false);
       setDetail(await api.host.homestayDetail(id));
       roomRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
     } catch (err) {
       fail(err, "Không tải được chi tiết Homestay.");
     }
+  };
+  const openHomestayPhotos = (h: HomestaySummary) => {
+    const imgs = getHomestayGallery(h);
+    if (imgs.length > 0) setLightbox({ images: imgs, index: 0, title: h.name });
   };
   const reloadAfterRooms = useCallback(async () => {
     await refreshHomestays();
@@ -311,6 +359,32 @@ export default function HostPortalPage() {
 
   const rooms =
     detail?.roomTypes.flatMap((rt) => rt.rooms.map((r) => ({ ...r, typeName: rt.name }))) ?? [];
+  const selectedLockRoom =
+    rooms.find((r) => String(r.id) === lock.roomId) ??
+    rooms.find((r) => r.isActive) ??
+    rooms[0] ??
+    null;
+  const selectedLockRoomId = selectedLockRoom?.id ?? null;
+  const todayIso = toIsoDate(new Date());
+  const datePresets = getLockDatePresets();
+  const unlockTargetDate = selectedLockedDate || lock.startDate;
+
+  const handleSelectAvailableDay = (day: string) => {
+    setSelectedLockedDate(null);
+    if (!pickingLockEnd || day < lock.startDate) {
+      setLock((p) => ({ ...p, startDate: day, endDate: day }));
+      setPickingLockEnd(true);
+    } else {
+      setLock((p) => ({ ...p, endDate: day }));
+      setPickingLockEnd(false);
+    }
+  };
+  const handleSelectLockedDay = (day: string) => {
+    setSelectedLockedDate(day);
+    setPickingLockEnd(false);
+    setLock((p) => ({ ...p, startDate: day, endDate: day }));
+  };
+
   const payoutColumns: Column<Payout>[] = [
     {
       head: "Mã đơn",
@@ -485,37 +559,98 @@ export default function HostPortalPage() {
                 thêm hạng phòng và phòng.
               </div>
             )}
-            {homestays.map((h) => (
-              <div
-                key={h.id}
-                className={`${CARD} p-5 flex items-center justify-between gap-3 ${detail?.id === h.id ? "ring-2 ring-[#d4af37]/60" : ""}`}
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2 flex-wrap">
-                    <span className="font-serif font-bold text-[#1c3d31]">{h.name}</span>
-                    <ApprovalStatusBadge status={h.approvalStatus} />
+            {homestays.map((h) => {
+              const isSelected = detail?.id === h.id;
+              const isEditing = editing?.id === h.id;
+              const galleryCount = getHomestayGallery(h).length;
+              return (
+                <div
+                  key={h.id}
+                  className={clsx(
+                    CARD,
+                    "p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 transition-all",
+                    isSelected && "ring-2 ring-[#d4af37] bg-[#fffdf7] border-[#d4af37]/40",
+                  )}
+                >
+                  <div className="flex items-center gap-3.5 min-w-0">
+                    <button
+                      type="button"
+                      onClick={() => openHomestayPhotos(h)}
+                      aria-label={`Xem bộ ảnh ${h.name}`}
+                      className="relative group w-20 h-16 rounded-xl overflow-hidden shrink-0 border border-black/10 cursor-pointer bg-stone-100"
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={getHomestayImage(h)}
+                        alt={h.name}
+                        loading="lazy"
+                        onError={handleImageFallback}
+                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                      />
+                      <span className="absolute inset-0 bg-black/0 group-hover:bg-black/35 transition-colors flex items-center justify-center">
+                        <ZoomIn className="w-4 h-4 text-white opacity-0 group-hover:opacity-100 transition-opacity drop-shadow" />
+                      </span>
+                      {galleryCount > 1 && (
+                        <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-black/65 text-white text-[9px] font-semibold tabular-nums">
+                          {galleryCount} ảnh
+                        </span>
+                      )}
+                    </button>
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="font-serif font-bold text-[#1c3d31] truncate">
+                          {h.name}
+                        </span>
+                        <ApprovalStatusBadge status={h.approvalStatus} />
+                      </div>
+                      <p className="text-xs text-[#6b7280] mt-1">
+                        {h.zoneName} • {h.totalActiveRooms} phòng • Giá từ{" "}
+                        {formatVnd(h.minBasePrice)}
+                      </p>
+                    </div>
                   </div>
-                  <p className="text-xs text-[#6b7280] mt-1">
-                    {h.zoneName} • {h.totalActiveRooms} phòng • Giá từ {formatVnd(h.minBasePrice)}
-                  </p>
+                  <div className="flex flex-wrap gap-1.5 shrink-0">
+                    <button
+                      type="button"
+                      aria-pressed={isSelected}
+                      onClick={() => selectHomestay(h.id)}
+                      className={clsx(
+                        "px-3 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer",
+                        isSelected
+                          ? "bg-[#1c3d31] text-[#f0d870] shadow-xs"
+                          : "bg-[#f4efeb] text-[#1c3d31] hover:bg-[#1c3d31] hover:text-white",
+                      )}
+                    >
+                      Quản lý phòng
+                    </button>
+                    <button
+                      type="button"
+                      aria-pressed={isEditing}
+                      onClick={() => {
+                        setEditing(h);
+                        setFormKey((k) => k + 1);
+                      }}
+                      className={clsx(
+                        "px-3 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1",
+                        isEditing
+                          ? "bg-[#d4af37] text-[#122a21]"
+                          : "bg-[#f4efeb] text-[#1c3d31] hover:bg-[#1c3d31] hover:text-white",
+                      )}
+                    >
+                      <Pencil className="w-3 h-3" /> Sửa
+                    </button>
+                    <Link
+                      href={`/homestays/${h.slug}`}
+                      target="_blank"
+                      rel="noopener noreferrer"
+                      className={`${BTN_LIGHT} inline-flex items-center gap-1`}
+                    >
+                      <ExternalLink className="w-3 h-3" /> Xem trang
+                    </Link>
+                  </div>
                 </div>
-                <div className="flex gap-2 shrink-0">
-                  <button type="button" onClick={() => selectHomestay(h.id)} className={BTN_LIGHT}>
-                    Xem phòng
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditing(h);
-                      setFormKey((k) => k + 1);
-                    }}
-                    className={`${BTN_LIGHT} inline-flex items-center gap-1`}
-                  >
-                    <Pencil className="w-3 h-3" /> Sửa
-                  </button>
-                </div>
-              </div>
-            ))}
+              );
+            })}
             <div ref={roomRef}>
               {detail && (
                 <HostRoomPanel
@@ -529,20 +664,25 @@ export default function HostPortalPage() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
-                if (lock.roomId)
+                if (selectedLockRoomId)
                   act(
                     "lock",
                     () =>
-                      api.host.lockRoom(Number(lock.roomId), {
+                      api.host.lockRoom(selectedLockRoomId, {
                         startDate: lock.startDate,
                         endDate: lock.endDate,
                         reason: lock.reason.trim(),
                       }),
-                    "Đã khóa lịch phòng thành công.",
+                    `Đã khóa lịch phòng ${selectedLockRoom?.roomCode ?? ""} (${formatDateVi(lock.startDate)} → ${formatDateVi(lock.endDate)}).`,
                     "Khóa lịch thất bại.",
+                    () => {
+                      setPickingLockEnd(false);
+                      setSelectedLockedDate(null);
+                      setCalendarRefreshKey((k) => k + 1);
+                    },
                   );
               }}
-              className={`${CARD} p-5 space-y-3`}
+              className={`${CARD} p-5 space-y-4 text-xs`}
             >
               <div className="flex items-center gap-2">
                 <Lock className="w-4 h-4 text-[#d4af37]" />
@@ -550,64 +690,239 @@ export default function HostPortalPage() {
                   Khóa / Mở Khóa Lịch Phòng (Tránh Trùng Khách Vãng Lai)
                 </h3>
               </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
-                <select
-                  required
-                  value={lock.roomId}
-                  onChange={(e) => setLock({ ...lock, roomId: e.target.value })}
-                  className={LOCK_INPUT}
-                >
-                  <option value="">Chọn phòng cần khóa...</option>
-                  {rooms.map((r) => (
-                    <option key={r.id} value={r.id}>
-                      {detail?.name} — {r.roomCode} ({r.typeName})
-                    </option>
-                  ))}
-                </select>
-                <input
-                  type="text"
-                  required
-                  placeholder="Lý do khóa lịch"
-                  value={lock.reason}
-                  onChange={(e) => setLock({ ...lock, reason: e.target.value })}
-                  className={LOCK_INPUT}
-                />
-                <input
-                  type="date"
-                  required
-                  value={lock.startDate}
-                  onChange={(e) => setLock({ ...lock, startDate: e.target.value })}
-                  className={LOCK_INPUT}
-                />
-                <input
-                  type="date"
-                  value={lock.endDate}
-                  onChange={(e) => setLock({ ...lock, endDate: e.target.value })}
-                  className={LOCK_INPUT}
-                />
+
+              <div className="space-y-2.5">
+                <div className="flex items-center gap-1.5 font-semibold text-[#1c3d31]">
+                  <BedDouble className="w-4 h-4 text-[#d4af37]" />
+                  <span>Chọn phòng theo Hạng phòng{detail ? ` — ${detail.name}` : ""}</span>
+                </div>
+                {rooms.length === 0 ? (
+                  <p className="rounded-xl bg-[#faf8f5] border border-dashed border-black/15 px-3 py-3 text-[#6b7280]">
+                    Chưa có phòng nào trong Homestay đang chọn. Hãy thêm ít nhất 1 phòng ở trên để
+                    xem lịch và khóa ngày.
+                  </p>
+                ) : (
+                  <div className="space-y-2.5">
+                    {detail?.roomTypes.map((rt) => (
+                      <div
+                        key={rt.id}
+                        className="rounded-2xl border border-black/10 p-4 bg-[#f4efeb]/40 space-y-2.5"
+                      >
+                        <div className="flex flex-wrap items-center justify-between gap-2">
+                          <div>
+                            <div className="font-serif text-sm font-bold text-[#1c3d31]">
+                              {rt.name}
+                            </div>
+                            <div className="text-[11px] text-[#6b7280] flex items-center gap-1.5 mt-0.5">
+                              <Users className="w-3 h-3" /> Tối đa {rt.maxGuests} khách
+                            </div>
+                          </div>
+                          <div className="text-right">
+                            <span className="text-sm font-bold text-[#1c3d31]">
+                              {formatVnd(rt.basePrice)}
+                            </span>
+                            <span className="text-[11px] text-[#6b7280]"> / đêm</span>
+                          </div>
+                        </div>
+                        <div
+                          className="flex flex-wrap gap-2 pt-0.5"
+                          role="group"
+                          aria-label={`Chọn phòng thuộc ${rt.name}`}
+                        >
+                          {rt.rooms.length === 0 ? (
+                            <span className="text-[11px] text-[#6b7280]">
+                              Chưa có phòng vật lý trong hạng phòng này.
+                            </span>
+                          ) : (
+                            rt.rooms.map((room) => {
+                              const active = selectedLockRoomId === room.id;
+                              return (
+                                <button
+                                  key={room.id}
+                                  type="button"
+                                  aria-pressed={active}
+                                  onClick={() => {
+                                    setLock((p) => ({ ...p, roomId: String(room.id) }));
+                                    setSelectedLockedDate(null);
+                                    setPickingLockEnd(false);
+                                  }}
+                                  className={clsx(
+                                    "px-3.5 py-2 rounded-xl text-xs font-semibold border transition-all cursor-pointer inline-flex items-center gap-1.5",
+                                    active
+                                      ? "bg-[#1c3d31] text-[#f0d870] border-[#1c3d31] shadow-sm"
+                                      : room.isActive
+                                        ? "bg-white text-[#1c3d31] border-emerald-300 hover:border-[#1c3d31]"
+                                        : "bg-stone-100 text-stone-500 border-stone-200 hover:border-stone-400",
+                                  )}
+                                >
+                                  <CheckCircle2 className="w-3.5 h-3.5" />
+                                  Phòng {room.roomCode}
+                                  {!room.isActive && " (Tạm ngưng)"}
+                                </button>
+                              );
+                            })
+                          )}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+                )}
               </div>
-              <div className="flex gap-2">
+
+              {selectedLockRoom && (
+                <div className="space-y-1.5">
+                  <RoomCalendar
+                    roomId={selectedLockRoom.id}
+                    roomLabel={`${selectedLockRoom.roomCode} (${selectedLockRoom.typeName})`}
+                    checkIn={lock.startDate}
+                    checkOut={lock.endDate}
+                    allowLockedClick
+                    rangeInclusive
+                    selectedLockedDate={selectedLockedDate ?? undefined}
+                    refreshKey={calendarRefreshKey}
+                    onSelectDate={handleSelectAvailableDay}
+                    onSelectLockedDate={handleSelectLockedDay}
+                  />
+                  <p className="text-[11px] text-[#6b7280] px-1">
+                    {selectedLockedDate
+                      ? `Đang chọn ngày đã khóa ${formatDateVi(selectedLockedDate)} — nhấn nút "Mở khóa ngày ${formatDateVi(selectedLockedDate)}" bên dưới để mở lại phòng.`
+                      : pickingLockEnd
+                        ? `Đã chọn ngày bắt đầu ${formatDateVi(lock.startDate)} — nhấn thêm ngày kết thúc trên lịch hoặc nhấn "Khóa ngày chọn" để khóa 1 ngày.`
+                        : "Chạm ô màu xanh (Còn trống) để chọn khoảng ngày cần khóa, hoặc chạm ô màu xám (Đã khóa) để mở khóa nhanh."}
+                  </p>
+                </div>
+              )}
+
+              <div className="space-y-2.5">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="font-semibold text-[#374151]">Chọn nhanh khoảng ngày</span>
+                  <div className="flex flex-wrap gap-1.5" role="group" aria-label="Chọn nhanh ngày">
+                    {datePresets.map((p) => {
+                      const active =
+                        !selectedLockedDate &&
+                        lock.startDate === p.startDate &&
+                        lock.endDate === p.endDate;
+                      return (
+                        <button
+                          key={p.label}
+                          type="button"
+                          aria-pressed={active}
+                          onClick={() => {
+                            setSelectedLockedDate(null);
+                            setPickingLockEnd(false);
+                            setLock((prev) => ({
+                              ...prev,
+                              startDate: p.startDate,
+                              endDate: p.endDate,
+                            }));
+                          }}
+                          className={chipBtnClass(active)}
+                        >
+                          {p.label}
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <DateFieldVi
+                    id="host-lock-start"
+                    label="Từ ngày"
+                    variant="card"
+                    min={todayIso}
+                    value={lock.startDate}
+                    onChange={(nextStart) => {
+                      if (!nextStart) return;
+                      setSelectedLockedDate(null);
+                      setPickingLockEnd(false);
+                      setLock((p) => ({
+                        ...p,
+                        startDate: nextStart,
+                        endDate: p.endDate && p.endDate >= nextStart ? p.endDate : nextStart,
+                      }));
+                    }}
+                  />
+                  <DateFieldVi
+                    id="host-lock-end"
+                    label="Đến ngày"
+                    variant="card"
+                    min={lock.startDate || todayIso}
+                    value={lock.endDate}
+                    onChange={(nextEnd) => {
+                      if (!nextEnd) return;
+                      setSelectedLockedDate(null);
+                      setPickingLockEnd(false);
+                      setLock((p) => ({
+                        ...p,
+                        endDate: nextEnd < p.startDate ? p.startDate : nextEnd,
+                      }));
+                    }}
+                  />
+                </div>
+              </div>
+
+              <div className="space-y-1.5">
+                <Field label="Lý do khóa lịch">
+                  <input
+                    type="text"
+                    required
+                    placeholder="Lý do khóa lịch"
+                    value={lock.reason}
+                    onChange={(e) => setLock({ ...lock, reason: e.target.value })}
+                    className={LOCK_INPUT}
+                  />
+                </Field>
+                <div className="flex flex-wrap gap-1.5" role="group" aria-label="Chọn nhanh lý do">
+                  {LOCK_REASON_PRESETS.map((reason) => {
+                    const active = lock.reason.trim() === reason;
+                    return (
+                      <button
+                        key={reason}
+                        type="button"
+                        aria-pressed={active}
+                        onClick={() => setLock((p) => ({ ...p, reason }))}
+                        className={chipBtnClass(active)}
+                      >
+                        {reason}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2 pt-1">
                 <button
                   type="submit"
-                  disabled={!!busy}
+                  disabled={!!busy || !selectedLockRoomId || !lock.startDate}
                   className="ag-btn-forest px-4 py-2 text-xs inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
                 >
                   <Lock className="w-3.5 h-3.5" /> Khóa ngày chọn
                 </button>
                 <button
                   type="button"
-                  disabled={!!busy || !lock.roomId || !lock.startDate}
-                  onClick={() =>
+                  disabled={!!busy || !selectedLockRoomId || !unlockTargetDate}
+                  onClick={() => {
+                    if (!selectedLockRoomId || !unlockTargetDate) return;
+                    const target = unlockTargetDate;
                     act(
                       "unlock",
-                      () => api.host.unlockRoom(Number(lock.roomId), lock.startDate),
-                      `Đã mở khóa ngày ${lock.startDate}.`,
+                      () => api.host.unlockRoom(selectedLockRoomId, target),
+                      `Đã mở khóa ngày ${formatDateVi(target)}.`,
                       "Mở khóa thất bại.",
-                    )
-                  }
-                  className="px-4 py-2 rounded-full border border-black/15 text-xs font-semibold text-[#1c3d31] hover:bg-[#f4efeb] inline-flex items-center gap-1 cursor-pointer disabled:opacity-60"
+                      () => {
+                        setSelectedLockedDate(null);
+                        setCalendarRefreshKey((k) => k + 1);
+                      },
+                    );
+                  }}
+                  className={clsx(
+                    "px-4 py-2 rounded-full text-xs font-semibold inline-flex items-center gap-1 cursor-pointer transition-colors disabled:opacity-60",
+                    selectedLockedDate
+                      ? "ag-btn-gold"
+                      : "border border-black/15 text-[#1c3d31] hover:bg-[#f4efeb]",
+                  )}
                 >
-                  <Unlock className="w-3.5 h-3.5" /> Mở khóa ngày bắt đầu
+                  <Unlock className="w-3.5 h-3.5" /> Mở khóa ngày {formatDateVi(unlockTargetDate)}
                 </button>
               </div>
             </form>
@@ -677,6 +992,13 @@ export default function HostPortalPage() {
         </div>
       )}
       <EContractModal booking={contract} onClose={() => setContract(null)} />
+      <ImageLightbox
+        images={lightbox?.images ?? []}
+        index={lightbox ? lightbox.index : null}
+        onClose={() => setLightbox(null)}
+        onChangeIndex={(next) => setLightbox((prev) => (prev ? { ...prev, index: next } : null))}
+        title={lightbox?.title}
+      />
     </PortalShell>
   );
 }

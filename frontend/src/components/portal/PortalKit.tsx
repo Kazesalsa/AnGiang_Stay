@@ -247,6 +247,38 @@ export function Field({
   );
 }
 
+/** Nhóm trường dạng div (dùng cho tập nút bấm để tránh lồng nhiều button bên trong <label>). */
+export function FieldGroup({
+  label,
+  action,
+  children,
+  className,
+}: {
+  label: string;
+  action?: React.ReactNode;
+  children: React.ReactNode;
+  className?: string;
+}) {
+  return (
+    <div className={clsx("block", className)}>
+      <div className="flex items-center justify-between gap-2 mb-1.5">
+        <span className="font-semibold text-[#374151]">{label}</span>
+        {action}
+      </div>
+      {children}
+    </div>
+  );
+}
+
+/** Style chuẩn cho nút chọn nhanh dạng chip/pill trong Portal. */
+export const chipBtnClass = (active: boolean) =>
+  clsx(
+    "px-2.5 py-1 rounded-full border text-[11px] font-semibold transition-colors cursor-pointer inline-flex items-center gap-1",
+    active
+      ? "bg-[#1c3d31] text-[#f0d870] border-[#1c3d31] shadow-xs"
+      : "bg-[#f4efeb] text-[#1c3d31] border-black/10 hover:border-[#1c3d31]/40 hover:bg-[#ebe4dd]",
+  );
+
 export function GuardCard({
   title,
   text,

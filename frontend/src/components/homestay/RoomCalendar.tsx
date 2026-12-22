@@ -27,12 +27,22 @@ export function RoomCalendar({
   checkIn,
   checkOut,
   onSelectDate,
+  allowLockedClick = false,
+  rangeInclusive = false,
+  selectedLockedDate,
+  refreshKey,
+  onSelectLockedDate,
 }: {
   roomId: number | null;
   roomLabel?: string;
   checkIn?: string;
   checkOut?: string;
   onSelectDate?: (isoDate: string) => void;
+  allowLockedClick?: boolean;
+  rangeInclusive?: boolean;
+  selectedLockedDate?: string;
+  refreshKey?: number;
+  onSelectLockedDate?: (isoDate: string) => void;
 }) {
   const [days, setDays] = useState<RoomCalendarDay[]>([]);
   const [loading, setLoading] = useState(false);
@@ -54,7 +64,7 @@ export function RoomCalendar({
     fetchCalendar();
     const timer = setInterval(fetchCalendar, 25000);
     return () => clearInterval(timer);
-  }, [fetchCalendar]);
+  }, [fetchCalendar, refreshKey]);
 
   if (!roomId)
     return (
@@ -95,21 +105,50 @@ export function RoomCalendar({
       ) : (
         <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
           {days.map((day) => {
-            const inRange = checkIn && checkOut && day.date >= checkIn && day.date < checkOut;
+            const isAvailable = day.status === "AVAILABLE";
+            const isLockedClickable = allowLockedClick && day.status === "LOCKED";
+            const clickable = isAvailable || isLockedClickable;
+            const isSelectedLocked = Boolean(
+              selectedLockedDate && day.date === selectedLockedDate && day.status === "LOCKED",
+            );
+            const inRange = Boolean(
+              !selectedLockedDate &&
+                checkIn &&
+                checkOut &&
+                day.date >= checkIn &&
+                (rangeInclusive ? day.date <= checkOut : day.date < checkOut),
+            );
+            const isEdge =
+              !selectedLockedDate && (day.date === checkIn || day.date === checkOut);
             const [, mm, dd] = day.date.split("-");
             return (
               <button
                 key={day.date}
                 type="button"
-                disabled={day.status !== "AVAILABLE"}
-                onClick={() => day.status === "AVAILABLE" && onSelectDate?.(day.date)}
+                disabled={!clickable}
+                aria-pressed={isSelectedLocked || isEdge}
+                title={day.lockReason ? `Đã khóa: ${day.lockReason}` : undefined}
+                onClick={() => {
+                  if (isAvailable) onSelectDate?.(day.date);
+                  else if (isLockedClickable) onSelectLockedDate?.(day.date);
+                }}
                 className={clsx(
                   "rounded-xl border px-2 py-2.5 text-center transition-all text-xs font-semibold",
-                  day.date === checkIn || day.date === checkOut
-                    ? "bg-[#1c3d31] text-[#f0d870] border-[#1c3d31] font-bold shadow-sm"
-                    : inRange
-                      ? "bg-[#d4af37]/25 text-[#122a21] border-[#d4af37]"
-                      : STATUS_STYLE[day.status],
+                  isSelectedLocked
+                    ? "bg-stone-700 text-[#f0d870] border-[#1c3d31] ring-2 ring-[#d4af37] font-bold shadow-sm cursor-pointer"
+                    : isEdge
+                      ? clsx(
+                          "bg-[#1c3d31] text-[#f0d870] border-[#1c3d31] font-bold shadow-sm",
+                          clickable && "cursor-pointer",
+                        )
+                      : inRange
+                        ? clsx(
+                            "bg-[#d4af37]/25 text-[#122a21] border-[#d4af37]",
+                            clickable && "cursor-pointer",
+                          )
+                        : isLockedClickable
+                          ? "bg-stone-200 text-stone-700 border-stone-300 hover:border-[#1c3d31] cursor-pointer"
+                          : STATUS_STYLE[day.status],
                 )}
               >
                 {dd}/{mm}

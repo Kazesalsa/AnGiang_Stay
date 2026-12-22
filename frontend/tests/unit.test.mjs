@@ -178,3 +178,103 @@ test("LeafletMap escapeHtml, media.ts 15 ảnh thật, Tracking SDK 5 sự kiệ
     "tracking",
   );
 });
+
+test("Host UI chọn nút nhanh: Zone cards, thư viện ảnh + ImageLightbox, Room presets, Lock pills", () => {
+  const form = read("components/portal/HostHomestayForm.tsx");
+  assert.doesNotMatch(form, /<select\b/);
+  hasAll(
+    form,
+    [
+      "bg-[#1c3d31] text-[#f0d870] border-[#1c3d31]",
+      "Đặt lại tâm phân khu",
+      "Chọn từ thư viện",
+      "Nhập URL",
+      "HOMESTAY_PHOTO_PRESETS",
+      "Ảnh bìa",
+      "ImageLightbox",
+    ],
+    "HostHomestayForm button UI",
+  );
+
+  const roomPanel = read("components/portal/HostRoomPanel.tsx");
+  assert.doesNotMatch(roomPanel, /type="checkbox"/);
+  hasAll(
+    roomPanel,
+    [
+      "Phòng Đôi Tiêu Chuẩn",
+      "Phòng Deluxe View Núi",
+      "Bungalow Vườn Xoài",
+      "Phòng Gia Đình",
+      "Nhà Sàn Bản Địa",
+      "450k",
+      "650k",
+      "850k",
+      "1.2tr",
+      "1.6tr",
+      "2.2tr",
+      "Wi-Fi",
+      "Điều hòa",
+      "Ban công",
+      "View núi",
+      "Bữa sáng",
+      "Bãi đỗ xe",
+      "Bếp riêng",
+      "Máy nước nóng",
+      "Hồ bơi",
+      "Sân vườn",
+      "BBQ",
+      "P101",
+      "P102",
+      "P201",
+      "BG01",
+      "VIP1",
+      "Hoạt động",
+      "Tạm ngưng",
+    ],
+    "HostRoomPanel button UI",
+  );
+
+  const host = read("app/host/page.tsx");
+  assert.doesNotMatch(host, /<select\b/);
+  hasAll(
+    host,
+    [
+      "getHomestayImage",
+      "getHomestayGallery",
+      "ImageLightbox",
+      "RoomCalendar",
+      "DateFieldVi",
+      "allowLockedClick",
+      "rangeInclusive",
+      "selectedLockedDate",
+      "refreshKey",
+      "onSelectLockedDate",
+      "Quản lý phòng",
+      "Xem trang",
+      'rel="noopener noreferrer"',
+      "Hôm nay",
+      "Ngày mai",
+      "Cuối tuần này",
+      "3 ngày tới",
+      "Khách vãng lai",
+      "Bảo trì phòng",
+      "Gia đình sử dụng",
+      "Nghỉ lễ",
+      "Mở khóa ngày",
+    ],
+    "HostPortalPage button UI, Booking-style RoomCalendar & lightbox",
+  );
+
+  const cal = read("components/homestay/RoomCalendar.tsx");
+  hasAll(
+    cal,
+    [
+      "allowLockedClick",
+      "rangeInclusive",
+      "selectedLockedDate",
+      "refreshKey",
+      "onSelectLockedDate",
+    ],
+    "RoomCalendar optional host props",
+  );
+});
