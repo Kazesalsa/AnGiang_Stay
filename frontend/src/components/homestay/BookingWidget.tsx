@@ -394,7 +394,7 @@ export function BookingWidget({
             <input
               type="text"
               aria-label="Mã giảm giá"
-              placeholder="Nhập hoặc chọn mã bên dưới"
+              placeholder="Nhập mã ưu đãi"
               value={voucherCode}
               onChange={(e) => {
                 setVoucherCode(e.target.value);

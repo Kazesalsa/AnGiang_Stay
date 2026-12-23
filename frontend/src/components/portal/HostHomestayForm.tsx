@@ -2,20 +2,9 @@
 
 import React, { useState } from "react";
 import clsx from "clsx";
-import { Check, ImageIcon, Link2, MapPin, RotateCcw, Star, X, ZoomIn } from "lucide-react";
-import {
-  chipBtnClass,
-  Field,
-  FieldGroup,
-  INPUT_CLS,
-  safeImageUrl,
-} from "@/components/portal/PortalKit";
+import { ImageIcon, MapPin, RotateCcw, X, ZoomIn } from "lucide-react";
+import { Field, FieldGroup, INPUT_CLS, safeImageUrl } from "@/components/portal/PortalKit";
 import { ImageLightbox } from "@/components/ui/ImageLightbox";
-import {
-  HOMESTAY_PHOTO_PRESETS,
-  handleImageFallback,
-  type HomestayPhotoPreset,
-} from "@/lib/media";
 import type { HomestayInput, HomestaySummary, Zone } from "@/types/api";
 
 interface Props {
@@ -26,15 +15,6 @@ interface Props {
   onCancel?: () => void;
 }
 
-const FALLBACK_PHOTO_PRESETS: readonly HomestayPhotoPreset[] = [
-  { url: "/images/homestays/hs-01-nui-sam-retreat.jpg", label: "Núi Sam Retreat" },
-  { url: "/images/homestays/hs-06-tra-su-green-retreat.jpg", label: "Rừng Tràm Trà Sư" },
-  { url: "/images/homestays/hs-10-ta-pa-ricefield.jpg", label: "Cánh Đồng Tà Pạ" },
-  { url: "/images/homestays/hs-13-ong-ho-orchard.jpg", label: "Vườn Cù Lao Ông Hổ" },
-  { url: "/images/homestays/hs-cabin-aframe-tinh-bien.jpg", label: "Cabin A-Frame" },
-  { url: "/images/homestays/hs-room-nui-sam-canopy.jpg", label: "Phòng Núi Sam" },
-];
-
 const MAX_GALLERY = 12;
 const lines = (s: string) =>
   s
@@ -44,7 +24,7 @@ const lines = (s: string) =>
     .slice(0, MAX_GALLERY);
 const fixed = (n: number) => String(Number(n.toFixed(4)));
 
-/** Form Tạo / Sửa Homestay: chọn phân khu bằng thẻ nút, thư viện ảnh 1 chạm + xem ảnh phóng to. */
+/** Form Tạo / Sửa Homestay: chọn phân khu bằng thẻ nút, ảnh URL + xem ảnh phóng to. */
 export function HomestayForm({ zones, initial, submitting, onSubmit, onCancel }: Props) {
   const z0 = zones.find((z) => z.id === initial?.zoneId) ?? zones[0];
   const [f, setF] = useState({
@@ -57,7 +37,6 @@ export function HomestayForm({ zones, initial, submitting, onSubmit, onCancel }:
     thumbnailUrl: initial?.thumbnailUrl ?? "",
     gallery: (initial?.galleryUrls ?? []).join("\n"),
   });
-  const [photoMode, setPhotoMode] = useState<"library" | "url">("library");
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
 
   const bind = (k: keyof typeof f) => ({
@@ -83,45 +62,10 @@ export function HomestayForm({ zones, initial, submitting, onSubmit, onCancel }:
     }));
   };
 
-  const presets =
-    HOMESTAY_PHOTO_PRESETS && HOMESTAY_PHOTO_PRESETS.length > 0
-      ? HOMESTAY_PHOTO_PRESETS
-      : FALLBACK_PHOTO_PRESETS;
-
   const thumb = f.thumbnailUrl.trim();
   const gallery = lines(f.gallery);
   const invalidUrl = [thumb, ...gallery].some((u) => u && !safeImageUrl(u));
   const previews = Array.from(new Set([thumb, ...gallery].map(safeImageUrl).filter(Boolean)));
-
-  const toggleGalleryPhoto = (url: string) => {
-    setF((p) => {
-      const curThumb = p.thumbnailUrl.trim();
-      const curGallery = lines(p.gallery);
-      const inGallery = curGallery.includes(url);
-      if (inGallery || curThumb === url) {
-        const nextGallery = curGallery.filter((x) => x !== url);
-        const nextThumb = curThumb === url ? (nextGallery[0] ?? "") : curThumb;
-        return { ...p, thumbnailUrl: nextThumb, gallery: nextGallery.join("\n") };
-      }
-      if (curGallery.length >= MAX_GALLERY) return p;
-      const nextGallery = [...curGallery, url];
-      return {
-        ...p,
-        thumbnailUrl: curThumb || url,
-        gallery: nextGallery.join("\n"),
-      };
-    });
-  };
-
-  const setCoverPhoto = (url: string) => {
-    setF((p) => {
-      const curGallery = lines(p.gallery);
-      const nextGallery = curGallery.includes(url)
-        ? curGallery
-        : [url, ...curGallery].slice(0, MAX_GALLERY);
-      return { ...p, thumbnailUrl: url, gallery: nextGallery.join("\n") };
-    });
-  };
 
   const removePreviewPhoto = (url: string) => {
     setF((p) => {
@@ -220,9 +164,6 @@ export function HomestayForm({ zones, initial, submitting, onSubmit, onCancel }:
               <input required type="number" step="0.0001" {...bind("lng")} className={INPUT_CLS} />
             </Field>
           </div>
-          <p className="text-[11px] text-[#6b7280]">
-            Tọa độ tự điền theo tâm phân khu, bạn vẫn có thể chỉnh tay theo vị trí thực tế.
-          </p>
         </div>
 
         <Field label="Địa chỉ">
@@ -245,123 +186,24 @@ export function HomestayForm({ zones, initial, submitting, onSubmit, onCancel }:
           />
         </Field>
 
-        <FieldGroup
-          label="Ảnh đại diện & Bộ ảnh Gallery"
-          action={
-            <div className="inline-flex rounded-full bg-[#f4efeb] p-0.5 gap-0.5">
-              <button
-                type="button"
-                aria-pressed={photoMode === "library"}
-                onClick={() => setPhotoMode("library")}
-                className={chipBtnClass(photoMode === "library")}
-              >
-                <ImageIcon className="w-3 h-3" /> Chọn từ thư viện
-              </button>
-              <button
-                type="button"
-                aria-pressed={photoMode === "url"}
-                onClick={() => setPhotoMode("url")}
-                className={chipBtnClass(photoMode === "url")}
-              >
-                <Link2 className="w-3 h-3" /> Nhập URL
-              </button>
-            </div>
-          }
-        >
-          {photoMode === "library" ? (
-            <div className="rounded-xl border border-black/10 bg-[#faf8f5] p-2.5 space-y-2">
-              <div className="flex items-center justify-between gap-2 text-[11px] text-[#6b7280]">
-                <span>
-                  Chạm ảnh để thêm/bỏ khỏi Gallery • Chạm nút <strong>Ảnh bìa</strong> để đặt ảnh
-                  đại diện
-                </span>
-                <span className="font-semibold text-[#1c3d31] shrink-0 tabular-nums">
-                  {previews.length}/{MAX_GALLERY} ảnh
-                </span>
-              </div>
-              <div className="grid grid-cols-3 gap-2 max-h-60 overflow-y-auto pr-1">
-                {presets.map((p) => {
-                  const isCover = thumb === p.url;
-                  const isSelected = isCover || gallery.includes(p.url);
-                  return (
-                    <div
-                      key={p.url}
-                      className={clsx(
-                        "relative rounded-xl overflow-hidden border transition-all bg-white",
-                        isSelected
-                          ? "ring-2 ring-[#d4af37] border-[#d4af37] shadow-xs"
-                          : "border-black/10 hover:border-[#1c3d31]/40",
-                      )}
-                    >
-                      <button
-                        type="button"
-                        aria-pressed={isSelected}
-                        onClick={() => toggleGalleryPhoto(p.url)}
-                        className="block w-full text-left cursor-pointer group"
-                      >
-                        <div className="relative aspect-[4/3] w-full overflow-hidden bg-stone-100">
-                          {/* eslint-disable-next-line @next/next/no-img-element */}
-                          <img
-                            src={p.url}
-                            alt={p.label}
-                            loading="lazy"
-                            onError={handleImageFallback}
-                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                          />
-                          {isSelected && (
-                            <span
-                              aria-label="Đã chọn vào Gallery"
-                              className="absolute top-1.5 right-1.5 w-5 h-5 rounded-full bg-[#d4af37] text-[#122a21] flex items-center justify-center shadow"
-                            >
-                              <Check className="w-3 h-3 stroke-[3]" />
-                            </span>
-                          )}
-                        </div>
-                        <div className="px-1.5 py-1 text-[10px] font-medium text-[#1c3d31] truncate">
-                          {p.label}
-                        </div>
-                      </button>
-                      <button
-                        type="button"
-                        aria-pressed={isCover}
-                        aria-label={`Đặt ${p.label} làm Ảnh bìa`}
-                        onClick={() => setCoverPhoto(p.url)}
-                        className={clsx(
-                          "absolute top-1.5 left-1.5 px-1.5 py-0.5 rounded-full text-[10px] font-bold inline-flex items-center gap-0.5 shadow cursor-pointer transition-colors",
-                          isCover
-                            ? "bg-[#1c3d31] text-[#f0d870]"
-                            : "bg-black/60 text-white hover:bg-[#1c3d31] hover:text-[#f0d870]",
-                        )}
-                      >
-                        <Star className={clsx("w-2.5 h-2.5", isCover && "fill-[#f0d870]")} />
-                        Ảnh bìa
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-          ) : (
-            <div className="space-y-2.5">
-              <Field label="Ảnh đại diện (URL)">
-                <input
-                  type="text"
-                  placeholder="https://... hoặc /images/..."
-                  {...bind("thumbnailUrl")}
-                  className={INPUT_CLS}
-                />
-              </Field>
-              <Field label="Bộ ảnh Gallery (mỗi dòng một URL, tối đa 12)">
-                <textarea
-                  rows={3}
-                  placeholder={"https://.../phong-1.jpg\nhttps://.../vuon.jpg"}
-                  {...bind("gallery")}
-                  className={`${INPUT_CLS} font-mono`}
-                />
-              </Field>
-            </div>
-          )}
-        </FieldGroup>
+        <div className="space-y-2.5">
+          <Field label="Ảnh đại diện (URL)">
+            <input
+              type="text"
+              placeholder="https://... hoặc /images/..."
+              {...bind("thumbnailUrl")}
+              className={INPUT_CLS}
+            />
+          </Field>
+          <Field label="Bộ ảnh Gallery">
+            <textarea
+              rows={3}
+              placeholder={"https://.../phong-1.jpg\nhttps://.../vuon.jpg"}
+              {...bind("gallery")}
+              className={`${INPUT_CLS} font-mono`}
+            />
+          </Field>
+        </div>
 
         {invalidUrl && (
           <p className="text-rose-700 font-medium">
@@ -374,14 +216,9 @@ export function HomestayForm({ zones, initial, submitting, onSubmit, onCancel }:
             <span className="inline-flex items-center gap-1.5">
               <ImageIcon className="w-3.5 h-3.5" /> Xem trước ({previews.length} ảnh)
             </span>
-            {previews.length > 0 && (
-              <span className="text-[10px]">Nhấn ảnh để xem phóng to</span>
-            )}
           </div>
           {previews.length === 0 ? (
-            <p className="text-[11px] text-[#6b7280] py-2 text-center">
-              Chưa chọn ảnh nào. Chọn ảnh từ thư viện hoặc nhập URL ở trên.
-            </p>
+            <p className="text-[11px] text-[#6b7280] py-2 text-center">Chưa chọn ảnh nào.</p>
           ) : (
             <div className="grid grid-cols-4 gap-2">
               {previews.map((u, i) => {

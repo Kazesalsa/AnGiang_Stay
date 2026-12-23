@@ -141,7 +141,6 @@ function RegisterForm() {
         />
         <Field
           label="Số điện thoại"
-          hint="VD: 0901234567, +84901234567"
           type="tel"
           autoComplete="tel"
           placeholder="0901234567"
@@ -149,7 +148,6 @@ function RegisterForm() {
         />
         <PasswordField
           label="Mật khẩu"
-          hint="Tối thiểu 8 ký tự"
           autoComplete="new-password"
           placeholder="Nhập tối thiểu 8 ký tự"
           {...bind("password")}

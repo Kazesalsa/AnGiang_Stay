@@ -903,7 +903,7 @@ export function AnalyticsSlot() {
           </div>
           {security && security.byType.length === 0 ? (
             <div className="h-[225px] rounded-xl bg-emerald-50/50 border border-dashed border-emerald-200 flex items-center justify-center p-6 text-center text-xs text-emerald-800 font-medium">
-              Hệ thống vận hành an toàn — chưa ghi nhận cảnh báo bất thường trong giai đoạn này.
+              Không có cảnh báo bất thường.
             </div>
           ) : (
             <EChartBox

@@ -2,7 +2,7 @@
 
 import React, { useState } from "react";
 import clsx from "clsx";
-import { BedDouble, Check, Info, Pencil, Plus, Trash2 } from "lucide-react";
+import { BedDouble, Check, Pencil, Plus, Trash2 } from "lucide-react";
 import {
   chipBtnClass,
   Field,
@@ -109,7 +109,6 @@ export function HostRoomPanel({
   const [rt, setRt] = useState<RtForm | null>(null);
   const [room, setRoom] = useState<RoomForm | null>(null);
   const [busy, setBusy] = useState(false);
-  const totalRooms = detail.roomTypes.reduce((s, t) => s + t.rooms.length, 0);
 
   const exec = async (fn: () => Promise<unknown>, ok: string, fail: string) => {
     if (busy) return false;
@@ -143,7 +142,7 @@ export function HostRoomPanel({
     const ok = await exec(
       () =>
         rt.id ? api.host.updateRoomType(rt.id, body) : api.host.createRoomType(detail.id, body),
-      rt.id ? "Đã cập nhật hạng phòng." : "Đã thêm hạng phòng. Hãy thêm ít nhất 1 phòng vật lý.",
+      rt.id ? "Đã cập nhật hạng phòng." : "Đã thêm hạng phòng.",
       "Lưu hạng phòng thất bại.",
     );
     if (ok) setRt(null);
@@ -184,16 +183,6 @@ export function HostRoomPanel({
           <Plus className="w-3.5 h-3.5" /> Thêm hạng phòng
         </button>
       </div>
-      {totalRooms === 0 && (
-        <div className="flex gap-2 rounded-xl bg-amber-50 border border-amber-200 p-3 text-xs text-amber-900">
-          <Info className="w-4 h-4 shrink-0 mt-0.5" />
-          <span>
-            {detail.roomTypes.length === 0
-              ? "Bước tiếp theo: thêm ít nhất 1 hạng phòng và 1 phòng vật lý. Homestay chỉ hiển thị cho khách sau khi có phòng và được Admin duyệt."
-              : "Hạng phòng đã có — hãy thêm ít nhất 1 phòng vật lý (mã phòng) để khách có thể đặt."}
-          </span>
-        </div>
-      )}
       {rt && (
         <form
           onSubmit={saveRt}
@@ -292,7 +281,7 @@ export function HostRoomPanel({
               <input
                 value={rt.amenities}
                 onChange={(e) => setRt({ ...rt, amenities: e.target.value })}
-                placeholder="Chọn nút bên dưới hoặc nhập thêm, cách nhau bởi dấu phẩy..."
+                placeholder="Wi-Fi, Điều hòa, Ban công..."
                 className={`${INPUT_CLS} bg-white`}
               />
             </Field>
@@ -490,7 +479,7 @@ export function HostRoomPanel({
               </form>
             )}
             {t.rooms.length === 0 ? (
-              <p className="text-xs text-[#6b7280]">Chưa có phòng vật lý nào trong hạng phòng này.</p>
+              <p className="text-xs text-[#6b7280]">Chưa có phòng nào.</p>
             ) : (
               <div className="flex flex-wrap gap-2">
                 {t.rooms.map((r) => (

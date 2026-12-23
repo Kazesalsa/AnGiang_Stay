@@ -125,49 +125,6 @@ const PHOTOS = [
   "/images/homestays/hs-room-nui-sam-canopy.jpg",
   "/images/homestays/hs-room-wood-tri-ton.jpg",
 ];
-
-const PHOTO_PRESET_LABELS: readonly string[] = [
-  "Núi Sam Retreat — Châu Đốc",
-  "Mộc Miên Ven Sông — Châu Đốc",
-  "Châu Giang Ven Sông",
-  "Biệt Thự Mộc Viên",
-  "Nhà Gỗ Sam Sơn — Núi Sam",
-  "Rừng Tràm Trà Sư Retreat",
-  "Mây Ngàn Lodge — Núi Cấm",
-  "An Hảo Farmstay — Tịnh Biên",
-  "Thất Sơn Green Haven",
-  "Cánh Đồng Lúa Tà Pạ — Tri Tôn",
-  "Hoàng Hôn Thốt Nốt — Tri Tôn",
-  "Di Sản Phum Sóc — Tri Tôn",
-  "Vườn Cây Cù Lao Ông Hổ",
-  "Nhà Bến Phà Sông Hậu",
-  "Boutique Đô Thị Long Xuyên",
-  "Cabin Chữ A — Tịnh Biên",
-  "Sân Lửa Trại — Tịnh Biên",
-  "Sàn Gỗ Đêm Núi Cấm",
-  "Phòng Ăn Cửa Sổ Gỗ",
-  "Mặt Tiền Phố Châu Đốc",
-  "Bếp Ấm Cúng — Long Xuyên",
-  "Phòng Khách Phong Cách Mộc",
-  "Không Gian Sinh Hoạt Châu Đốc",
-  "Phòng Khách Marina Long Xuyên",
-  "Phòng Gạch Mộc — Tri Tôn",
-  "Phòng Ban Công Châu Đốc",
-  "Phòng Đôi Châu Đốc",
-  "Phòng Góc Sáng — Long Xuyên",
-  "Phòng Giường Màn Núi Sam",
-  "Phòng Gỗ Ấm — Tri Tôn",
-];
-
-export interface HomestayPhotoPreset {
-  url: string;
-  label: string;
-}
-
-export const HOMESTAY_PHOTO_PRESETS: readonly HomestayPhotoPreset[] = PHOTOS.map((url, idx) => ({
-  url,
-  label: PHOTO_PRESET_LABELS[idx] ?? `Ảnh homestay #${idx + 1}`,
-}));
 const LEGACY_HOMESTAYS: [string, string, number[]][] = [
   ["victoria-nui-sam-lodge-chau-doc", "Vĩnh Đông 1, Phường Núi Sam, TP. Châu Đốc", [28, 9, 4, 22]],
   [

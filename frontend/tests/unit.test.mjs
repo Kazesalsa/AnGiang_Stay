@@ -179,17 +179,15 @@ test("LeafletMap escapeHtml, media.ts 15 ảnh thật, Tracking SDK 5 sự kiệ
   );
 });
 
-test("Host UI chọn nút nhanh: Zone cards, thư viện ảnh + ImageLightbox, Room presets, Lock pills", () => {
+test("Host UI chọn nút nhanh: Zone cards, ImageLightbox, Room presets, Lock pills", () => {
   const form = read("components/portal/HostHomestayForm.tsx");
   assert.doesNotMatch(form, /<select\b/);
+  assert.doesNotMatch(form, /Chọn từ thư viện/);
   hasAll(
     form,
     [
       "bg-[#1c3d31] text-[#f0d870] border-[#1c3d31]",
       "Đặt lại tâm phân khu",
-      "Chọn từ thư viện",
-      "Nhập URL",
-      "HOMESTAY_PHOTO_PRESETS",
       "Ảnh bìa",
       "ImageLightbox",
     ],

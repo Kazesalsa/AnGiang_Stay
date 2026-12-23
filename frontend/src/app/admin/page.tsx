@@ -14,7 +14,6 @@ import {
   MapPin,
   Megaphone,
   Search,
-  Sparkles,
   Trash2,
   Unlock,
   Users,
@@ -587,7 +586,7 @@ function AdminPortalContent() {
       return (
         <GuardCard
           title="Yêu cầu quyền Quản trị viên"
-          text="Vui lòng đăng nhập bằng tài khoản Quản trị viên để xem báo cáo và vận hành hệ thống."
+          text="Vui lòng đăng nhập bằng tài khoản Quản trị viên."
           links={[{ href: "/login?redirect=/admin", label: "Đăng nhập Quản trị", primary: true }]}
         />
       );
@@ -631,12 +630,9 @@ function AdminPortalContent() {
           {loading ? (
             <TableSkeleton rows={5} />
           ) : rows.length === 0 ? (
-            <div className="bg-white rounded-2xl p-10 text-center border border-black/10 space-y-2">
+            <div className="bg-white rounded-2xl p-10 text-center border border-black/10">
               <p className="text-sm font-semibold text-[#1c3d31]">
-                Không có Homestay nào khớp với bộ lọc hiện tại
-              </p>
-              <p className="text-xs text-[#6b7280]">
-                Thử chuyển sang trạng thái khác hoặc xóa từ khóa tìm kiếm.
+                Không có Homestay nào khớp bộ lọc
               </p>
             </div>
           ) : (
@@ -943,12 +939,6 @@ function AdminPortalContent() {
                 Đã chọn {blogForm.ids.length}/{MAX_TAGS}
               </span>
             </div>
-            {suggestedZone && (
-              <p className="text-xs text-[#1c3d31] bg-[#d4af37]/15 border border-[#d4af37]/30 rounded-lg px-3 py-1.5 flex items-center gap-1.5">
-                <Sparkles className="w-3.5 h-3.5 text-[#b58f1a] shrink-0" /> Tự động xếp ưu tiên
-                Homestay thuộc khu vực <strong>{suggestedZone.label}</strong>
-              </p>
-            )}
             {selected.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
                 {selected.map((hs) => (

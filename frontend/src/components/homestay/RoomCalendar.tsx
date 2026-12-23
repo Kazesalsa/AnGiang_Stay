@@ -68,9 +68,7 @@ export function RoomCalendar({
 
   if (!roomId)
     return (
-      <div className="p-5 rounded-2xl bg-[#f4efeb] text-sm text-[#6b7280]">
-        Chọn một phòng để xem lịch trống.
-      </div>
+      <div className="p-5 rounded-2xl bg-[#f4efeb] text-sm text-[#6b7280]">Chưa chọn phòng.</div>
     );
 
   return (

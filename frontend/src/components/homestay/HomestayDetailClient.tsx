@@ -132,9 +132,7 @@ function ReviewsSection({ homestay }: { homestay: HomestayDetail }) {
       }
     >
       {reviews.length === 0 ? (
-        <p className="text-sm text-[#6b7280]">
-          Chưa có đánh giá nào — đánh giá chỉ được gửi từ khách đã lưu trú và hoàn tất đơn thực tế.
-        </p>
+        <p className="text-sm text-[#6b7280]">Chưa có đánh giá nào.</p>
       ) : (
         <>
           <div className="space-y-4">

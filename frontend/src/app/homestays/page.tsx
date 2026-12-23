@@ -350,10 +350,7 @@ function HomestaysContent() {
           ) : items.length === 0 ? (
             <div className="bg-white rounded-2xl p-12 text-center border border-black/5 shadow-sm">
               <p className="font-serif text-xl font-bold text-[#1c3d31]">
-                Không tìm thấy Homestay nào phù hợp khoảng lọc đã chọn
-              </p>
-              <p className="text-sm text-[#6b7280] mt-2">
-                Hãy thử đổi khoảng giá mỗi đêm, phân khu hoặc chọn ngày nhận – trả phòng khác.
+                Không tìm thấy Homestay nào phù hợp
               </p>
               <button
                 type="button"

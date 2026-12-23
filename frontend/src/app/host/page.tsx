@@ -324,7 +324,7 @@ export default function HostPortalPage() {
       <div className="min-h-screen bg-[#f4efeb] flex items-center justify-center p-4">
         <div className="bg-white rounded-2xl p-10 flex flex-col items-center gap-2 shadow-sm">
           <Loader2 className="w-7 h-7 animate-spin text-[#1c3d31]" />
-          <span className="text-xs text-[#6b7280]">Đang xác thực quyền Chủ Homestay (HOST)...</span>
+          <span className="text-xs text-[#6b7280]">Đang tải...</span>
         </div>
       </div>
     );
@@ -334,14 +334,12 @@ export default function HostPortalPage() {
       user?.role === "ADMIN"
         ? {
             title: "Bạn đang dùng tài khoản Quản trị viên",
-            text: "Cổng này chỉ dành cho Chủ Homestay. Vui lòng chuyển sang trang Quản trị để duyệt Homestay, giải ngân và xem thống kê toàn hệ thống.",
+            text: "Cổng này chỉ dành cho Chủ Homestay.",
             links: [{ href: "/admin", label: "Đi tới trang Quản trị", primary: true }, home],
           }
         : {
-            title: "Khu vực dành cho Chủ Homestay (HOST)",
-            text: user
-              ? "Tài khoản khách hàng chưa có quyền Chủ Homestay. Đăng ký tài khoản Chủ Homestay để đăng Homestay, thêm phòng và nhận đối soát."
-              : "Vui lòng đăng nhập bằng tài khoản Chủ Homestay để quản lý phòng, Check-in/Check-out và đối soát 85/15.",
+            title: "Khu vực dành cho Chủ Homestay",
+            text: "Cần tài khoản Chủ Homestay để truy cập.",
             links: [
               ...(!user
                 ? [{ href: "/login?redirect=/host", label: "Đăng nhập", primary: true }]
@@ -555,8 +553,7 @@ export default function HostPortalPage() {
             </h2>
             {homestays.length === 0 && (
               <div className={`${CARD} p-6 text-center text-sm text-[#6b7280]`}>
-                Bạn chưa có Homestay nào. Điền form bên cạnh để gửi duyệt Homestay đầu tiên, sau đó
-                thêm hạng phòng và phòng.
+                Bạn chưa có Homestay nào.
               </div>
             )}
             {homestays.map((h) => {
@@ -687,7 +684,7 @@ export default function HostPortalPage() {
               <div className="flex items-center gap-2">
                 <Lock className="w-4 h-4 text-[#d4af37]" />
                 <h3 className="font-serif text-lg font-bold text-[#1c3d31]">
-                  Khóa / Mở Khóa Lịch Phòng (Tránh Trùng Khách Vãng Lai)
+                  Khóa / Mở Khóa Lịch Phòng
                 </h3>
               </div>
 
@@ -698,8 +695,7 @@ export default function HostPortalPage() {
                 </div>
                 {rooms.length === 0 ? (
                   <p className="rounded-xl bg-[#faf8f5] border border-dashed border-black/15 px-3 py-3 text-[#6b7280]">
-                    Chưa có phòng nào trong Homestay đang chọn. Hãy thêm ít nhất 1 phòng ở trên để
-                    xem lịch và khóa ngày.
+                    Chưa có phòng nào.
                   </p>
                 ) : (
                   <div className="space-y-2.5">
@@ -730,9 +726,7 @@ export default function HostPortalPage() {
                           aria-label={`Chọn phòng thuộc ${rt.name}`}
                         >
                           {rt.rooms.length === 0 ? (
-                            <span className="text-[11px] text-[#6b7280]">
-                              Chưa có phòng vật lý trong hạng phòng này.
-                            </span>
+                            <span className="text-[11px] text-[#6b7280]">Chưa có phòng nào.</span>
                           ) : (
                             rt.rooms.map((room) => {
                               const active = selectedLockRoomId === room.id;
@@ -770,27 +764,18 @@ export default function HostPortalPage() {
               </div>
 
               {selectedLockRoom && (
-                <div className="space-y-1.5">
-                  <RoomCalendar
-                    roomId={selectedLockRoom.id}
-                    roomLabel={`${selectedLockRoom.roomCode} (${selectedLockRoom.typeName})`}
-                    checkIn={lock.startDate}
-                    checkOut={lock.endDate}
-                    allowLockedClick
-                    rangeInclusive
-                    selectedLockedDate={selectedLockedDate ?? undefined}
-                    refreshKey={calendarRefreshKey}
-                    onSelectDate={handleSelectAvailableDay}
-                    onSelectLockedDate={handleSelectLockedDay}
-                  />
-                  <p className="text-[11px] text-[#6b7280] px-1">
-                    {selectedLockedDate
-                      ? `Đang chọn ngày đã khóa ${formatDateVi(selectedLockedDate)} — nhấn nút "Mở khóa ngày ${formatDateVi(selectedLockedDate)}" bên dưới để mở lại phòng.`
-                      : pickingLockEnd
-                        ? `Đã chọn ngày bắt đầu ${formatDateVi(lock.startDate)} — nhấn thêm ngày kết thúc trên lịch hoặc nhấn "Khóa ngày chọn" để khóa 1 ngày.`
-                        : "Chạm ô màu xanh (Còn trống) để chọn khoảng ngày cần khóa, hoặc chạm ô màu xám (Đã khóa) để mở khóa nhanh."}
-                  </p>
-                </div>
+                <RoomCalendar
+                  roomId={selectedLockRoom.id}
+                  roomLabel={`${selectedLockRoom.roomCode} (${selectedLockRoom.typeName})`}
+                  checkIn={lock.startDate}
+                  checkOut={lock.endDate}
+                  allowLockedClick
+                  rangeInclusive
+                  selectedLockedDate={selectedLockedDate ?? undefined}
+                  refreshKey={calendarRefreshKey}
+                  onSelectDate={handleSelectAvailableDay}
+                  onSelectLockedDate={handleSelectLockedDay}
+                />
               )}
 
               <div className="space-y-2.5">
@@ -966,14 +951,12 @@ export default function HostPortalPage() {
               },
             ].map((s) => (
               <div key={s.label}>
-                <span className="text-xs uppercase tracking-wider text-[#f0d870]">
-                  {s.label} — Host nhận 85% tiền phòng
-                </span>
+                <span className="text-xs uppercase tracking-wider text-[#f0d870]">{s.label}</span>
                 <div className={`font-serif text-3xl font-bold mt-1 ${s.color}`}>
                   {summary ? formatVnd(s.amount) : "—"}
                 </div>
                 <span className="text-xs px-3 py-1 rounded-full bg-white/10 inline-block mt-2">
-                  {s.count ?? 0} kỳ đối soát Escrow
+                  {s.count ?? 0} kỳ đối soát
                 </span>
               </div>
             ))}
