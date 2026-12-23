@@ -9,7 +9,6 @@ interface BrandLogoProps {
   markClassName?: string;
 }
 
-/** Biểu tượng hình học tối giản: huy hiệu bo góc + dãy Thất Sơn + mặt trời vàng + lối mòn. */
 export function BrandLogo({
   variant = "dark",
   layout = "horizontal",
@@ -18,69 +17,56 @@ export function BrandLogo({
   markClassName,
 }: BrandLogoProps) {
   const isLight = variant === "light";
-  const [badge, peaks, sun] = isLight
-    ? ["#f4efeb", "#1c3d31", "#b88924"]
-    : ["#1c3d31", "#f4efeb", "#d4af37"];
-  const mark = (
-    <svg
-      viewBox="0 0 48 48"
-      fill="none"
-      aria-hidden="true"
+  const sizeClass =
+    layout === "stacked"
+      ? "h-14 sm:h-16 w-auto"
+      : layout === "mark" || subtitle
+        ? "h-9 w-auto"
+        : "h-10 sm:h-11 w-auto";
+
+  const logoImg = (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={isLight ? "/logo-light.png" : "/logo-dark.png"}
+      alt="ThatSon Trails"
+      width={860}
+      height={354}
+      draggable={false}
+      decoding="async"
       className={clsx(
-        layout === "stacked" ? "w-14 h-14" : "w-10 h-10",
-        "shrink-0 transition-transform duration-300 group-hover:scale-[1.04]",
+        sizeClass,
+        "shrink-0 select-none transition-transform duration-300 group-hover:scale-[1.03]",
+        isLight && "drop-shadow-[0_1px_4px_rgba(0,0,0,0.35)]",
         markClassName,
       )}
-    >
-      <rect width="48" height="48" rx="12" fill={badge} />
-      <circle cx="34" cy="15" r="4" fill={sun} />
-      <path
-        d="M7 36 19 16l7 11 5-6 10 15Z"
-        fill={peaks}
-        stroke={peaks}
-        strokeWidth="2"
-        strokeLinejoin="round"
-      />
-      <path
-        d="M10 42h28"
-        stroke={sun}
-        strokeWidth="2.4"
-        strokeLinecap="round"
-        strokeDasharray="0.1 5.2"
-      />
-    </svg>
+    />
   );
-  if (layout === "mark") return mark;
+
+  if (layout === "mark") return logoImg;
+
   return (
     <span
       className={clsx(
-        "inline-flex items-center group select-none",
-        layout === "stacked" ? "flex-col gap-2 text-center" : "gap-2.5",
+        "inline-flex flex-col group select-none",
+        layout === "stacked"
+          ? "items-center gap-1.5 text-center"
+          : subtitle
+            ? "items-start gap-1"
+            : "items-center",
         className,
       )}
     >
-      {mark}
-      <span className="flex flex-col leading-tight">
+      {logoImg}
+      {subtitle && (
         <span
           className={clsx(
-            "font-sans font-extrabold uppercase tracking-[0.09em] transition-colors",
-            layout === "stacked" ? "text-xl" : "text-[15px] sm:text-base",
-            isLight ? "text-white" : "text-[#1c3d31]",
+            "text-[11px] uppercase tracking-[0.16em] font-semibold leading-none",
+            isLight ? "text-white/70" : "text-[#6b7280]",
           )}
         >
-          ThatSon <span className={isLight ? "text-[#f0d870]" : "text-[#b88924]"}>Trails</span>
+          {subtitle}
         </span>
-        {subtitle && (
-          <span
-            className={clsx(
-              "text-xs uppercase tracking-[0.16em] font-semibold mt-0.5",
-              isLight ? "text-white/70" : "text-[#6b7280]",
-            )}
-          >
-            {subtitle}
-          </span>
-        )}
-      </span>
+      )}
     </span>
   );
 }

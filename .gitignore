@@ -32,3 +32,6 @@ data-seed/output/
 # Keys
 *.pem
 *.key
+
+# LibreOffice lock files
+.~lock.*#

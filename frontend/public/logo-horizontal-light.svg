@@ -1,9 +1,0 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 260 48" fill="none">
-  <g transform="translate(0 0) scale(1)">
-    <rect width="48" height="48" rx="12" fill="#f4efeb"/>
-    <circle cx="34" cy="15" r="4" fill="#b88924"/>
-    <path d="M7 36 19 16l7 11 5-6 10 15Z" fill="#1c3d31" stroke="#1c3d31" stroke-width="2" stroke-linejoin="round"/>
-    <path d="M10 42h28" stroke="#b88924" stroke-width="2.4" stroke-linecap="round" stroke-dasharray="0.1 5.2"/>
-  </g>
-  <text x="60" y="31" fill="#ffffff" font-family="system-ui, -apple-system, 'Be Vietnam Pro', sans-serif" font-size="20" font-weight="800" letter-spacing="1.8">THATSON <tspan fill="#f0d870">TRAILS</tspan></text>
-</svg>
