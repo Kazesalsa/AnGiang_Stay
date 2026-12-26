@@ -6,6 +6,7 @@ import { ArrowRight, Images, MapPin, Star, Users } from "lucide-react";
 import { ImageLightbox } from "@/components/ui/ImageLightbox";
 import { formatVnd, ZONE_META } from "@/lib/format";
 import {
+  DEFAULT_FALLBACK_IMAGE,
   getHomestayAddress,
   getHomestayGallery,
   getHomestayImage,
@@ -32,7 +33,7 @@ export function HomestayCard({
         <Link href={href} className="block w-full h-full">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img
-            src={getHomestayImage(homestay)}
+            src={getHomestayImage(homestay) || DEFAULT_FALLBACK_IMAGE}
             alt={homestay.name}
             loading="lazy"
             onError={handleImageFallback}

@@ -73,6 +73,7 @@ public class HomestayService {
         Integer guests,
         BigDecimal minPrice,
         BigDecimal maxPrice,
+        String sort,
         int page,
         int size
     ) {
@@ -125,6 +126,8 @@ public class HomestayService {
             }
             matched.add(summary(h, types, activeRooms.size(), available));
         }
+
+        matched.sort(resolvePublicSort(sort));
 
         int safeSize = Math.max(1, Math.min(size, 50));
         int safePage = Math.max(0, page);
@@ -227,9 +230,23 @@ public class HomestayService {
             .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy tài khoản Host"));
         Homestay h = Homestay.builder()
             .host(host)
-            .approvalStatus(user.getRole() == Role.ADMIN ? ApprovalStatus.APPROVED : ApprovalStatus.PENDING)
+            .approvalStatus(user.getRole() == Role.ADMIN ? ApprovalStatus.APPROVED : ApprovalStatus.DRAFT)
             .build();
         apply(h, req, null);
+        return summary(homestayRepository.save(h));
+    }
+
+    @Transactional
+    public HomestaySummaryResponse submitHomestayForApproval(CustomUserDetails user, Long homestayId) {
+        Homestay h = owned(user, findHomestay(homestayId));
+        if (h.getApprovalStatus() == ApprovalStatus.APPROVED) {
+            throw new BusinessException("ALREADY_APPROVED", "Homestay này đã được duyệt");
+        }
+        if (h.getApprovalStatus() == ApprovalStatus.PENDING) {
+            throw new BusinessException("ALREADY_PENDING", "Homestay này đang ở trạng thái chờ duyệt");
+        }
+        assertReadyForApproval(h);
+        h.setApprovalStatus(ApprovalStatus.PENDING);
         return summary(homestayRepository.save(h));
     }
 
@@ -387,7 +404,9 @@ public class HomestayService {
                   "%"
                 : "%";
         Page<Homestay> page = homestayRepository.searchAdminHomestays(
-            status != null ? List.of(status) : List.of(ApprovalStatus.values()),
+            status != null
+                ? List.of(status)
+                : List.of(ApprovalStatus.PENDING, ApprovalStatus.APPROVED, ApprovalStatus.REJECTED),
             zoneCode != null ? List.of(zoneCode) : List.of(ZoneCode.values()),
             kw,
             pageable
@@ -398,8 +417,68 @@ public class HomestayService {
     @Transactional
     public HomestaySummaryResponse updateApprovalStatus(Long homestayId, ApprovalStatus status) {
         Homestay h = findHomestay(homestayId);
+        if (status == ApprovalStatus.APPROVED) {
+            assertReadyForApproval(h);
+        }
         h.setApprovalStatus(status);
         return summary(homestayRepository.save(h));
+    }
+
+    private void assertReadyForApproval(Homestay h) {
+        List<String> missing = new ArrayList<>();
+        if (h.getName() == null || h.getName().isBlank()) missing.add("tên Homestay");
+        if (h.getZone() == null) missing.add("phân khu");
+        if (h.getAddress() == null || h.getAddress().isBlank()) missing.add("địa chỉ cụ thể");
+        if (h.getDescription() == null || h.getDescription().trim().length() < 30) {
+            missing.add("mô tả đầy đủ (tối thiểu 30 ký tự)");
+        }
+        Set<String> images = new LinkedHashSet<>();
+        if (h.getThumbnailUrl() != null && !h.getThumbnailUrl().isBlank()) images.add(h.getThumbnailUrl().trim());
+        for (String url : gallery(h.getGalleryUrls())) {
+            if (url != null && !url.isBlank()) images.add(url.trim());
+        }
+        if (images.size() < 5) {
+            missing.add("ít nhất 5 ảnh thực tế (hiện có " + images.size() + "/5)");
+        }
+        List<RoomType> types = roomTypeRepository.findByHomestay_Id(h.getId());
+        if (types.isEmpty()) {
+            missing.add("ít nhất 1 hạng phòng");
+        }
+        int activeRooms = roomRepository.findByRoomType_Homestay_IdAndIsActiveTrue(h.getId()).size();
+        if (activeRooms < 1) {
+            missing.add("ít nhất 1 phòng vật lý đang hoạt động");
+        }
+        if (!missing.isEmpty()) {
+            throw new BusinessException(
+                "HOMESTAY_INCOMPLETE",
+                "Homestay chưa đủ điều kiện duyệt — còn thiếu: " + String.join(", ", missing)
+            );
+        }
+    }
+
+    private static Comparator<HomestaySummaryResponse> resolvePublicSort(String sort) {
+        String key = sort == null ? "rating_desc" : sort.trim().toLowerCase(Locale.ROOT);
+        Comparator<HomestaySummaryResponse> byRating = Comparator.comparing(
+            HomestaySummaryResponse::avgRating,
+            Comparator.nullsLast(Comparator.reverseOrder())
+        )
+            .thenComparing(HomestaySummaryResponse::reviewCount, Comparator.nullsLast(Comparator.reverseOrder()))
+            .thenComparing(HomestaySummaryResponse::id, Comparator.reverseOrder());
+        return switch (key) {
+            case "price_asc" -> Comparator.comparing(
+                HomestaySummaryResponse::minBasePrice,
+                Comparator.nullsLast(Comparator.naturalOrder())
+            ).thenComparing(byRating);
+            case "price_desc" -> Comparator.comparing(
+                HomestaySummaryResponse::minBasePrice,
+                Comparator.nullsLast(Comparator.reverseOrder())
+            ).thenComparing(byRating);
+            case "reviews_desc" -> Comparator.comparing(
+                HomestaySummaryResponse::reviewCount,
+                Comparator.nullsLast(Comparator.reverseOrder())
+            ).thenComparing(byRating);
+            default -> byRating;
+        };
     }
 
     /** Strict ownership: only the host that owns the homestay (no ADMIN bypass on host routes). */

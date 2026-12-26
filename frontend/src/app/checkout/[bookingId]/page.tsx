@@ -123,6 +123,10 @@ export default function CheckoutPage() {
   const qrPayload = payment?.qrCode || payment?.checkoutUrl || null;
   const checkoutUrl = safeHttpsUrl(payment?.checkoutUrl);
   const paid = booking?.status === "CONFIRMED" || booking?.status === "COMPLETED";
+  const expiredOrCancelled =
+    booking?.status === "EXPIRED" ||
+    booking?.status === "CANCELLED" ||
+    (booking?.status === "PENDING_HOLD" && secondsLeft === 0);
 
   return (
     <div className="min-h-screen flex flex-col bg-[#f4efeb]">
@@ -189,6 +193,34 @@ export default function CheckoutPage() {
                         className="ag-btn-forest px-5 py-2.5 text-sm inline-flex items-center"
                       >
                         Quản lý đơn của tôi
+                      </Link>
+                    </div>
+                  </div>
+                ) : expiredOrCancelled ? (
+                  <div className="p-6 rounded-2xl bg-stone-100 border border-stone-300 text-center space-y-4">
+                    <AlertCircle className="w-12 h-12 text-rose-600 mx-auto" />
+                    <h2 className="font-serif text-2xl font-bold text-[#1c3d31]">
+                      {booking.status === "CANCELLED"
+                        ? "Đơn đặt phòng đã bị hủy"
+                        : "Đơn giữ phòng đã hết hạn"}
+                    </h2>
+                    <p className="text-sm text-[#6b7280]">
+                      {booking.status === "CANCELLED"
+                        ? "Đơn đặt phòng này đã được hủy và không thể tiếp tục thanh toán."
+                        : "Thời gian giữ phòng 15 phút đã kết thúc và lịch phòng đã được mở lại."}
+                    </p>
+                    <div className="flex flex-wrap items-center justify-center gap-3 pt-2">
+                      <Link
+                        href={`/homestays/${booking.homestaySlug}`}
+                        className="ag-btn-gold px-5 py-2.5 text-sm inline-flex items-center"
+                      >
+                        Đặt lại Homestay này
+                      </Link>
+                      <Link
+                        href="/account"
+                        className="ag-btn-forest px-5 py-2.5 text-sm inline-flex items-center"
+                      >
+                        Về đơn của tôi
                       </Link>
                     </div>
                   </div>

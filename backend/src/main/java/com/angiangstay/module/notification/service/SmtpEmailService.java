@@ -91,6 +91,11 @@ public class SmtpEmailService {
                 emailLogRepository.existsByBooking_IdAndEmailType(b.getId(), EmailType.CHECKIN_GUIDE)
             ) continue;
             String phone = b.getHomestay().getHost().getPhone();
+            String address = b.getHomestay().getAddress();
+            String homestayAddress =
+                address != null && !address.isBlank()
+                    ? address.trim()
+                    : b.getHomestay().getZone().getName() + ", An Giang";
             self.getObject().sendTemplateEmail(
                 b,
                 b.getUser().getEmail(),
@@ -104,7 +109,7 @@ public class SmtpEmailService {
                     "homestayName",
                     b.getHomestay().getName(),
                     "homestayAddress",
-                    b.getHomestay().getZone().getName() + ", An Giang",
+                    homestayAddress,
                     "checkIn",
                     b.getCheckIn().format(VN_DATE_FMT),
                     "hostPhone",
@@ -158,7 +163,7 @@ public class SmtpEmailService {
                     "suggestedExperienceDesc",
                     desc,
                     "exploreUrl",
-                    frontendUrl + "/experiences?zone=" + b.getHomestay().getZone().getCode()
+                    frontendUrl + "/experiences?zoneCode=" + b.getHomestay().getZone().getCode()
                 )
             );
         }

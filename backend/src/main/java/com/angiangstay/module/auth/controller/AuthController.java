@@ -50,6 +50,25 @@ public class AuthController {
         return ApiResponse.ok(authService.getProfile(u.getId()));
     }
 
+    @PutMapping("/api/v1/auth/me")
+    public ApiResponse<UserProfileResponse> updateMe(
+        @AuthenticationPrincipal CustomUserDetails u,
+        @Valid @RequestBody UpdateProfileRequest req
+    ) {
+        return ApiResponse.ok("Cập nhật thông tin tài khoản thành công", authService.updateProfile(u.getId(), req));
+    }
+
+    @PutMapping("/api/v1/auth/password")
+    public ApiResponse<AuthResponse> changePassword(
+        @AuthenticationPrincipal CustomUserDetails u,
+        @Valid @RequestBody ChangePasswordRequest req,
+        HttpServletResponse res
+    ) {
+        AuthResponse a = authService.changePassword(u.getId(), req);
+        res.addHeader(HttpHeaders.SET_COOKIE, jwtService.buildAuthCookie(a.accessToken()).toString());
+        return ApiResponse.ok("Đổi mật khẩu thành công", a);
+    }
+
     @GetMapping("/api/v1/admin/users")
     public ApiResponse<PageResponse<UserProfileResponse>> listUsers(
         @RequestParam(required = false) Role role,

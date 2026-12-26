@@ -761,7 +761,7 @@ export function AnalyticsSlot() {
           </div>
           <EChartBox option={funnelOption} height={310} />
           {funnel && funnel.deviceBreakdown.length > 0 && (
-            <div className="grid grid-cols-3 gap-2 pt-3 border-t border-black/5">
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-3 border-t border-black/5">
               {funnel.deviceBreakdown.map((dev) => {
                 const on = filter.deviceType === dev.deviceType;
                 return (

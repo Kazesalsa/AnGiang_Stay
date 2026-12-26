@@ -11,6 +11,7 @@ public interface UserRepository extends JpaRepository<User, Long> {
     Optional<User> findByEmailIgnoreCase(String email);
     boolean existsByEmailIgnoreCase(String email);
     boolean existsByPhone(String phone);
+    boolean existsByPhoneAndIdNot(String phone, Long id);
 
     @Query(
         "SELECT u FROM User u WHERE u.role IN :roles AND u.isLocked IN :lockStates AND LOWER(CONCAT(u.fullName,' ',u.email,' ',COALESCE(u.phone,''))) LIKE :kw"

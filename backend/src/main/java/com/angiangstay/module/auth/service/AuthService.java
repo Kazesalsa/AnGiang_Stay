@@ -131,6 +131,38 @@ public class AuthService {
         return UserProfileResponse.from(findUser(id));
     }
 
+    @Transactional
+    public UserProfileResponse updateProfile(Long id, UpdateProfileRequest req) {
+        User u = findUser(id);
+        if (userRepository.existsByPhoneAndIdNot(req.phone(), id)) {
+            throw new BusinessException(
+                HttpStatus.CONFLICT,
+                "PHONE_ALREADY_EXISTS",
+                "Số điện thoại đã được sử dụng bởi tài khoản khác",
+                "phone"
+            );
+        }
+        u.setFullName(req.fullName());
+        u.setPhone(req.phone());
+        return UserProfileResponse.from(userRepository.save(u));
+    }
+
+    @Transactional
+    public AuthResponse changePassword(Long id, ChangePasswordRequest req) {
+        User u = findUser(id);
+        if (!passwordEncoder.matches(req.currentPassword(), u.getPasswordHash())) {
+            throw new BusinessException(
+                HttpStatus.BAD_REQUEST,
+                "INVALID_CURRENT_PASSWORD",
+                "Mật khẩu hiện tại không chính xác",
+                "currentPassword"
+            );
+        }
+        u.setPasswordHash(passwordEncoder.encode(req.newPassword()));
+        u.setTokenVersion(u.getTokenVersion() + 1);
+        return authResponse(userRepository.save(u));
+    }
+
     @Transactional(readOnly = true)
     public Page<UserProfileResponse> listUsers(Role role, Boolean locked, String kw, Pageable p) {
         String pat = kw != null && !kw.isBlank() ? "%" + kw.trim().toLowerCase(Locale.ROOT) + "%" : "%";

@@ -6,6 +6,8 @@ import type {
   BlogPost,
   Booking,
   BookingStatus,
+  ContractInfo,
+  ContractVerifyResult,
   DiscountType,
   Experience,
   HomestayDetail,
@@ -85,7 +87,9 @@ const HTTP_FALLBACK: Record<number, string> = {
 
 export async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
-  if (!headers.has("Content-Type") && options.body) headers.set("Content-Type", "application/json");
+  const isFormData = typeof FormData !== "undefined" && options.body instanceof FormData;
+  if (!headers.has("Content-Type") && options.body && !isFormData)
+    headers.set("Content-Type", "application/json");
   if (memoryToken && !headers.has("Authorization"))
     headers.set("Authorization", `Bearer ${memoryToken}`);
   let res: Response;
@@ -149,6 +153,10 @@ export const api = {
     login: (b: { email: string; password: string }) => post<AuthResponse>("/api/v1/auth/login", b),
     logout: () => post<void>("/api/v1/auth/logout"),
     me: () => get<UserProfile>("/api/v1/auth/me"),
+    updateMe: (b: { fullName: string; phone: string }) =>
+      send<UserProfile>("PUT", "/api/v1/auth/me", b),
+    changePassword: (b: { currentPassword: string; newPassword: string }) =>
+      send<AuthResponse>("PUT", "/api/v1/auth/password", b),
   },
   public: {
     zones: () => get<Zone[]>("/api/v1/public/zones"),
@@ -162,6 +170,7 @@ export const api = {
       guests?: number;
       minPrice?: number;
       maxPrice?: number;
+      sort?: string;
       page?: number;
       size?: number;
     }) => get<PageResponse<HomestaySummary>>("/api/v1/public/homestays", q),
@@ -183,6 +192,8 @@ export const api = {
       get<PageResponse<BlogPost>>("/api/v1/public/blogs", q),
     homestayReviews: (homestayId: number, page = 0, size = 5) =>
       get<PageResponse<Review>>(`/api/v1/public/homestays/${homestayId}/reviews`, { page, size }),
+    verifyContract: (token: string) =>
+      get<ContractVerifyResult>(`/api/v1/public/contracts/verify/${encodeURIComponent(token)}`),
   },
   bookings: {
     create: (b: {
@@ -200,6 +211,7 @@ export const api = {
     mine: (page = 0, size = 20) =>
       get<PageResponse<Booking>>("/api/v1/bookings/me", { page, size }),
     detail: (id: number) => get<Booking>(`/api/v1/bookings/${id}`),
+    contract: (id: number) => get<ContractInfo>(`/api/v1/bookings/${id}/contract`),
     cancel: (id: number) => post<Booking>(`/api/v1/bookings/${id}/cancel`),
   },
   payments: {
@@ -217,6 +229,13 @@ export const api = {
     createHomestay: (b: HomestayInput) => post<HomestaySummary>("/api/v1/host/homestays", b),
     updateHomestay: (id: number, b: HomestayInput) =>
       send<HomestaySummary>("PUT", `/api/v1/host/homestays/${id}`, b),
+    submitHomestay: (id: number) =>
+      post<HomestaySummary>(`/api/v1/host/homestays/${id}/submit`),
+    uploadImage: (file: File) => {
+      const fd = new FormData();
+      fd.append("file", file);
+      return request<{ url: string }>("/api/v1/host/media/upload", { method: "POST", body: fd });
+    },
     createRoomType: (homestayId: number, b: RtBody) =>
       post<RoomTypeItem>(`/api/v1/host/homestays/${homestayId}/room-types`, b),
     updateRoomType: (id: number, b: RtBody) =>

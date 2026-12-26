@@ -1,11 +1,13 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useMemo, useRef, useState } from "react";
 import clsx from "clsx";
-import { ImageIcon, MapPin, RotateCcw, X, ZoomIn } from "lucide-react";
+import { ImageIcon, Loader2, MapPin, RotateCcw, Star, Upload, X, ZoomIn } from "lucide-react";
+import { LeafletMap } from "@/components/map/LeafletMap";
 import { Field, FieldGroup, INPUT_CLS, safeImageUrl } from "@/components/portal/PortalKit";
 import { ImageLightbox } from "@/components/ui/ImageLightbox";
-import type { HomestayInput, HomestaySummary, Zone } from "@/types/api";
+import { api } from "@/lib/api";
+import type { HomestayInput, HomestaySummary, Zone, ZoneCode } from "@/types/api";
 
 interface Props {
   zones: Zone[];
@@ -16,15 +18,26 @@ interface Props {
 }
 
 const MAX_GALLERY = 12;
+const MIN_PHOTOS = 5;
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024;
+const ALLOWED_MIME = new Set(["image/jpeg", "image/png", "image/webp"]);
+
+const ZONE_AREA_HINTS: Record<ZoneCode, string> = {
+  CHAU_DOC: "Khu vực Miếu Bà, TP. Châu Đốc",
+  TINH_BIEN: "Rừng Tràm Trà Sư, Núi Cấm",
+  TRI_TON: "Hồ Tà Pạ, cánh đồng Thốt Nốt",
+  LONG_XUYEN: "Cù Lao Ông Hổ, TP. Long Xuyên",
+};
+
 const lines = (s: string) =>
   s
     .split("\n")
     .map((x) => x.trim())
     .filter(Boolean)
     .slice(0, MAX_GALLERY);
-const fixed = (n: number) => String(Number(n.toFixed(4)));
+const fixed = (n: number) => String(Number(n.toFixed(5)));
 
-/** Form Tạo / Sửa Homestay: chọn phân khu bằng thẻ nút, ảnh URL + xem ảnh phóng to. */
+/** Form Tạo / Sửa Homestay: chọn phân khu trực quan, thả ghim bản đồ mini, upload nhiều ảnh từ máy. */
 export function HomestayForm({ zones, initial, submitting, onSubmit, onCancel }: Props) {
   const z0 = zones.find((z) => z.id === initial?.zoneId) ?? zones[0];
   const [f, setF] = useState({
@@ -38,6 +51,10 @@ export function HomestayForm({ zones, initial, submitting, onSubmit, onCancel }:
     gallery: (initial?.galleryUrls ?? []).join("\n"),
   });
   const [lightboxIdx, setLightboxIdx] = useState<number | null>(null);
+  const [uploading, setUploading] = useState(false);
+  const [uploadErr, setUploadErr] = useState<string | null>(null);
+  const [dragging, setDragging] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const bind = (k: keyof typeof f) => ({
     value: f[k],
@@ -67,6 +84,88 @@ export function HomestayForm({ zones, initial, submitting, onSubmit, onCancel }:
   const invalidUrl = [thumb, ...gallery].some((u) => u && !safeImageUrl(u));
   const previews = Array.from(new Set([thumb, ...gallery].map(safeImageUrl).filter(Boolean)));
 
+  const latNum = Number(f.lat);
+  const lngNum = Number(f.lng);
+  const mapCenter = useMemo<[number, number]>(
+    () =>
+      Number.isFinite(latNum) && Number.isFinite(lngNum)
+        ? [latNum, lngNum]
+        : [activeZone?.centerLat ?? 10.55, activeZone?.centerLng ?? 105.12],
+    [latNum, lngNum, activeZone],
+  );
+  const pinMarkers = useMemo(
+    () =>
+      Number.isFinite(latNum) && Number.isFinite(lngNum)
+        ? [
+            {
+              id: "host-pin",
+              lat: latNum,
+              lng: lngNum,
+              title: f.name.trim() || "Vị trí Homestay",
+              subtitle: f.address.trim() || activeZone?.name || "An Giang",
+              type: "homestay" as const,
+            },
+          ]
+        : [],
+    [latNum, lngNum, f.name, f.address, activeZone?.name],
+  );
+
+  const handleUploadFiles = async (fileList: FileList | File[]) => {
+    const files = Array.from(fileList);
+    if (!files.length) return;
+    setUploadErr(null);
+    const remaining = MAX_GALLERY - previews.length;
+    if (remaining <= 0) {
+      setUploadErr(`Đã đạt tối đa ${MAX_GALLERY} ảnh.`);
+      return;
+    }
+    const batch = files.slice(0, remaining);
+    for (const file of batch) {
+      if (!ALLOWED_MIME.has(file.type)) {
+        setUploadErr(`Tệp "${file.name}" không hợp lệ — chỉ chấp nhận ảnh JPG, PNG hoặc WebP.`);
+        return;
+      }
+      if (file.size > MAX_UPLOAD_BYTES) {
+        setUploadErr(`Tệp "${file.name}" vượt quá giới hạn 5MB.`);
+        return;
+      }
+    }
+    setUploading(true);
+    try {
+      const uploaded: string[] = [];
+      for (const file of batch) {
+        const res = await api.host.uploadImage(file);
+        if (res?.url) uploaded.push(res.url);
+      }
+      if (uploaded.length) {
+        setF((p) => {
+          const curThumb = p.thumbnailUrl.trim();
+          const curGal = lines(p.gallery);
+          const merged = Array.from(
+            new Set([...(curThumb ? [curThumb] : []), ...curGal, ...uploaded]),
+          ).slice(0, MAX_GALLERY);
+          return {
+            ...p,
+            thumbnailUrl: curThumb || merged[0] || "",
+            gallery: merged.join("\n"),
+          };
+        });
+      }
+    } catch (err) {
+      setUploadErr(err instanceof Error ? err.message : "Tải ảnh lên thất bại.");
+    } finally {
+      setUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = "";
+    }
+  };
+
+  const setAsCover = (url: string) => {
+    setF((p) => {
+      const merged = Array.from(new Set([url, ...lines(p.gallery)])).slice(0, MAX_GALLERY);
+      return { ...p, thumbnailUrl: url, gallery: merged.join("\n") };
+    });
+  };
+
   const removePreviewPhoto = (url: string) => {
     setF((p) => {
       const nextGallery = lines(p.gallery).filter((x) => x !== url);
@@ -78,7 +177,7 @@ export function HomestayForm({ zones, initial, submitting, onSubmit, onCancel }:
 
   const submit = (e: React.FormEvent) => {
     e.preventDefault();
-    if (submitting || invalidUrl) return;
+    if (submitting || uploading || invalidUrl) return;
     onSubmit({
       zoneId: Number(f.zoneId || activeZone?.id),
       name: f.name.trim(),
@@ -131,11 +230,11 @@ export function HomestayForm({ zones, initial, submitting, onSubmit, onCancel }:
                     <span className="block font-semibold">{z.name}</span>
                     <span
                       className={clsx(
-                        "block text-[10px] font-mono mt-0.5",
-                        selected ? "text-[#f0d870]/80" : "text-[#6b7280]",
+                        "block text-[11px] mt-0.5",
+                        selected ? "text-[#f0d870]/85" : "text-[#6b7280]",
                       )}
                     >
-                      {z.centerLat.toFixed(3)}, {z.centerLng.toFixed(3)}
+                      {ZONE_AREA_HINTS[z.code] ?? z.name}
                     </span>
                   </span>
                 </button>
@@ -144,9 +243,9 @@ export function HomestayForm({ zones, initial, submitting, onSubmit, onCancel }:
           </div>
         </FieldGroup>
 
-        <div className="space-y-1.5">
+        <div className="space-y-2">
           <div className="flex items-center justify-between gap-2">
-            <span className="font-semibold text-[#374151]">Tọa độ GPS</span>
+            <span className="font-semibold text-[#374151]">Vị trí bản đồ (chạm để thả ghim)</span>
             <button
               type="button"
               onClick={resetZoneCenter}
@@ -156,17 +255,28 @@ export function HomestayForm({ zones, initial, submitting, onSubmit, onCancel }:
               <RotateCcw className="w-3 h-3" /> Đặt lại tâm phân khu
             </button>
           </div>
+          <div className="rounded-xl overflow-hidden border border-black/10">
+            <LeafletMap
+              markers={pinMarkers}
+              center={mapCenter}
+              zoom={13}
+              onPickLocation={(lat, lng) =>
+                setF((p) => ({ ...p, lat: fixed(lat), lng: fixed(lng) }))
+              }
+              className="w-full h-[200px]"
+            />
+          </div>
           <div className="grid grid-cols-2 gap-2">
             <Field label="Vĩ độ (Lat)">
-              <input required type="number" step="0.0001" {...bind("lat")} className={INPUT_CLS} />
+              <input required type="number" step="0.00001" {...bind("lat")} className={INPUT_CLS} />
             </Field>
             <Field label="Kinh độ (Lng)">
-              <input required type="number" step="0.0001" {...bind("lng")} className={INPUT_CLS} />
+              <input required type="number" step="0.00001" {...bind("lng")} className={INPUT_CLS} />
             </Field>
           </div>
         </div>
 
-        <Field label="Địa chỉ">
+        <Field label="Địa chỉ cụ thể">
           <input
             type="text"
             maxLength={255}
@@ -176,7 +286,7 @@ export function HomestayForm({ zones, initial, submitting, onSubmit, onCancel }:
           />
         </Field>
 
-        <Field label="Mô tả">
+        <Field label={`Mô tả (${f.description.trim().length}/30 ký tự tối thiểu)`}>
           <textarea
             rows={3}
             maxLength={5000}
@@ -186,23 +296,150 @@ export function HomestayForm({ zones, initial, submitting, onSubmit, onCancel }:
           />
         </Field>
 
-        <div className="space-y-2.5">
-          <Field label="Ảnh đại diện (URL)">
-            <input
-              type="text"
-              placeholder="https://... hoặc /images/..."
-              {...bind("thumbnailUrl")}
-              className={INPUT_CLS}
-            />
-          </Field>
-          <Field label="Bộ ảnh Gallery">
-            <textarea
-              rows={3}
-              placeholder={"https://.../phong-1.jpg\nhttps://.../vuon.jpg"}
-              {...bind("gallery")}
-              className={`${INPUT_CLS} font-mono`}
-            />
-          </Field>
+        <div className="space-y-2">
+          <div className="flex items-center justify-between gap-2">
+            <span className="font-semibold text-[#374151]">
+              Hình ảnh Homestay ({previews.length}/{MIN_PHOTOS} tối thiểu, tối đa {MAX_GALLERY})
+            </span>
+            <button
+              type="button"
+              disabled={uploading || previews.length >= MAX_GALLERY}
+              onClick={() => fileInputRef.current?.click()}
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#1c3d31] text-[#f0d870] text-[11px] font-semibold hover:bg-[#122a21] cursor-pointer disabled:opacity-50"
+            >
+              {uploading ? (
+                <Loader2 className="w-3.5 h-3.5 animate-spin" />
+              ) : (
+                <Upload className="w-3.5 h-3.5" />
+              )}
+              {uploading ? "Đang tải..." : "Chọn ảnh từ máy"}
+            </button>
+          </div>
+
+          <input
+            ref={fileInputRef}
+            type="file"
+            accept="image/jpeg,image/png,image/webp"
+            multiple
+            className="hidden"
+            onChange={(e) => e.target.files && handleUploadFiles(e.target.files)}
+          />
+
+          <div
+            onDragOver={(e) => {
+              e.preventDefault();
+              setDragging(true);
+            }}
+            onDragLeave={() => setDragging(false)}
+            onDrop={(e) => {
+              e.preventDefault();
+              setDragging(false);
+              if (e.dataTransfer.files?.length) handleUploadFiles(e.dataTransfer.files);
+            }}
+            className={clsx(
+              "rounded-xl border-2 border-dashed p-3 transition-colors",
+              dragging
+                ? "border-[#1c3d31] bg-[#f4efeb]"
+                : "border-black/15 bg-[#faf8f5]/60",
+            )}
+          >
+            {previews.length === 0 ? (
+              <button
+                type="button"
+                onClick={() => fileInputRef.current?.click()}
+                className="w-full py-4 flex flex-col items-center justify-center gap-1.5 text-[#6b7280] hover:text-[#1c3d31] cursor-pointer"
+              >
+                <ImageIcon className="w-6 h-6 text-[#d4af37]" />
+                <span className="font-semibold">Kéo thả hoặc bấm để tải ảnh từ máy tính</span>
+                <span className="text-[11px]">JPG, PNG, WebP • tối đa 5MB/ảnh</span>
+              </button>
+            ) : (
+              <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+                {previews.map((u, i) => {
+                  const isCover = thumb === u;
+                  return (
+                    <div
+                      key={`${u}-${i}`}
+                      className={clsx(
+                        "relative group rounded-lg overflow-hidden border bg-white",
+                        isCover ? "border-[#d4af37] ring-1 ring-[#d4af37]" : "border-black/10",
+                      )}
+                    >
+                      <button
+                        type="button"
+                        onClick={() => setLightboxIdx(i)}
+                        aria-label={`Xem phóng to ${isCover ? "Ảnh bìa" : `Ảnh ${i + 1}`}`}
+                        className="block w-full aspect-square relative cursor-pointer overflow-hidden"
+                      >
+                        {/* eslint-disable-next-line @next/next/no-img-element */}
+                        <img
+                          src={u}
+                          alt={isCover ? "Ảnh bìa" : `Ảnh ${i + 1}`}
+                          loading="lazy"
+                          referrerPolicy="no-referrer"
+                          onError={(e) => {
+                            e.currentTarget.style.opacity = "0.2";
+                          }}
+                          className="w-full h-full object-cover group-hover:scale-105 transition-transform"
+                        />
+                        <span className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center">
+                          <ZoomIn className="w-4 h-4 text-white opacity-0 group-hover:opacity-100 transition-opacity drop-shadow" />
+                        </span>
+                      </button>
+                      {isCover ? (
+                        <span className="pointer-events-none absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-[#1c3d31]/90 text-[#f0d870] text-[9px] font-bold">
+                          Ảnh bìa
+                        </span>
+                      ) : (
+                        <button
+                          type="button"
+                          onClick={() => setAsCover(u)}
+                          title="Đặt làm ảnh đại diện"
+                          className="absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-black/70 text-white hover:bg-[#1c3d31] text-[9px] font-semibold inline-flex items-center gap-0.5 cursor-pointer"
+                        >
+                          <Star className="w-2.5 h-2.5" /> Ảnh bìa
+                        </button>
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => removePreviewPhoto(u)}
+                        aria-label={`Xóa ảnh ${i + 1}`}
+                        className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/70 text-white hover:bg-rose-600 flex items-center justify-center cursor-pointer transition-colors"
+                      >
+                        <X className="w-3 h-3" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+          </div>
+
+          {uploadErr && <p className="text-rose-700 font-medium">{uploadErr}</p>}
+
+          <details className="rounded-xl border border-black/10 bg-[#faf8f5] px-3 py-2">
+            <summary className="cursor-pointer font-semibold text-[#1c3d31]">
+              Hoặc dán URL ảnh thủ công
+            </summary>
+            <div className="space-y-2 mt-2">
+              <Field label="Ảnh đại diện (URL)">
+                <input
+                  type="text"
+                  placeholder="https://... hoặc /uploads/..."
+                  {...bind("thumbnailUrl")}
+                  className={INPUT_CLS}
+                />
+              </Field>
+              <Field label="Bộ ảnh Gallery (mỗi dòng 1 URL)">
+                <textarea
+                  rows={2}
+                  placeholder={"https://.../phong-1.jpg\nhttps://.../vuon.jpg"}
+                  {...bind("gallery")}
+                  className={`${INPUT_CLS} font-mono`}
+                />
+              </Field>
+            </div>
+          </details>
         </div>
 
         {invalidUrl && (
@@ -211,74 +448,17 @@ export function HomestayForm({ zones, initial, submitting, onSubmit, onCancel }:
           </p>
         )}
 
-        <div className="rounded-xl border border-dashed border-black/15 p-2.5">
-          <div className="flex items-center justify-between gap-2 text-[#6b7280] mb-1.5">
-            <span className="inline-flex items-center gap-1.5">
-              <ImageIcon className="w-3.5 h-3.5" /> Xem trước ({previews.length} ảnh)
-            </span>
-          </div>
-          {previews.length === 0 ? (
-            <p className="text-[11px] text-[#6b7280] py-2 text-center">Chưa chọn ảnh nào.</p>
-          ) : (
-            <div className="grid grid-cols-4 gap-2">
-              {previews.map((u, i) => {
-                const isCover = thumb === u;
-                return (
-                  <div
-                    key={`${u}-${i}`}
-                    className={clsx(
-                      "relative group rounded-lg overflow-hidden border",
-                      isCover ? "border-[#d4af37] ring-1 ring-[#d4af37]" : "border-black/10",
-                    )}
-                  >
-                    <button
-                      type="button"
-                      onClick={() => setLightboxIdx(i)}
-                      aria-label={`Xem phóng to ${isCover ? "Ảnh bìa" : `Ảnh ${i + 1}`}`}
-                      className="block w-full aspect-square relative cursor-pointer overflow-hidden"
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={u}
-                        alt={isCover ? "Ảnh bìa" : `Ảnh ${i + 1}`}
-                        loading="lazy"
-                        referrerPolicy="no-referrer"
-                        onError={(e) => {
-                          e.currentTarget.style.opacity = "0.2";
-                        }}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform"
-                      />
-                      <span className="absolute inset-0 bg-black/0 group-hover:bg-black/30 transition-colors flex items-center justify-center">
-                        <ZoomIn className="w-4 h-4 text-white opacity-0 group-hover:opacity-100 transition-opacity drop-shadow" />
-                      </span>
-                    </button>
-                    {isCover && (
-                      <span className="pointer-events-none absolute bottom-1 left-1 px-1.5 py-0.5 rounded bg-[#1c3d31]/90 text-[#f0d870] text-[9px] font-bold">
-                        Ảnh bìa
-                      </span>
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => removePreviewPhoto(u)}
-                      aria-label={`Xóa ảnh ${i + 1}`}
-                      className="absolute top-1 right-1 w-5 h-5 rounded-full bg-black/70 text-white hover:bg-rose-600 flex items-center justify-center cursor-pointer transition-colors"
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
-                  </div>
-                );
-              })}
-            </div>
-          )}
-        </div>
-
         <div className="flex gap-2">
           <button
             type="submit"
-            disabled={submitting || invalidUrl}
+            disabled={submitting || uploading || invalidUrl}
             className="flex-1 ag-btn-gold py-2.5 text-xs cursor-pointer disabled:opacity-60"
           >
-            {submitting ? "Đang gửi..." : initial ? "Lưu thay đổi" : "Gửi duyệt Homestay mới"}
+            {submitting
+              ? "Đang lưu..."
+              : initial
+                ? "Lưu thay đổi"
+                : "Tạo bản nháp Homestay"}
           </button>
           {onCancel && (
             <button

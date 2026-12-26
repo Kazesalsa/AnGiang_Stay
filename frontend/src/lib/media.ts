@@ -197,13 +197,6 @@ export interface HomestayMediaLike {
 }
 type HomestayRef = HomestayMediaLike | number | string | null | undefined;
 
-function hashSeed(input: number | string): number {
-  const str = String(input);
-  let h = 2166136261;
-  for (let i = 0; i < str.length; i++) h = Math.imul(h ^ str.charCodeAt(i), 16777619);
-  return h >>> 0;
-}
-
 const toObj = (ref: HomestayRef): HomestayMediaLike =>
   ref != null && typeof ref === "object"
     ? ref
@@ -233,17 +226,13 @@ function parseGallery(raw: HomestayMediaLike["galleryUrls"]): string[] {
   return Array.isArray(list) ? list.map(safeMediaUrl).filter((u): u is string => !!u) : [];
 }
 
-const poolPick = (seed: number | string, offset = 0) =>
-  PHOTOS[(hashSeed(String(seed).replace(/^hs-/, "")) + offset) % 15];
-
 export function getHomestayImage(ref: HomestayRef): string {
   const h = toObj(ref);
   const fromApi = safeMediaUrl(h.thumbnailUrl) || parseGallery(h.galleryUrls)[0];
   if (fromApi) return fromApi;
   const idx = legacyIndex(h);
   if (idx >= 0) return PHOTOS[idx];
-  const seed = h.slug || h.id;
-  return seed == null || seed === "" ? DEFAULT_FALLBACK_IMAGE : poolPick(seed);
+  return "";
 }
 
 export function getHomestayGallery(ref: HomestayRef): string[] {
@@ -253,10 +242,7 @@ export function getHomestayGallery(ref: HomestayRef): string[] {
   if (gallery.length || thumb) return [...new Set([...(thumb ? [thumb] : []), ...gallery])];
   const idx = legacyIndex(h);
   if (idx >= 0) return [PHOTOS[idx], ...LEGACY_HOMESTAYS[idx][2].map((i) => PHOTOS[i])];
-  const seed = h.slug || h.id;
-  return seed == null || seed === ""
-    ? [DEFAULT_FALLBACK_IMAGE]
-    : [0, 1, 2, 3, 4].map((o) => poolPick(seed, o));
+  return [];
 }
 
 export function getHomestayAddress(ref: HomestayRef, fallbackZoneName?: string): string {

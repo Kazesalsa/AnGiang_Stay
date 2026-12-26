@@ -236,11 +236,16 @@ export default function InteractiveMapPage() {
             onSelect={(item) => setSelectedId(item.id)}
             className="w-full h-full"
           />
-          <div className="pointer-events-none absolute bottom-5 left-1/2 -translate-x-1/2 z-[400] px-4 py-1.5 rounded-full bg-white/95 backdrop-blur-md shadow-lg border border-black/10 text-xs font-semibold text-[#1c3d31]">
+          <div
+            className={clsx(
+              "pointer-events-none absolute bottom-5 left-1/2 -translate-x-1/2 z-[400] px-4 py-1.5 rounded-full bg-white/95 backdrop-blur-md shadow-lg border border-black/10 text-xs font-semibold text-[#1c3d31]",
+              selected && "hidden sm:block",
+            )}
+          >
             <span className="text-[#d4af37] font-bold">{markers.length}</span> địa điểm trên bản đồ
           </div>
           {selected && (
-            <div className="absolute bottom-6 right-5 z-[400] w-[300px] sm:w-[330px] bg-white rounded-2xl shadow-2xl border border-black/10 overflow-hidden">
+            <div className="absolute inset-x-3 bottom-3 sm:left-auto sm:right-5 sm:bottom-6 z-[400] sm:w-[330px] max-h-[48vh] overflow-y-auto bg-white rounded-2xl shadow-2xl border border-black/10">
               <div className="relative h-36 bg-[#1c3d31]">
                 <button
                   type="button"

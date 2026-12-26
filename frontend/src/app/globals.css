@@ -21,6 +21,7 @@ html {
   scroll-behavior: smooth;
 }
 body {
+  overflow-x: clip;
   background-color: var(--ag-secondary);
   color: var(--ag-text);
   font-family:

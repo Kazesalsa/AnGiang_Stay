@@ -47,6 +47,30 @@ public final class AuthDtos {
         }
     }
 
+    public record UpdateProfileRequest(
+        @NotBlank(message = "Vui lòng nhập họ và tên")
+        @Size(min = 2, max = 150, message = "Họ và tên phải từ 2 đến 150 ký tự")
+        String fullName,
+        @NotBlank(message = "Vui lòng nhập số điện thoại")
+        @Pattern(
+            regexp = AuthService.VN_PHONE_REGEX,
+            message = "Số điện thoại Việt Nam không hợp lệ (10 số đầu 03/05/07/08/09 hoặc 02x, ví dụ: 0901234567)"
+        )
+        String phone
+    ) {
+        public UpdateProfileRequest {
+            fullName = fullName == null ? null : fullName.trim().replaceAll("\\s+", " ");
+            phone = phone == null ? null : AuthService.normalizePhone(phone.trim());
+        }
+    }
+
+    public record ChangePasswordRequest(
+        @NotBlank(message = "Vui lòng nhập mật khẩu hiện tại") String currentPassword,
+        @NotBlank(message = "Vui lòng nhập mật khẩu mới")
+        @Size(min = 8, max = 72, message = "Mật khẩu mới phải từ 8 đến 72 ký tự")
+        String newPassword
+    ) {}
+
     public record UserProfileResponse(
         Long id,
         String email,

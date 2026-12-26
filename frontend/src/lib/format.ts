@@ -157,6 +157,7 @@ export const BOOKING_STATUS_META: Record<BookingStatus, BadgeMeta> = {
   EXPIRED: { label: "Hết hạn giữ chỗ", className: "bg-stone-200 text-stone-700 border-stone-300" },
 };
 export const APPROVAL_STATUS_META: Record<ApprovalStatus, BadgeMeta> = {
+  DRAFT: { label: "Bản nháp", className: "bg-stone-100 text-stone-700 border-stone-300" },
   PENDING: { label: "Chờ duyệt", className: "bg-amber-100 text-amber-900 border-amber-200" },
   APPROVED: { label: "Đã duyệt", className: "bg-emerald-100 text-emerald-900 border-emerald-200" },
   REJECTED: { label: "Từ chối", className: "bg-rose-100 text-rose-800 border-rose-200" },

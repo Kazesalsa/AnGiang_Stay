@@ -23,6 +23,7 @@ interface LeafletMapProps {
   zoom?: number;
   selectedId?: string | null;
   onSelect?: (item: MapMarkerItem) => void;
+  onPickLocation?: (lat: number, lng: number) => void;
   className?: string;
 }
 
@@ -67,15 +68,20 @@ export function LeafletMap({
   zoom = 10,
   selectedId,
   onSelect,
+  onPickLocation,
   className = "w-full h-[420px]",
 }: LeafletMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layerRef = useRef<L.LayerGroup | null>(null);
+  const tileRef = useRef<L.TileLayer | null>(null);
   const leafletRef = useRef<typeof L | null>(null);
   const onSelectRef = useRef(onSelect);
   onSelectRef.current = onSelect;
+  const onPickRef = useRef(onPickLocation);
+  onPickRef.current = onPickLocation;
   const [ready, setReady] = useState(false);
+  const [tileError, setTileError] = useState(false);
 
   // Khởi tạo map đúng 1 lần, cleanup triệt để tránh lỗi React 19 StrictMode double-mount
   useEffect(() => {
@@ -86,10 +92,16 @@ export function LeafletMap({
       const Leaflet = (await import("leaflet")).default;
       if (cancelled || !containerRef.current) return;
       const map = Leaflet.map(containerRef.current, { center, zoom, scrollWheelZoom: true });
-      Leaflet.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
+      const tiles = Leaflet.tileLayer("https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png", {
         attribution: "&copy; OpenStreetMap contributors",
         maxZoom: 18,
       }).addTo(map);
+      tiles.on("tileerror", () => !cancelled && setTileError(true));
+      tiles.on("tileload", () => !cancelled && setTileError(false));
+      map.on("click", (e: L.LeafletMouseEvent) => {
+        onPickRef.current?.(Number(e.latlng.lat.toFixed(5)), Number(e.latlng.lng.toFixed(5)));
+      });
+      tileRef.current = tiles;
       leafletRef.current = Leaflet;
       mapRef.current = map;
       layerRef.current = Leaflet.layerGroup().addTo(map);
@@ -99,7 +111,7 @@ export function LeafletMap({
     return () => {
       cancelled = true;
       mapRef.current?.remove();
-      mapRef.current = layerRef.current = null;
+      mapRef.current = layerRef.current = tileRef.current = null;
       setReady(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -148,6 +160,24 @@ export function LeafletMap({
   return (
     <div className={`relative z-0 isolate overflow-hidden ${className}`}>
       <div ref={containerRef} className="w-full h-full" aria-label="Bản đồ tương tác An Giang" />
+      {tileError && (
+        <div
+          role="status"
+          className="absolute top-3 left-1/2 -translate-x-1/2 z-[500] max-w-[92%] rounded-xl bg-amber-50/95 border border-amber-300 px-3 py-2 text-xs text-amber-950 shadow-md flex items-center gap-2.5"
+        >
+          <span>Không tải được nền bản đồ OpenStreetMap.</span>
+          <button
+            type="button"
+            onClick={() => {
+              setTileError(false);
+              tileRef.current?.redraw();
+            }}
+            className="px-2.5 py-1 rounded-full bg-[#1c3d31] text-white font-semibold hover:bg-[#122a21] cursor-pointer shrink-0"
+          >
+            Tải lại
+          </button>
+        </div>
+      )}
     </div>
   );
 }

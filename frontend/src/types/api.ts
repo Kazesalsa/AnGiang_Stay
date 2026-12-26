@@ -1,7 +1,7 @@
 // Mirror các Enum và DTO từ Backend Spring Boot (com.angiangstay)
 export type Role = "CUSTOMER" | "HOST" | "ADMIN";
 export type ZoneCode = "CHAU_DOC" | "TINH_BIEN" | "TRI_TON" | "LONG_XUYEN";
-export type ApprovalStatus = "PENDING" | "APPROVED" | "REJECTED";
+export type ApprovalStatus = "DRAFT" | "PENDING" | "APPROVED" | "REJECTED";
 export type BookingStatus = "PENDING_HOLD" | "CONFIRMED" | "COMPLETED" | "CANCELLED" | "EXPIRED";
 export type DiscountType = "FIXED" | "PERCENT";
 export type PaymentStatus = "PENDING" | "PAID" | "FAILED" | "REFUNDED";
@@ -244,6 +244,33 @@ export interface Payout {
   status: PayoutStatus;
   releasedById?: number | null;
   releasedAt?: string | null;
+}
+export interface ContractInfo {
+  id: number;
+  bookingId: number;
+  bookingCode: string;
+  contractCode: string;
+  payloadHash: string;
+  digitalSignature: string;
+  qrVerifyToken: string;
+  signedAt: string;
+}
+export interface ContractVerifyResult {
+  valid: boolean;
+  message: string;
+  contractCode?: string | null;
+  bookingCode?: string | null;
+  homestayName?: string | null;
+  roomTypeName?: string | null;
+  roomCode?: string | null;
+  maskedCustomerName?: string | null;
+  checkIn?: string | null;
+  checkOut?: string | null;
+  totalAmount?: number | null;
+  bookingStatus?: BookingStatus | null;
+  signedAt?: string | null;
+  payloadHash?: string | null;
+  digitalSignaturePrefix?: string | null;
 }
 export interface PayoutSummary {
   paidTotal: number;

@@ -643,14 +643,20 @@ function AdminPortalContent() {
                   className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-[#faf8f5] transition-colors"
                 >
                   <div className="flex items-center gap-4 min-w-0">
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={safeImageUrl(h.thumbnailUrl) || getHomestayImage(h.slug)}
-                      alt={h.name}
-                      loading="lazy"
-                      onError={handleImageFallback}
-                      className="w-16 h-16 rounded-xl object-cover shrink-0 border border-black/10"
-                    />
+                    {safeImageUrl(h.thumbnailUrl) || getHomestayImage(h) ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
+                      <img
+                        src={safeImageUrl(h.thumbnailUrl) || getHomestayImage(h)}
+                        alt={h.name}
+                        loading="lazy"
+                        onError={handleImageFallback}
+                        className="w-16 h-16 rounded-xl object-cover shrink-0 border border-black/10"
+                      />
+                    ) : (
+                      <div className="w-16 h-16 rounded-xl shrink-0 border border-dashed border-black/15 bg-stone-100 flex items-center justify-center text-[10px] text-[#6b7280] text-center px-1">
+                        Chưa có ảnh
+                      </div>
+                    )}
                     <div className="min-w-0 space-y-1">
                       <div className="flex items-center gap-2 flex-wrap">
                         <span className="text-base font-bold text-[#1c3d31] truncate">

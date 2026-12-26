@@ -263,6 +263,29 @@ export function BookingWidget({
   const todayIso = toIsoDate(new Date());
   const gross = (preview?.roomRevenue || 0) + (preview?.experienceRevenue || 0);
   const applied = preview?.voucherCode && preview.voucherDiscount > 0 ? preview : null;
+  const [roomBusy, setRoomBusy] = useState(false);
+
+  useEffect(() => {
+    if (!selectedRoom || !checkIn || !checkOut || checkOut <= checkIn) {
+      setRoomBusy(false);
+      return;
+    }
+    if (selectedRoom.available === false) {
+      setRoomBusy(true);
+      return;
+    }
+    let active = true;
+    api.public
+      .roomCalendar(selectedRoom.id, { fromDate: checkIn, toDate: addDays(checkOut, -1) })
+      .then((days) => {
+        if (!active) return;
+        setRoomBusy(days.some((d) => d.status !== "AVAILABLE"));
+      })
+      .catch(() => active && setRoomBusy(false));
+    return () => {
+      active = false;
+    };
+  }, [selectedRoom, checkIn, checkOut]);
 
   return (
     <div className="bg-white rounded-2xl border border-[#1c3d31]/10 shadow-[0_12px_36px_rgba(18,42,33,0.1)] flex flex-col lg:max-h-[calc(100vh-7.5rem)]">
@@ -296,7 +319,7 @@ export function BookingWidget({
           </select>
         </div>
 
-        <div className="grid grid-cols-2 gap-3">
+        <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <DateFieldVi
             id="widget-checkin"
             label="Nhận phòng"
@@ -525,11 +548,18 @@ export function BookingWidget({
           </div>
         )}
 
+        {roomBusy && (
+          <Alert tone="amber">
+            Phòng {selectedRoom?.roomCode} đã kín hoặc bị khóa trong khoảng ngày đã chọn. Vui lòng
+            chọn phòng hoặc ngày khác.
+          </Alert>
+        )}
+
         {submitError && <Alert tone="rose">{submitError}</Alert>}
 
         <button
           type="button"
-          disabled={submitting || !selectedRoom}
+          disabled={submitting || !selectedRoom || roomBusy}
           onClick={handleBookNow}
           className="w-full ag-btn-gold py-3.5 text-sm flex items-center justify-center gap-2 cursor-pointer disabled:opacity-60"
         >

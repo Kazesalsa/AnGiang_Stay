@@ -128,7 +128,7 @@ export function SearchBox({
   value,
   onChange,
   placeholder,
-  className = "flex-1 min-w-[220px]",
+  className = "flex-1 min-w-0 sm:min-w-[220px]",
 }: {
   value: string;
   onChange: (v: string) => void;

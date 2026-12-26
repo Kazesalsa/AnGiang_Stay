@@ -39,10 +39,34 @@ export function PortalShell({
   return (
     <div className="min-h-screen flex flex-col lg:flex-row bg-[#f4efeb]">
       <aside className="w-full lg:w-64 shrink-0 bg-[#122a21] text-white flex flex-col lg:sticky lg:top-0 lg:h-screen">
-        <div className="px-5 py-4 border-b border-white/10 flex items-center justify-between">
+        <div className="px-4 sm:px-5 py-3 lg:py-4 border-b border-white/10 flex items-center justify-between gap-2">
           <Link href="/" className="inline-block focus:outline-none">
             <BrandLogo variant="light" layout="horizontal" subtitle={roleLabel} />
           </Link>
+          <div className="flex lg:hidden items-center gap-1.5 shrink-0">
+            <Link
+              href="/"
+              title="Về trang khách"
+              aria-label="Về trang khách"
+              className="p-2 rounded-lg text-white/80 hover:text-white hover:bg-white/10"
+            >
+              <ArrowLeft className="w-4 h-4" />
+            </Link>
+            {user && (
+              <button
+                type="button"
+                title="Đăng xuất"
+                aria-label="Đăng xuất"
+                onClick={async () => {
+                  await logout();
+                  router.push("/");
+                }}
+                className="p-2 rounded-lg text-rose-300 hover:bg-rose-500/15 cursor-pointer"
+              >
+                <LogOut className="w-4 h-4" />
+              </button>
+            )}
+          </div>
         </div>
         <nav
           aria-label="Điều hướng quản lý"
@@ -80,7 +104,7 @@ export function PortalShell({
             );
           })}
         </nav>
-        <div className="p-4 pb-6 border-t border-white/10 space-y-2 text-xs mt-auto shrink-0">
+        <div className="hidden lg:block p-4 pb-6 border-t border-white/10 space-y-2 text-xs mt-auto shrink-0">
           {user && (
             <div className="flex items-center gap-2.5 px-2 pb-3 border-b border-white/10">
               <span className="w-8 h-8 rounded-lg bg-[#d4af37] text-[#122a21] font-bold text-xs flex items-center justify-center shrink-0">

@@ -38,6 +38,7 @@ public class HomestayController {
         @RequestParam(required = false) Integer guests,
         @RequestParam(required = false) BigDecimal minPrice,
         @RequestParam(required = false) BigDecimal maxPrice,
+        @RequestParam(required = false) String sort,
         @RequestParam(defaultValue = "0") int page,
         @RequestParam(defaultValue = "12") int size
     ) {
@@ -50,6 +51,7 @@ public class HomestayController {
                 guests,
                 minPrice,
                 maxPrice,
+                sort,
                 page,
                 size
             )
@@ -107,6 +109,14 @@ public class HomestayController {
         @Valid @RequestBody HomestayRequest r
     ) {
         return ApiResponse.ok("Cập nhật Homestay thành công", service.updateHomestay(u, id, r));
+    }
+
+    @PostMapping("/api/v1/host/homestays/{id}/submit")
+    public ApiResponse<HomestaySummaryResponse> submitHomestay(
+        @AuthenticationPrincipal CustomUserDetails u,
+        @PathVariable Long id
+    ) {
+        return ApiResponse.ok("Đã gửi duyệt Homestay cho Admin", service.submitHomestayForApproval(u, id));
     }
 
     @PostMapping("/api/v1/host/homestays/{id}/room-types")

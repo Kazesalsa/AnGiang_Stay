@@ -17,6 +17,7 @@ import type { HomestaySummary, ZoneCode } from "@/types/api";
 
 const PAGE_SIZE = 9;
 type PriceRangeKey = "" | "UNDER_500K" | "500K_TO_750K" | "750K_TO_1M" | "FROM_1M";
+type SortKey = "" | "rating_desc" | "price_asc" | "price_desc" | "reviews_desc";
 interface Filters {
   zoneCode: ZoneCode | "";
   keyword: string;
@@ -24,6 +25,7 @@ interface Filters {
   checkOut: string;
   guests: string;
   priceRange: PriceRangeKey;
+  sort: SortKey;
 }
 const EMPTY_FILTERS: Filters = {
   zoneCode: "",
@@ -32,7 +34,14 @@ const EMPTY_FILTERS: Filters = {
   checkOut: "",
   guests: "",
   priceRange: "",
+  sort: "",
 };
+const SORT_OPTIONS: { key: SortKey; label: string }[] = [
+  { key: "", label: "Đánh giá cao nhất" },
+  { key: "price_asc", label: "Giá thấp → cao" },
+  { key: "price_desc", label: "Giá cao → thấp" },
+  { key: "reviews_desc", label: "Nhiều đánh giá nhất" },
+];
 
 const ZONE_OPTIONS: [ZoneCode | "", string][] = [
   ["", "Tất cả An Giang"],
@@ -95,13 +104,20 @@ function HomestaysContent() {
       checkOut: checkIn ? (qOut > checkIn ? qOut : addDays(checkIn, 1)) : "",
       guests: searchParams.get("guests") || "",
       priceRange: (searchParams.get("priceRange") as PriceRangeKey) || "",
+      sort: (searchParams.get("sort") as SortKey) || "",
     };
   });
-  const { zoneCode, keyword, checkIn, checkOut, guests, priceRange } = filters;
+  const { zoneCode, keyword, checkIn, checkOut, guests, priceRange, sort } = filters;
+  const [debouncedKeyword, setDebouncedKeyword] = useState(keyword);
   const [page, setPage] = useState(0);
   const [items, setItems] = useState<HomestaySummary[]>([]);
   const [totalElements, setTotalElements] = useState(0);
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedKeyword(keyword.trim()), 300);
+    return () => clearTimeout(t);
+  }, [keyword]);
 
   const syncUrl = useCallback(
     (next: Filters) => {
@@ -114,35 +130,39 @@ function HomestaysContent() {
     [router],
   );
 
-  const loadData = useCallback(async () => {
+  useEffect(() => {
+    let active = true;
     setLoading(true);
     const price = PRICE_RANGES.find((o) => o.key === priceRange);
     const validDates = Boolean(checkIn && checkOut && checkOut > checkIn);
-    try {
-      const res = await api.public.homestays({
+    api.public
+      .homestays({
         zoneCode: zoneCode || undefined,
-        keyword: keyword.trim() || undefined,
+        keyword: debouncedKeyword || undefined,
         checkIn: validDates ? checkIn : undefined,
         checkOut: validDates ? checkOut : undefined,
         guests: guests ? Number(guests) : undefined,
         minPrice: price?.minPrice,
         maxPrice: price?.maxPrice,
+        sort: sort || undefined,
         page,
         size: PAGE_SIZE,
-      });
-      setItems(res.content);
-      setTotalElements(res.totalElements);
-    } catch {
-      setItems([]);
-      setTotalElements(0);
-    } finally {
-      setLoading(false);
-    }
-  }, [zoneCode, keyword, checkIn, checkOut, guests, priceRange, page]);
-
-  useEffect(() => {
-    loadData();
-  }, [loadData]);
+      })
+      .then((res) => {
+        if (!active) return;
+        setItems(res.content);
+        setTotalElements(res.totalElements);
+      })
+      .catch(() => {
+        if (!active) return;
+        setItems([]);
+        setTotalElements(0);
+      })
+      .finally(() => active && setLoading(false));
+    return () => {
+      active = false;
+    };
+  }, [zoneCode, debouncedKeyword, checkIn, checkOut, guests, priceRange, sort, page]);
 
   const update = (patch: Partial<Filters>, sync = false) => {
     const next = { ...filters, ...patch };
@@ -166,7 +186,7 @@ function HomestaysContent() {
   };
 
   const hasActiveFilter = Boolean(
-    zoneCode || keyword.trim() || checkIn || checkOut || guests || priceRange,
+    zoneCode || keyword.trim() || checkIn || checkOut || guests || priceRange || sort,
   );
   const reset = () => {
     setFilters(EMPTY_FILTERS);
@@ -331,7 +351,7 @@ function HomestaysContent() {
             </form>
           </section>
 
-          <div className="flex flex-wrap items-center justify-between gap-2 mt-7 mb-5 text-sm text-[#6b7280]">
+          <div className="flex flex-wrap items-center justify-between gap-3 mt-7 mb-5 text-sm text-[#6b7280]">
             <span>
               Tìm thấy <strong className="text-[#1c3d31]">{totalElements}</strong> Homestay phù hợp
               {priceRange && (
@@ -340,6 +360,21 @@ function HomestaysContent() {
                 </span>
               )}
             </span>
+            <label className="inline-flex items-center gap-2 text-xs font-semibold text-[#1c3d31]">
+              <span>Sắp xếp:</span>
+              <select
+                aria-label="Sắp xếp Homestay"
+                value={sort}
+                onChange={(e) => update({ sort: e.target.value as SortKey }, true)}
+                className="px-3 py-1.5 rounded-xl bg-white border border-black/10 text-xs font-semibold text-[#1c3d31] focus:outline-none focus:border-[#1c3d31] cursor-pointer"
+              >
+                {SORT_OPTIONS.map((o) => (
+                  <option key={o.label} value={o.key}>
+                    {o.label}
+                  </option>
+                ))}
+              </select>
+            </label>
           </div>
 
           {loading ? (

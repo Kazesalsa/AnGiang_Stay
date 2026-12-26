@@ -14,6 +14,7 @@ import {
   Lock,
   Pencil,
   Plus,
+  Send,
   Unlock,
   Users,
   Wallet,
@@ -559,92 +560,158 @@ export default function HostPortalPage() {
             {homestays.map((h) => {
               const isSelected = detail?.id === h.id;
               const isEditing = editing?.id === h.id;
-              const galleryCount = getHomestayGallery(h).length;
+              const galleryImgs = getHomestayGallery(h);
+              const galleryCount = galleryImgs.length;
+              const thumbSrc = getHomestayImage(h);
+              const hasInfo = Boolean(h.name?.trim() && h.zoneId && h.address?.trim());
+              const descLen = h.description?.trim().length ?? 0;
+              const hasDesc = descLen >= 30;
+              const hasPhotos = galleryCount >= 5;
+              const hasRooms = h.minBasePrice != null && h.totalActiveRooms >= 1;
+              const canSubmit = hasInfo && hasDesc && hasPhotos && hasRooms;
+              const showChecklist =
+                h.approvalStatus === "DRAFT" || h.approvalStatus === "REJECTED";
               return (
                 <div
                   key={h.id}
                   className={clsx(
                     CARD,
-                    "p-4 flex flex-col sm:flex-row sm:items-center justify-between gap-3.5 transition-all",
+                    "p-4 space-y-3 transition-all",
                     isSelected && "ring-2 ring-[#d4af37] bg-[#fffdf7] border-[#d4af37]/40",
                   )}
                 >
-                  <div className="flex items-center gap-3.5 min-w-0">
-                    <button
-                      type="button"
-                      onClick={() => openHomestayPhotos(h)}
-                      aria-label={`Xem bộ ảnh ${h.name}`}
-                      className="relative group w-20 h-16 rounded-xl overflow-hidden shrink-0 border border-black/10 cursor-pointer bg-stone-100"
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={getHomestayImage(h)}
-                        alt={h.name}
-                        loading="lazy"
-                        onError={handleImageFallback}
-                        className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                      />
-                      <span className="absolute inset-0 bg-black/0 group-hover:bg-black/35 transition-colors flex items-center justify-center">
-                        <ZoomIn className="w-4 h-4 text-white opacity-0 group-hover:opacity-100 transition-opacity drop-shadow" />
-                      </span>
-                      {galleryCount > 1 && (
-                        <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-black/65 text-white text-[9px] font-semibold tabular-nums">
-                          {galleryCount} ảnh
-                        </span>
+                  <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3.5">
+                    <div className="flex items-center gap-3.5 min-w-0">
+                      {thumbSrc ? (
+                        <button
+                          type="button"
+                          onClick={() => openHomestayPhotos(h)}
+                          aria-label={`Xem bộ ảnh ${h.name}`}
+                          className="relative group w-20 h-16 rounded-xl overflow-hidden shrink-0 border border-black/10 cursor-pointer bg-stone-100"
+                        >
+                          {/* eslint-disable-next-line @next/next/no-img-element */}
+                          <img
+                            src={thumbSrc}
+                            alt={h.name}
+                            loading="lazy"
+                            onError={handleImageFallback}
+                            className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
+                          />
+                          <span className="absolute inset-0 bg-black/0 group-hover:bg-black/35 transition-colors flex items-center justify-center">
+                            <ZoomIn className="w-4 h-4 text-white opacity-0 group-hover:opacity-100 transition-opacity drop-shadow" />
+                          </span>
+                          <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded bg-black/65 text-white text-[9px] font-semibold tabular-nums">
+                            {galleryCount} ảnh
+                          </span>
+                        </button>
+                      ) : (
+                        <div className="relative w-20 h-16 rounded-xl shrink-0 border border-dashed border-black/15 bg-stone-100 flex flex-col items-center justify-center text-[10px] text-[#6b7280] text-center px-1">
+                          <span>Chưa có ảnh</span>
+                          <span className="text-[9px] font-semibold text-stone-500">0 ảnh</span>
+                        </div>
                       )}
-                    </button>
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <span className="font-serif font-bold text-[#1c3d31] truncate">
-                          {h.name}
-                        </span>
-                        <ApprovalStatusBadge status={h.approvalStatus} />
+                      <div className="min-w-0">
+                        <div className="flex items-center gap-2 flex-wrap">
+                          <span className="font-serif font-bold text-[#1c3d31] truncate">
+                            {h.name}
+                          </span>
+                          <ApprovalStatusBadge status={h.approvalStatus} />
+                        </div>
+                        <p className="text-xs text-[#6b7280] mt-1">
+                          {h.zoneName} • {h.totalActiveRooms} phòng • Giá từ{" "}
+                          {formatVnd(h.minBasePrice)}
+                        </p>
                       </div>
-                      <p className="text-xs text-[#6b7280] mt-1">
-                        {h.zoneName} • {h.totalActiveRooms} phòng • Giá từ{" "}
-                        {formatVnd(h.minBasePrice)}
-                      </p>
+                    </div>
+                    <div className="flex flex-wrap gap-1.5 shrink-0">
+                      <button
+                        type="button"
+                        aria-pressed={isSelected}
+                        onClick={() => selectHomestay(h.id)}
+                        className={clsx(
+                          "px-3 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer",
+                          isSelected
+                            ? "bg-[#1c3d31] text-[#f0d870] shadow-xs"
+                            : "bg-[#f4efeb] text-[#1c3d31] hover:bg-[#1c3d31] hover:text-white",
+                        )}
+                      >
+                        Quản lý phòng
+                      </button>
+                      <button
+                        type="button"
+                        aria-pressed={isEditing}
+                        onClick={() => {
+                          setEditing(h);
+                          setFormKey((k) => k + 1);
+                        }}
+                        className={clsx(
+                          "px-3 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1",
+                          isEditing
+                            ? "bg-[#d4af37] text-[#122a21]"
+                            : "bg-[#f4efeb] text-[#1c3d31] hover:bg-[#1c3d31] hover:text-white",
+                        )}
+                      >
+                        <Pencil className="w-3 h-3" /> Sửa
+                      </button>
+                      {h.approvalStatus === "APPROVED" && (
+                        <Link
+                          href={`/homestays/${h.slug}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={`${BTN_LIGHT} inline-flex items-center gap-1`}
+                        >
+                          <ExternalLink className="w-3 h-3" /> Xem trang
+                        </Link>
+                      )}
                     </div>
                   </div>
-                  <div className="flex flex-wrap gap-1.5 shrink-0">
-                    <button
-                      type="button"
-                      aria-pressed={isSelected}
-                      onClick={() => selectHomestay(h.id)}
-                      className={clsx(
-                        "px-3 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer",
-                        isSelected
-                          ? "bg-[#1c3d31] text-[#f0d870] shadow-xs"
-                          : "bg-[#f4efeb] text-[#1c3d31] hover:bg-[#1c3d31] hover:text-white",
-                      )}
-                    >
-                      Quản lý phòng
-                    </button>
-                    <button
-                      type="button"
-                      aria-pressed={isEditing}
-                      onClick={() => {
-                        setEditing(h);
-                        setFormKey((k) => k + 1);
-                      }}
-                      className={clsx(
-                        "px-3 py-1.5 rounded-full text-xs font-semibold transition-colors cursor-pointer inline-flex items-center gap-1",
-                        isEditing
-                          ? "bg-[#d4af37] text-[#122a21]"
-                          : "bg-[#f4efeb] text-[#1c3d31] hover:bg-[#1c3d31] hover:text-white",
-                      )}
-                    >
-                      <Pencil className="w-3 h-3" /> Sửa
-                    </button>
-                    <Link
-                      href={`/homestays/${h.slug}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className={`${BTN_LIGHT} inline-flex items-center gap-1`}
-                    >
-                      <ExternalLink className="w-3 h-3" /> Xem trang
-                    </Link>
-                  </div>
+
+                  {showChecklist && (
+                    <div className="rounded-xl bg-[#faf8f5] border border-black/10 p-3 space-y-2.5 text-xs">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <span className="font-semibold text-[#1c3d31]">
+                          Điều kiện gửi duyệt cho Admin
+                        </span>
+                        <button
+                          type="button"
+                          disabled={!canSubmit || !!busy}
+                          onClick={() =>
+                            act(
+                              `submit-${h.id}`,
+                              () => api.host.submitHomestay(h.id),
+                              `Đã gửi duyệt "${h.name}" cho Admin.`,
+                              "Không thể gửi duyệt Homestay.",
+                              () => void refreshHomestays(h.id),
+                            )
+                          }
+                          className="ag-btn-gold px-3.5 py-1.5 text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed"
+                        >
+                          <Send className="w-3.5 h-3.5" /> Gửi duyệt cho Admin
+                        </button>
+                      </div>
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px]">
+                        {[
+                          [hasInfo, "Tên, Phân khu & Địa chỉ cụ thể"],
+                          [hasDesc, `Mô tả đầy đủ (${descLen}/30 ký tự)`],
+                          [hasPhotos, `Ảnh thực tế (${galleryCount}/5 ảnh)`],
+                          [hasRooms, `Hạng phòng & Phòng hoạt động (${h.totalActiveRooms}/1)`],
+                        ].map(([ok, label], idx) => (
+                          <div
+                            key={idx}
+                            className={clsx(
+                              "flex items-center gap-1.5 px-2.5 py-1 rounded-lg border",
+                              ok
+                                ? "bg-emerald-50 border-emerald-200 text-emerald-800"
+                                : "bg-amber-50 border-amber-200 text-amber-900",
+                            )}
+                          >
+                            <span>{ok ? "✓" : "•"}</span>
+                            <span>{label as string}</span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
               );
             })}

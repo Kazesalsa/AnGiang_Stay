@@ -99,8 +99,12 @@ public class SecurityConfig {
                 a
                     .requestMatchers(open.toArray(String[]::new))
                     .permitAll()
+                    .requestMatchers(HttpMethod.GET, "/uploads/**")
+                    .permitAll()
                     .requestMatchers("/api/v1/admin/**")
                     .hasRole("ADMIN")
+                    .requestMatchers("/api/v1/host/media/**")
+                    .hasAnyRole("HOST", "ADMIN")
                     .requestMatchers("/api/v1/host/**")
                     .hasRole("HOST")
                     .anyRequest()

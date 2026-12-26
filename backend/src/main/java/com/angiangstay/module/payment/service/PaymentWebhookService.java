@@ -3,8 +3,10 @@ package com.angiangstay.module.payment.service;
 import com.angiangstay.common.enums.*;
 import com.angiangstay.common.exception.*;
 import com.angiangstay.common.security.*;
+import com.angiangstay.module.analytics.service.SecurityLogService;
 import com.angiangstay.module.booking.entity.Booking;
 import com.angiangstay.module.booking.repository.BookingRepository;
+import com.angiangstay.module.contract.service.ContractService;
 import com.angiangstay.module.notification.service.SmtpEmailService;
 import com.angiangstay.module.payment.entity.Payment;
 import com.angiangstay.module.payment.repository.PaymentRepository;
@@ -38,6 +40,8 @@ public class PaymentWebhookService {
     private final PaymentRepository paymentRepository;
     private final OwnershipChecker ownershipChecker;
     private final SmtpEmailService smtpEmailService;
+    private final ContractService contractService;
+    private final SecurityLogService securityLogService;
     private final Environment env;
 
     @Value("${app.payos.client-id:}")
@@ -137,7 +141,7 @@ public class PaymentWebhookService {
             try {
                 PaymentLinkData info = payOS.getPaymentLinkInformation(Long.parseLong(latest.getTxId()));
                 if ("PAID".equalsIgnoreCase(info.getStatus())) {
-                    confirmPayment(latest.getTxId(), BigDecimal.valueOf(info.getAmountPaid()));
+                    confirmPayment(latest.getTxId(), BigDecimal.valueOf(info.getAmountPaid()), false, "payos-sync");
                     latest = paymentRepository.findById(latest.getId()).orElse(latest);
                 } else if (
                     "CANCELLED".equalsIgnoreCase(info.getStatus()) ||
@@ -171,7 +175,7 @@ public class PaymentWebhookService {
     }
 
     @Transactional
-    public String processPayOSWebhook(JsonNode rawPayload) {
+    public String processPayOSWebhook(JsonNode rawPayload, String clientIp) {
         if (
             !env.acceptsProfiles(Profiles.of("prod")) &&
             rawPayload.path("data").path("orderCode").asLong(0L) == 123L
@@ -183,6 +187,16 @@ public class PaymentWebhookService {
             body = objectMapper.convertValue(rawPayload, Webhook.class);
             verified = payOS.verifyPaymentWebhookData(body);
         } catch (Exception ex) {
+            securityLogService.recordEvent(
+                "WEBHOOK_SIGNATURE_ERROR",
+                null,
+                null,
+                clientIp,
+                "/api/v1/webhooks/payos",
+                "Xác thực chữ ký PayOS Webhook thất bại (orderCode=" +
+                    rawPayload.path("data").path("orderCode").asText("unknown") +
+                    ")"
+            );
             throw new BusinessException(
                 HttpStatus.BAD_REQUEST,
                 "INVALID_WEBHOOK_SIGNATURE",
@@ -196,28 +210,56 @@ public class PaymentWebhookService {
         if (!ok || verified.getOrderCode() == null) return "IGNORED_NON_SUCCESS";
         return confirmPayment(
             String.valueOf(verified.getOrderCode()),
-            verified.getAmount() != null ? BigDecimal.valueOf(verified.getAmount()) : BigDecimal.ZERO
+            verified.getAmount() != null ? BigDecimal.valueOf(verified.getAmount()) : BigDecimal.ZERO,
+            true,
+            clientIp
         );
     }
 
-    private String confirmPayment(String txId, BigDecimal paidAmount) {
+    private String confirmPayment(String txId, BigDecimal paidAmount, boolean fromWebhook, String clientIp) {
         Payment p = paymentRepository
             .findByTxId(txId)
             .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy giao dịch txId=" + txId));
         if (p.getStatus() == PaymentStatus.PAID) return "ALREADY_PROCESSED";
         Booking b = p.getBooking();
         BigDecimal expected = DynamicPricingService.roundVnd(b.getTotalAmount());
-        if (DynamicPricingService.roundVnd(paidAmount).compareTo(expected) != 0) throw new BusinessException(
-            HttpStatus.BAD_REQUEST,
-            "PAYMENT_AMOUNT_MISMATCH",
-            "Số tiền thanh toán không khớp với giá trị đơn hàng"
-        );
+        if (DynamicPricingService.roundVnd(paidAmount).compareTo(expected) != 0) {
+            securityLogService.recordEvent(
+                "WEBHOOK_SIGNATURE_ERROR",
+                b.getUser().getId(),
+                b.getUser().getRole().name(),
+                clientIp,
+                "/api/v1/webhooks/payos",
+                "Sai lệch số tiền thanh toán cho đơn " +
+                    b.getBookingCode() +
+                    " (nhận=" +
+                    paidAmount +
+                    ", kỳ vọng=" +
+                    expected +
+                    ")"
+            );
+            throw new BusinessException(
+                HttpStatus.BAD_REQUEST,
+                "PAYMENT_AMOUNT_MISMATCH",
+                "Số tiền thanh toán không khớp với giá trị đơn hàng"
+            );
+        }
         if (b.getStatus() != BookingStatus.PENDING_HOLD) throw new BusinessException(
             HttpStatus.CONFLICT,
             "BOOKING_NOT_PENDING_HOLD",
             "Đơn hàng đã hết hạn giữ chỗ hoặc đã bị hủy"
         );
         LocalDateTime now = LocalDateTime.now(DynamicPricingService.VN_ZONE);
+        if (b.getHoldExpiresAt() != null && b.getHoldExpiresAt().isBefore(now)) {
+            if (!fromWebhook || b.getHoldExpiresAt().plusSeconds(60).isBefore(now)) {
+                throw new BusinessException(
+                    HttpStatus.CONFLICT,
+                    "BOOKING_HOLD_EXPIRED",
+                    "Thời gian giữ phòng 15 phút đã hết hạn"
+                );
+            }
+            log.warn("Chấp nhận webhook PayOS trong grace period 60s cho đơn {}", b.getBookingCode());
+        }
         p.setStatus(PaymentStatus.PAID);
         p.setHmacVerified(true);
         p.setWebhookTimestamp(now);
@@ -225,6 +267,7 @@ public class PaymentWebhookService {
         paymentRepository.save(p);
         b.setStatus(BookingStatus.CONFIRMED);
         bookingRepository.save(b);
+        contractService.issueContractForBooking(b);
         smtpEmailService.sendTemplateEmail(
             b,
             b.getUser().getEmail(),

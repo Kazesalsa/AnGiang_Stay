@@ -258,8 +258,17 @@ public class BookingHoldService {
         Booking b = findBooking(id);
         ownershipChecker.assertCustomerOwnsBooking(u, b);
         if (b.getStatus() == BookingStatus.PENDING_HOLD) {
-            expireSingleHold(b.getId());
-            return toFullResponse(findBooking(id));
+            b.setStatus(BookingStatus.CANCELLED);
+            b.setCancelledAt(LocalDateTime.now(DynamicPricingService.VN_ZONE));
+            bookingRepository.save(b);
+            if (b.getVoucher() != null) bookingRepository.decrementVoucherUsage(b.getVoucher().getId());
+            for (Payment p : paymentRepository.findByBooking_Id(b.getId())) {
+                if (p.getStatus() == PaymentStatus.PENDING) {
+                    p.setStatus(PaymentStatus.FAILED);
+                    paymentRepository.save(p);
+                }
+            }
+            return toFullResponse(b);
         }
         if (b.getStatus() != BookingStatus.CONFIRMED) throw new BusinessException(
             "BOOKING_CANNOT_CANCEL",
@@ -324,7 +333,7 @@ public class BookingHoldService {
                 "bookingCode",
                 b.getBookingCode(),
                 "reviewUrl",
-                frontendUrl + "/bookings/" + b.getId() + "/review"
+                frontendUrl + "/account?review=" + b.getId()
             )
         );
         return toFullResponse(b);

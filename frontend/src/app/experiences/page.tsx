@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { Suspense, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import clsx from "clsx";
 import { ArrowRight, Loader2, Search } from "lucide-react";
 import { VoucherStrip } from "@/components/home/VoucherStrip";
@@ -13,6 +14,7 @@ import { formatVnd, ZONE_META } from "@/lib/format";
 import { getExperienceImage, handleImageFallback } from "@/lib/media";
 import type { Experience, Voucher, ZoneCode } from "@/types/api";
 
+const VALID_ZONES = new Set<string>(Object.keys(ZONE_META));
 const ZONES: [ZoneCode | "", string][] = [
   ["", "Tất cả An Giang"],
   ...(Object.keys(ZONE_META) as ZoneCode[]).map((code): [ZoneCode, string] => [
@@ -20,13 +22,25 @@ const ZONES: [ZoneCode | "", string][] = [
     ZONE_META[code].shortName,
   ]),
 ];
+type ExpSort = "" | "price_asc" | "price_desc";
 
-export default function ExperiencesPage() {
-  const [zoneCode, setZoneCode] = useState<ZoneCode | "">("");
+function ExperiencesContent() {
+  const searchParams = useSearchParams();
+  const [zoneCode, setZoneCode] = useState<ZoneCode | "">(() => {
+    const raw = (searchParams.get("zoneCode") || searchParams.get("zone") || "").toUpperCase();
+    return VALID_ZONES.has(raw) ? (raw as ZoneCode) : "";
+  });
   const [keyword, setKeyword] = useState("");
+  const [debouncedKeyword, setDebouncedKeyword] = useState("");
+  const [sort, setSort] = useState<ExpSort>("");
   const [items, setItems] = useState<Experience[]>([]);
   const [vouchers, setVouchers] = useState<Voucher[]>([]);
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedKeyword(keyword.trim()), 300);
+    return () => clearTimeout(t);
+  }, [keyword]);
 
   useEffect(() => {
     let active = true;
@@ -43,14 +57,21 @@ export default function ExperiencesPage() {
     let active = true;
     setLoading(true);
     api.public
-      .experiences({ zoneCode: zoneCode || undefined, keyword: keyword.trim() || undefined })
+      .experiences({ zoneCode: zoneCode || undefined, keyword: debouncedKeyword || undefined })
       .then((res) => active && setItems(res))
       .catch(() => active && setItems([]))
       .finally(() => active && setLoading(false));
     return () => {
       active = false;
     };
-  }, [zoneCode, keyword]);
+  }, [zoneCode, debouncedKeyword]);
+
+  const sortedItems = useMemo(() => {
+    if (!sort) return items;
+    return [...items].sort((a, b) =>
+      sort === "price_asc" ? a.price - b.price : b.price - a.price,
+    );
+  }, [items, sort]);
 
   return (
     <>
@@ -84,15 +105,27 @@ export default function ExperiencesPage() {
               </button>
             ))}
           </div>
-          <div className="relative w-full md:w-72">
-            <Search className="w-4 h-4 text-[#6b7280] absolute left-3.5 top-1/2 -translate-y-1/2" />
-            <input
-              type="text"
-              placeholder="Tìm trải nghiệm..."
-              value={keyword}
-              onChange={(e) => setKeyword(e.target.value)}
-              className="w-full pl-9 pr-3 py-2 rounded-full bg-[#f4efeb]/70 border border-black/10 text-sm focus:outline-none focus:border-[#1c3d31]"
-            />
+          <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full md:w-auto">
+            <div className="relative flex-1 md:w-64">
+              <Search className="w-4 h-4 text-[#6b7280] absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                placeholder="Tìm trải nghiệm..."
+                value={keyword}
+                onChange={(e) => setKeyword(e.target.value)}
+                className="w-full pl-9 pr-3 py-2 rounded-full bg-[#f4efeb]/70 border border-black/10 text-sm focus:outline-none focus:border-[#1c3d31]"
+              />
+            </div>
+            <select
+              aria-label="Sắp xếp trải nghiệm"
+              value={sort}
+              onChange={(e) => setSort(e.target.value as ExpSort)}
+              className="px-3.5 py-2 rounded-full bg-[#f4efeb]/70 border border-black/10 text-xs font-semibold text-[#1c3d31] focus:outline-none focus:border-[#1c3d31] cursor-pointer"
+            >
+              <option value="">Sắp xếp: Mặc định</option>
+              <option value="price_asc">Giá thấp → cao</option>
+              <option value="price_desc">Giá cao → thấp</option>
+            </select>
           </div>
         </div>
       </section>
@@ -104,7 +137,7 @@ export default function ExperiencesPage() {
               <Loader2 className="w-8 h-8 animate-spin" />
               <span className="text-sm font-medium">Đang tải trải nghiệm...</span>
             </div>
-          ) : items.length === 0 ? (
+          ) : sortedItems.length === 0 ? (
             <div className="bg-white rounded-2xl p-12 text-center border border-black/5 shadow-sm">
               <p className="font-serif text-xl font-bold text-[#1c3d31]">
                 Không tìm thấy trải nghiệm phù hợp
@@ -112,7 +145,7 @@ export default function ExperiencesPage() {
             </div>
           ) : (
             <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {items.map((exp, idx) => (
+              {sortedItems.map((exp, idx) => (
                 <Reveal key={exp.id} index={idx}>
                   <article className="ag-card overflow-hidden flex flex-col h-full group">
                     <div className="aspect-[16/10] overflow-hidden relative bg-[#1c3d31]/10">
@@ -155,5 +188,13 @@ export default function ExperiencesPage() {
       </main>
       <SiteFooter />
     </>
+  );
+}
+
+export default function ExperiencesPage() {
+  return (
+    <Suspense fallback={<div className="min-h-screen bg-[#f4efeb]" />}>
+      <ExperiencesContent />
+    </Suspense>
   );
 }
