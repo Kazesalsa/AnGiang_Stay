@@ -10,7 +10,6 @@ import {
   ExternalLink,
   FileText,
   Loader2,
-  RefreshCw,
 } from "lucide-react";
 import { EContractModal } from "@/components/booking/EContractModal";
 import { SiteFooter } from "@/components/layout/SiteFooter";
@@ -47,7 +46,6 @@ export default function CheckoutPage() {
   const [booking, setBooking] = useState<Booking | null>(null);
   const [payment, setPayment] = useState<PaymentLink | null>(null);
   const [loading, setLoading] = useState(true);
-  const [syncing, setSyncing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [secondsLeft, setSecondsLeft] = useState<number | null>(null);
   const [showContract, setShowContract] = useState(false);
@@ -98,27 +96,33 @@ export default function CheckoutPage() {
     return () => clearInterval(timer);
   }, [expiresAt, holding]);
 
-  const handleSyncPayment = async () => {
-    setSyncing(true);
-    setError(null);
-    try {
-      const synced = await api.payments.sync(bookingId);
-      setPayment(synced);
-      const updated = await api.bookings.detail(bookingId);
-      setBooking(updated);
-      if (updated.status === "CONFIRMED" || synced.status === "PAID") {
-        trackEvent("purchase", {
-          bookingId: updated.id,
-          bookingCode: updated.bookingCode,
-          totalAmount: updated.totalAmount,
-        });
+  useEffect(() => {
+    if (!holding || secondsLeft === 0 || !Number.isFinite(bookingId)) return;
+    let active = true;
+    const poll = setInterval(async () => {
+      try {
+        const synced = await api.payments.sync(bookingId);
+        if (!active) return;
+        setPayment(synced);
+        if (synced.status === "PAID") {
+          const updated = await api.bookings.detail(bookingId);
+          if (!active) return;
+          setBooking(updated);
+          trackEvent("purchase", {
+            bookingId: updated.id,
+            bookingCode: updated.bookingCode,
+            totalAmount: updated.totalAmount,
+          });
+        }
+      } catch {
+        /* tiếp tục chờ thanh toán tự động */
       }
-    } catch (err: unknown) {
-      setError(err instanceof ApiError ? err.message : "Chưa ghi nhận thanh toán thành công.");
-    } finally {
-      setSyncing(false);
-    }
-  };
+    }, 5000);
+    return () => {
+      active = false;
+      clearInterval(poll);
+    };
+  }, [holding, secondsLeft, bookingId]);
 
   const qrPayload = payment?.qrCode || payment?.checkoutUrl || null;
   const checkoutUrl = safeHttpsUrl(payment?.checkoutUrl);
@@ -256,8 +260,8 @@ export default function CheckoutPage() {
                         <Row label="Nội dung CK:" valueClass="font-mono">
                           {booking.bookingCode}
                         </Row>
-                        <div className="pt-2 flex flex-wrap gap-2">
-                          {checkoutUrl && (
+                        {checkoutUrl && (
+                          <div className="pt-2 flex flex-wrap gap-2">
                             <a
                               href={checkoutUrl}
                               target="_blank"
@@ -266,17 +270,8 @@ export default function CheckoutPage() {
                             >
                               Mở cổng thanh toán <ExternalLink className="w-3.5 h-3.5" />
                             </a>
-                          )}
-                          <button
-                            type="button"
-                            disabled={syncing}
-                            onClick={handleSyncPayment}
-                            className="ag-btn-forest px-4 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
-                          >
-                            <RefreshCw className={`w-3.5 h-3.5 ${syncing ? "animate-spin" : ""}`} />
-                            Tôi đã chuyển khoản
-                          </button>
-                        </div>
+                          </div>
+                        )}
                       </div>
                     </div>
                     {error && (

@@ -12,7 +12,6 @@ import {
   RotateCcw,
   Search,
   ShieldCheck,
-  Sunrise,
   Users,
   X,
   ZoomIn,
@@ -245,7 +244,7 @@ function HeroSearch() {
   );
 }
 
-function Hero({ onReplay }: { onReplay: () => void }) {
+function Hero() {
   const [slideIdx, setSlideIdx] = useState(0);
   const [textVisible, setTextVisible] = useState(true);
   const total = HERO_SLIDES.length;
@@ -322,15 +321,6 @@ function Hero({ onReplay }: { onReplay: () => void }) {
               <Icon className="w-4 h-4" />
             </button>
           ))}
-          <button
-            type="button"
-            id="thatson-intro-replay"
-            onClick={onReplay}
-            className="ml-2 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full border border-white/30 bg-white/10 hover:bg-[#d4af37] text-white hover:text-[#122a21] hover:border-[#d4af37] backdrop-blur-sm text-xs font-semibold transition-colors cursor-pointer"
-          >
-            <Sunrise className="w-3.5 h-3.5" />
-            <span>Xem mở màn</span>
-          </button>
         </div>
       </div>
     </section>
@@ -547,7 +537,7 @@ export function HomeClient() {
     <>
       <ThatSonIntroOverlay open={showIntro} onFinish={() => setShowIntro(false)} />
       <SiteHeader />
-      <Hero onReplay={() => setShowIntro(true)} />
+      <Hero />
 
       <Band tone="bg-white">
         <Reveal className="text-center max-w-2xl mx-auto mb-12">
