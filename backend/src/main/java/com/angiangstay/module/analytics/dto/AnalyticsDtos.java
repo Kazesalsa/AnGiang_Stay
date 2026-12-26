@@ -150,6 +150,47 @@ public interface AnalyticsDtos {
 
     record SecurityDailyPoint(LocalDate logDate, String eventType, long alertCount) {}
 
+    record PaymentErrorDailyPoint(
+        LocalDate metricDate,
+        long failedPayments,
+        long totalPayments,
+        double errorRatePct
+    ) {}
+
+    record SecurityRiskIndicator(
+        String key,
+        String label,
+        String value,
+        String riskLevel,
+        String detail
+    ) {}
+
+    record SuspiciousAccountItem(
+        long userId,
+        String fullName,
+        String email,
+        long cancelledCount,
+        String riskLevel
+    ) {}
+
+    record SuspiciousSessionItem(
+        String sessionId,
+        String utmSource,
+        String deviceType,
+        long eventCount,
+        String riskLevel
+    ) {}
+
+    record AffiliateReportItem(
+        long id,
+        String code,
+        String channel,
+        long clickCount,
+        long completedBookings,
+        double conversionRatePct,
+        BigDecimal totalGmv
+    ) {}
+
     record SecurityLogItem(
         long id,
         String eventType,
@@ -171,7 +212,11 @@ public interface AnalyticsDtos {
         long abnormalCancellationCount,
         List<SecurityTypeSummary> byType,
         List<SecurityDailyPoint> dailySeries,
-        List<SecurityLogItem> recentLogs
+        List<SecurityLogItem> recentLogs,
+        List<PaymentErrorDailyPoint> paymentErrorDaily,
+        List<SecurityRiskIndicator> riskSummary,
+        List<SuspiciousAccountItem> suspiciousAccounts,
+        List<SuspiciousSessionItem> suspiciousSessions
     ) {}
 
     record TrackingEventRequest(

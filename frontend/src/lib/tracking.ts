@@ -23,6 +23,7 @@ interface UtmAttribution {
 
 const SESSION_KEY = "ag_tracking_session_id";
 const UTM_KEY = "ag_tracking_utm";
+const UTM_TTL_MS = 30 * 24 * 60 * 60 * 1000; // 30 ngày (#71)
 
 function store(kind: "local" | "session", key: string, value?: string): string | null {
   try {
@@ -58,8 +59,19 @@ function sessionId(): string {
   return sid;
 }
 
-/** Đọc UTM/ref từ URL (lưu bền qua điều hướng), fallback bản đã lưu rồi suy từ referrer. */
-function captureUtm(): UtmAttribution {
+function recordAffiliateClickOnce(code: string) {
+  if (typeof window === "undefined" || !code) return;
+  const key = `ag_aff_clicked_${code.toUpperCase()}`;
+  if (store("session", key)) return;
+  store("session", key, "1");
+  fetch(`${API_BASE_URL}/api/v1/public/affiliates/${encodeURIComponent(code)}/click`, {
+    method: "POST",
+    keepalive: true,
+  }).catch(() => undefined);
+}
+
+/** Đọc UTM/ref từ URL (TTL 30 ngày), tự đếm click Affiliate 1 lần/phiên. */
+export function captureUtm(): UtmAttribution {
   const now = new Date().toISOString();
   if (typeof window === "undefined") {
     return {
@@ -74,7 +86,8 @@ function captureUtm(): UtmAttribution {
   const [src, med, camp] = ["utm_source", "utm_medium", "utm_campaign"].map((k) =>
     params.get(k)?.trim().slice(0, 100),
   );
-  const ref = (params.get("ref") || params.get("aff"))?.trim().slice(0, 60) || null;
+  const ref = (params.get("ref") || params.get("aff"))?.trim().slice(0, 40) || null;
+  if (ref) recordAffiliateClickOnce(ref);
   if (src || med || camp || ref) {
     const fresh: UtmAttribution = {
       utm_source: src || (ref ? "affiliate" : "direct"),
@@ -89,7 +102,12 @@ function captureUtm(): UtmAttribution {
   }
   try {
     const saved = store("local", UTM_KEY);
-    if (saved) return JSON.parse(saved) as UtmAttribution;
+    if (saved) {
+      const parsed = JSON.parse(saved) as UtmAttribution;
+      const age = Date.now() - new Date(parsed.captured_at || 0).getTime();
+      if (Number.isFinite(age) && age >= 0 && age <= UTM_TTL_MS) return parsed;
+      window.localStorage.removeItem(UTM_KEY);
+    }
   } catch {
     /* bỏ qua JSON hỏng */
   }
@@ -114,13 +132,15 @@ function captureUtm(): UtmAttribution {
   return fallback;
 }
 
-/** Thuộc tính UTM/affiliate đính kèm vào api.bookings.create(). */
+/** Thuộc tính UTM/affiliate + sessionId/deviceType đính kèm vào api.bookings.create(). */
 export function getBookingAttribution() {
   const u = captureUtm();
   return {
     utmSource: u.utm_source,
     utmMedium: u.utm_medium,
     utmCampaign: u.utm_campaign,
+    sessionId: sessionId(),
+    deviceType: deviceType(),
     ...(u.affiliate_code ? { affiliateCode: u.affiliate_code } : {}),
   };
 }
@@ -128,6 +148,11 @@ export function getBookingAttribution() {
 export function trackEvent(eventType: FunnelEventType, metadata?: Record<string, unknown>) {
   if (typeof window === "undefined") return null;
   const utm = captureUtm();
+  const rawBookingId = metadata?.bookingId ?? metadata?.booking_id;
+  const bookingId =
+    typeof rawBookingId === "number" && Number.isFinite(rawBookingId) && rawBookingId > 0
+      ? rawBookingId
+      : undefined;
   const payload = {
     event_id: randId("ev", 4),
     session_id: sessionId(),
@@ -138,6 +163,7 @@ export function trackEvent(eventType: FunnelEventType, metadata?: Record<string,
     utm_medium: utm.utm_medium,
     utm_campaign: utm.utm_campaign,
     affiliate_code: utm.affiliate_code,
+    ...(bookingId !== undefined ? { booking_id: bookingId } : {}),
     metadata,
     created_at: new Date().toISOString(),
   };

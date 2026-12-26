@@ -3,7 +3,7 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { api, setStoredToken } from "@/lib/api";
-import { trackEvent } from "@/lib/tracking";
+import { captureUtm, trackEvent } from "@/lib/tracking";
 import type { UserProfile } from "@/types/api";
 
 type RegisterPayload = Parameters<typeof api.auth.register>[0];
@@ -37,8 +37,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     refreshUser();
   }, [refreshUser]);
   useEffect(() => {
-    if (pathname) trackEvent("page_view", { pathname });
+    if (!pathname) return;
+    captureUtm();
+    trackEvent("page_view", { pathname, search: typeof window !== "undefined" ? window.location.search : "" });
   }, [pathname]);
+
+  useEffect(() => {
+    const onPop = () => {
+      captureUtm();
+      trackEvent("page_view", {
+        pathname: window.location.pathname,
+        search: window.location.search,
+      });
+    };
+    window.addEventListener("popstate", onPop);
+    return () => window.removeEventListener("popstate", onPop);
+  }, []);
 
   const start = useCallback((res: Awaited<ReturnType<typeof api.auth.login>>) => {
     setStoredToken(res.accessToken);

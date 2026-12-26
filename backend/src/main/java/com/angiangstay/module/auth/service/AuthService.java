@@ -3,6 +3,7 @@ package com.angiangstay.module.auth.service;
 import com.angiangstay.common.enums.Role;
 import com.angiangstay.common.exception.*;
 import com.angiangstay.common.security.JwtService;
+import com.angiangstay.module.analytics.service.SecurityLogService;
 import com.angiangstay.module.auth.dto.AuthDtos.*;
 import com.angiangstay.module.auth.entity.User;
 import com.angiangstay.module.auth.repository.UserRepository;
@@ -26,6 +27,7 @@ public class AuthService {
     private final UserRepository userRepository;
     private final PasswordEncoder passwordEncoder;
     private final JwtService jwtService;
+    private final SecurityLogService securityLogService;
     private String dummyHash;
 
     @PostConstruct
@@ -73,7 +75,7 @@ public class AuthService {
     }
 
     @Transactional(noRollbackFor = BusinessException.class)
-    public AuthResponse login(LoginRequest req) {
+    public AuthResponse login(LoginRequest req, String clientIp) {
         User u = userRepository
             .findByEmailIgnoreCase(req.email().trim().toLowerCase(Locale.ROOT))
             .orElse(null);
@@ -104,6 +106,14 @@ public class AuthService {
             if (failed >= MAX_FAILED_LOGINS) {
                 u.setLockedUntil(now.plusMinutes(LOCK_MINUTES));
                 userRepository.save(u);
+                securityLogService.recordEvent(
+                    "BRUTE_FORCE",
+                    u.getId(),
+                    u.getRole().name(),
+                    clientIp,
+                    "/api/v1/auth/login",
+                    "Đăng nhập sai mật khẩu " + failed + " lần liên tiếp cho " + u.getEmail()
+                );
                 throw new BusinessException(
                     HttpStatus.LOCKED,
                     "ACCOUNT_LOCKED",

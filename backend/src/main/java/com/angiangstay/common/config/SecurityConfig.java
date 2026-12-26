@@ -2,6 +2,7 @@ package com.angiangstay.common.config;
 
 import com.angiangstay.common.response.ApiResponse;
 import com.angiangstay.common.security.*;
+import com.angiangstay.module.analytics.service.SecurityLogService;
 import com.angiangstay.module.auth.entity.User;
 import com.angiangstay.module.auth.repository.UserRepository;
 import com.fasterxml.jackson.databind.ObjectMapper;
@@ -38,6 +39,7 @@ public class SecurityConfig {
     private final JwtService jwtService;
     private final UserRepository userRepository;
     private final ObjectMapper objectMapper;
+    private final SecurityLogService securityLogService;
 
     @Value("${springdoc.api-docs.enabled:true}")
     private boolean docsEnabled;
@@ -91,9 +93,26 @@ public class SecurityConfig {
                     .authenticationEntryPoint((q, r, e) ->
                         writeJsonError(r, 401, "UNAUTHORIZED", "Vui lòng đăng nhập để tiếp tục")
                     )
-                    .accessDeniedHandler((q, r, e) ->
-                        writeJsonError(r, 403, "FORBIDDEN", "Bạn không có quyền thực hiện thao tác này")
-                    )
+                    .accessDeniedHandler((q, r, e) -> {
+                        var auth = SecurityContextHolder.getContext().getAuthentication();
+                        Long uid = null;
+                        String role = null;
+                        if (auth != null && auth.getPrincipal() instanceof CustomUserDetails d) {
+                            uid = d.getId();
+                            role = d.getRole().name();
+                        }
+                        String ip = q.getHeader("X-Real-IP");
+                        if (ip == null || ip.isBlank()) ip = q.getRemoteAddr();
+                        securityLogService.recordEvent(
+                            "UNAUTHORIZED_ACCESS",
+                            uid,
+                            role,
+                            ip,
+                            q.getRequestURI(),
+                            "Truy cập trái quyền (403) tới " + q.getMethod() + " " + q.getRequestURI()
+                        );
+                        writeJsonError(r, 403, "FORBIDDEN", "Bạn không có quyền thực hiện thao tác này");
+                    })
             )
             .authorizeHttpRequests(a ->
                 a

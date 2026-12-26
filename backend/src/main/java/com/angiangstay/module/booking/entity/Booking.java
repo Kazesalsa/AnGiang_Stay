@@ -55,6 +55,12 @@ public class Booking {
     @Column(name = "utm_campaign", length = 150)
     private String utmCampaign;
 
+    @Column(name = "session_id", length = 80)
+    private String sessionId;
+
+    @Column(name = "device_type", length = 20)
+    private String deviceType;
+
     @Column(name = "check_in", nullable = false)
     private LocalDate checkIn;
 

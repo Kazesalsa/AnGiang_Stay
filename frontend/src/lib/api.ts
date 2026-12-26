@@ -207,6 +207,8 @@ export const api = {
       utmMedium?: string;
       utmCampaign?: string;
       affiliateCode?: string;
+      sessionId?: string;
+      deviceType?: string;
     }) => post<Booking>("/api/v1/bookings", b),
     mine: (page = 0, size = 20) =>
       get<PageResponse<Booking>>("/api/v1/bookings/me", { page, size }),

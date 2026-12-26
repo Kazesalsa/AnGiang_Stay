@@ -5,6 +5,7 @@ import com.angiangstay.common.response.*;
 import com.angiangstay.common.security.*;
 import com.angiangstay.module.auth.dto.AuthDtos.*;
 import com.angiangstay.module.auth.service.AuthService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
@@ -32,8 +33,17 @@ public class AuthController {
     }
 
     @PostMapping("/api/v1/auth/login")
-    public ApiResponse<AuthResponse> login(@Valid @RequestBody LoginRequest req, HttpServletResponse res) {
-        AuthResponse a = authService.login(req);
+    public ApiResponse<AuthResponse> login(
+        @Valid @RequestBody LoginRequest req,
+        HttpServletRequest httpReq,
+        HttpServletResponse res
+    ) {
+        String ip = httpReq.getHeader("X-Real-IP");
+        if (ip == null || ip.isBlank()) {
+            String xff = httpReq.getHeader("X-Forwarded-For");
+            ip = xff != null && !xff.isBlank() ? xff.split(",")[0].trim() : httpReq.getRemoteAddr();
+        }
+        AuthResponse a = authService.login(req, ip);
         res.addHeader(HttpHeaders.SET_COOKIE, jwtService.buildAuthCookie(a.accessToken()).toString());
         return ApiResponse.ok("Đăng nhập thành công", a);
     }

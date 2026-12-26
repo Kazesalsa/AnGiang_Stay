@@ -4,6 +4,7 @@ import com.angiangstay.common.enums.*;
 import com.angiangstay.common.exception.*;
 import com.angiangstay.common.response.PageResponse;
 import com.angiangstay.common.security.*;
+import com.angiangstay.module.analytics.service.SecurityLogService;
 import com.angiangstay.module.auth.entity.User;
 import com.angiangstay.module.auth.repository.UserRepository;
 import com.angiangstay.module.auth.service.AuthService;
@@ -55,6 +56,7 @@ public class BookingHoldService {
     private final EscrowSettlementService escrowSettlementService;
     private final OwnershipChecker ownershipChecker;
     private final SmtpEmailService smtpEmailService;
+    private final SecurityLogService securityLogService;
     private final TransactionTemplate txTemplate;
 
     @Value("${app.booking.hold-duration-minutes:15}")
@@ -108,6 +110,18 @@ public class BookingHoldService {
             nowVn
         );
         Voucher v = q.voucher();
+        if (
+            v != null &&
+            bookingRepository.existsByUser_IdAndVoucher_IdAndStatusIn(
+                customer.getId(),
+                v.getId(),
+                HomestayService.BLOCKING_BOOKING_STATUSES
+            )
+        ) throw new BusinessException(
+            org.springframework.http.HttpStatus.CONFLICT,
+            "VOUCHER_ALREADY_USED_BY_USER",
+            "Bạn đã sử dụng mã khuyến mãi " + v.getCode() + " rồi (mỗi khách hàng chỉ dùng 1 lượt)"
+        );
         if (v != null && bookingRepository.incrementVoucherUsage(v.getId()) == 0) throw new BusinessException(
             "VOUCHER_OUT_OF_QUOTA",
             "Mã khuyến mãi đã hết lượt sử dụng"
@@ -127,6 +141,8 @@ public class BookingHoldService {
                 .utmSource(req.utmSource())
                 .utmMedium(req.utmMedium())
                 .utmCampaign(req.utmCampaign())
+                .sessionId(req.sessionId())
+                .deviceType(req.deviceType())
                 .checkIn(req.checkIn())
                 .checkOut(req.checkOut())
                 .nights(q.nights().size())
@@ -174,6 +190,18 @@ public class BookingHoldService {
                 )
                 .toList()
         );
+        if (
+            bookingRepository.countByUser_IdAndCreatedAtAfter(customer.getId(), nowVn.minusMinutes(10)) >= 3
+        ) {
+            securityLogService.recordEvent(
+                "BOOKING_SPAM",
+                customer.getId(),
+                customer.getRole().name(),
+                "booking-hold",
+                "/api/v1/bookings",
+                "Tài khoản " + customer.getEmail() + " tạo từ 3 đơn giữ chỗ trở lên trong 10 phút"
+            );
+        }
         return toResponse(b, nights, exps);
     }
 
@@ -268,6 +296,22 @@ public class BookingHoldService {
                     paymentRepository.save(p);
                 }
             }
+            if (
+                bookingRepository.countByUser_IdAndStatusAndCancelledAtAfter(
+                    u.getId(),
+                    BookingStatus.CANCELLED,
+                    LocalDateTime.now(DynamicPricingService.VN_ZONE).minusHours(24)
+                ) >= 2
+            ) {
+                securityLogService.recordEvent(
+                    "ABNORMAL_CANCELLATION",
+                    u.getId(),
+                    u.getRole().name(),
+                    "booking-cancel",
+                    "/api/v1/bookings/" + b.getId() + "/cancel",
+                    "Tài khoản " + b.getUser().getEmail() + " hủy từ 2 đơn trở lên trong 24 giờ"
+                );
+            }
             return toFullResponse(b);
         }
         if (b.getStatus() != BookingStatus.CONFIRMED) throw new BusinessException(
@@ -280,6 +324,22 @@ public class BookingHoldService {
         );
         ZonedDateTime now = ZonedDateTime.now(DynamicPricingService.VN_ZONE);
         applyPaidCancellation(b, computeRoomRefundRate(b.getCheckIn(), now), now.toLocalDateTime());
+        if (
+            bookingRepository.countByUser_IdAndStatusAndCancelledAtAfter(
+                u.getId(),
+                BookingStatus.CANCELLED,
+                now.toLocalDateTime().minusHours(24)
+            ) >= 2
+        ) {
+            securityLogService.recordEvent(
+                "ABNORMAL_CANCELLATION",
+                u.getId(),
+                u.getRole().name(),
+                "booking-cancel",
+                "/api/v1/bookings/" + b.getId() + "/cancel",
+                "Tài khoản " + b.getUser().getEmail() + " hủy từ 2 đơn trở lên trong 24 giờ"
+            );
+        }
         return toFullResponse(b);
     }
 

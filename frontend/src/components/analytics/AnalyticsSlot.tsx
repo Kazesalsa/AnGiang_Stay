@@ -26,11 +26,13 @@ import {
   SECURITY_LABELS,
   UTM_LABELS,
   ZONE_LABELS,
+  type AffiliateReportItem,
   type AnalyticsFilter,
   type FunnelTrafficResponse,
   type HomestayDrilldownItem,
   type OccupancyRevparResponse,
   type OverviewResponse,
+  type RiskLevel,
   type SecurityMonitorResponse,
   type ZoneSummaryItem,
 } from "./analytics-api";
@@ -155,7 +157,10 @@ export function AnalyticsSlot() {
     zones: ZoneSummaryItem[];
     funnel: FunnelTrafficResponse;
     security: SecurityMonitorResponse;
+    affiliates: AffiliateReportItem[];
   } | null>(null);
+  const [secChartTab, setSecChartTab] = useState<"type" | "daily">("type");
+  const [secTableTab, setSecTableTab] = useState<"logs" | "accounts" | "sessions">("logs");
   const [drill, setDrill] = useState<HomestayDrilldownItem[]>([]);
   const [drillLoading, setDrillLoading] = useState(false);
 
@@ -163,14 +168,15 @@ export function AnalyticsSlot() {
     setLoading(true);
     setError(null);
     try {
-      const [overview, occ, zones, funnel, security] = await Promise.all([
+      const [overview, occ, zones, funnel, security, affiliates] = await Promise.all([
         analyticsApi.overview(f),
         analyticsApi.occupancyRevpar(f),
         analyticsApi.zones(f),
         analyticsApi.funnelTraffic(f),
         analyticsApi.security(f),
+        analyticsApi.affiliates().catch(() => [] as AffiliateReportItem[]),
       ]);
-      setData({ overview, occ, zones, funnel, security });
+      setData({ overview, occ, zones, funnel, security, affiliates });
     } catch (err) {
       setError(
         err instanceof Error
@@ -212,7 +218,7 @@ export function AnalyticsSlot() {
     [],
   );
 
-  const { overview: o, occ, zones, funnel, security } = data ?? {};
+  const { overview: o, occ, zones, funnel, security, affiliates } = data ?? {};
   const activeChips = (Object.keys(CHIPS) as (keyof typeof CHIPS)[]).filter((k) => filter[k]);
   const hasCrossFilter =
     activeChips.length > 0 ||
@@ -420,6 +426,77 @@ export function AnalyticsSlot() {
       })),
     });
   }, [security, filter.securityEventType]);
+
+  const securityDailyOption = useMemo<EChartsCoreOption>(() => {
+    const alertByDate = new Map<string, number>();
+    for (const pt of security?.dailySeries ?? []) {
+      alertByDate.set(pt.logDate, (alertByDate.get(pt.logDate) ?? 0) + pt.alertCount);
+    }
+    const payByDate = new Map<string, number>();
+    for (const pt of security?.paymentErrorDaily ?? []) {
+      payByDate.set(pt.metricDate, pt.errorRatePct);
+    }
+    const dates = Array.from(new Set([...alertByDate.keys(), ...payByDate.keys()])).sort();
+    return {
+      tooltip: { trigger: "axis" },
+      legend: { bottom: 0, textStyle: { fontSize: 11 } },
+      grid: { left: 36, right: 40, top: 18, bottom: 32 },
+      xAxis: {
+        type: "category",
+        data: dates.map((d) => d.slice(5)),
+        axisLabel: { fontSize: 10 },
+      },
+      yAxis: [
+        { type: "value", name: "Cảnh báo", minInterval: 1, axisLabel: { fontSize: 10 } },
+        {
+          type: "value",
+          name: "Lỗi TT (%)",
+          max: 100,
+          axisLabel: { fontSize: 10, formatter: "{value}%" },
+        },
+      ],
+      series: [
+        {
+          name: "Cảnh báo bảo mật",
+          type: "bar",
+          data: dates.map((d) => alertByDate.get(d) ?? 0),
+          itemStyle: { color: "#be123c", borderRadius: [4, 4, 0, 0] },
+        },
+        {
+          name: "Tỷ lệ lỗi thanh toán (%)",
+          type: "line",
+          yAxisIndex: 1,
+          smooth: true,
+          data: dates.map((d) => payByDate.get(d) ?? 0),
+          itemStyle: { color: "#d4af37" },
+          lineStyle: { width: 2 },
+        },
+      ],
+    };
+  }, [security]);
+
+  const riskBadge = (level: RiskLevel) => {
+    const meta =
+      level === "CRITICAL"
+        ? { label: "Nghiêm trọng", cls: "bg-rose-100 text-rose-800 border-rose-200" }
+        : level === "WARNING"
+          ? { label: "Cảnh báo", cls: "bg-amber-100 text-amber-900 border-amber-200" }
+          : { label: "Bình thường", cls: "bg-emerald-100 text-emerald-800 border-emerald-200" };
+    return (
+      <span
+        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${meta.cls}`}
+      >
+        {meta.label}
+      </span>
+    );
+  };
+
+  const eventRisk = (eventType: string): RiskLevel =>
+    eventType === "WEBHOOK_SIGNATURE_ERROR" || eventType === "BRUTE_FORCE"
+      ? "CRITICAL"
+      : eventType === "UNAUTHORIZED_ACCESS" || eventType === "ABNORMAL_CANCELLATION"
+        ? "WARNING"
+        : "NORMAL";
 
   const e = o?.escrow;
   const escrowSegments = useMemo(
@@ -894,33 +971,95 @@ export function AnalyticsSlot() {
         <div className={`lg:col-span-6 ${CARD}`}>
           <div className="flex flex-wrap items-center justify-between gap-2">
             <h2 className="text-base font-bold text-[#1c3d31]">Giám sát an toàn hệ thống</h2>
-            {security && (
-              <span className="px-2.5 py-1 rounded-full bg-rose-50 text-rose-800 text-xs font-semibold border border-rose-200 tabular-nums">
-                Lỗi thanh toán: {security.paymentErrorRatePct}% ({security.paymentFailedCount}/
-                {security.paymentTotalCount})
-              </span>
-            )}
+            <div className="flex items-center gap-1.5 text-xs">
+              {(
+                [
+                  ["type", "Theo loại"],
+                  ["daily", "Xu hướng ngày"],
+                ] as const
+              ).map(([k, label]) => (
+                <button
+                  key={k}
+                  type="button"
+                  onClick={() => setSecChartTab(k)}
+                  className={`px-2.5 py-1 rounded-full font-semibold cursor-pointer transition-colors ${
+                    secChartTab === k
+                      ? "bg-[#1c3d31] text-[#f0d870]"
+                      : "bg-[#f4efeb] text-[#374151] hover:bg-[#e7dfd7]"
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
           </div>
-          {security && security.byType.length === 0 ? (
-            <div className="h-[225px] rounded-xl bg-emerald-50/50 border border-dashed border-emerald-200 flex items-center justify-center p-6 text-center text-xs text-emerald-800 font-medium">
+
+          {security?.riskSummary && security.riskSummary.length > 0 && (
+            <div className="grid grid-cols-2 gap-2">
+              {security.riskSummary.map((r) => (
+                <div
+                  key={r.key}
+                  className="p-2.5 rounded-xl bg-[#faf8f5] border border-black/5 space-y-1"
+                >
+                  <div className="flex items-center justify-between gap-1">
+                    <span className="text-[11px] font-semibold text-[#6b7280] truncate">
+                      {r.label}
+                    </span>
+                    {riskBadge(r.riskLevel)}
+                  </div>
+                  <div className="flex items-baseline justify-between gap-1">
+                    <span className="text-base font-bold text-[#1c3d31] tabular-nums">
+                      {r.value}
+                    </span>
+                    <span className="text-[10px] text-[#6b7280] truncate">{r.detail}</span>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
+
+          {secChartTab === "daily" ? (
+            <EChartBox option={securityDailyOption} height={210} />
+          ) : security && security.byType.length === 0 ? (
+            <div className="h-[210px] rounded-xl bg-emerald-50/50 border border-dashed border-emerald-200 flex items-center justify-center p-6 text-center text-xs text-emerald-800 font-medium">
               Không có cảnh báo bất thường.
             </div>
           ) : (
             <EChartBox
               option={securityOption}
-              height={225}
+              height={210}
               onChartClick={(p) => {
                 const d = p.data as { eventType?: string } | undefined;
                 if (d?.eventType) toggle("securityEventType", d.eventType);
               }}
             />
           )}
+
           <div className="pt-2 border-t border-black/5 space-y-2">
-            <div className="flex items-center justify-between text-xs">
-              <span className="font-bold text-[#1c3d31]">
-                Nhật ký gần nhất ({security?.recentLogs.length ?? 0})
-              </span>
-              {filter.securityEventType && (
+            <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
+              <div className="flex flex-wrap gap-1">
+                {(
+                  [
+                    ["logs", `Nhật ký (${security?.recentLogs.length ?? 0})`],
+                    ["accounts", `Hủy nhiều (${security?.suspiciousAccounts?.length ?? 0})`],
+                    ["sessions", `Click ảo (${security?.suspiciousSessions?.length ?? 0})`],
+                  ] as const
+                ).map(([k, label]) => (
+                  <button
+                    key={k}
+                    type="button"
+                    onClick={() => setSecTableTab(k)}
+                    className={`px-2.5 py-1 rounded-lg font-semibold cursor-pointer transition-colors ${
+                      secTableTab === k
+                        ? "bg-[#1c3d31] text-white"
+                        : "bg-[#f4efeb] text-[#374151] hover:text-[#1c3d31]"
+                    }`}
+                  >
+                    {label}
+                  </button>
+                ))}
+              </div>
+              {secTableTab === "logs" && filter.securityEventType && (
                 <button
                   type="button"
                   onClick={() => patch({ securityEventType: null })}
@@ -930,51 +1069,129 @@ export function AnalyticsSlot() {
                 </button>
               )}
             </div>
-            <DataTable
-              dense
-              className="max-h-[170px] overflow-auto border border-black/10 rounded-xl"
-              rows={(security?.recentLogs ?? []).slice(0, 12)}
-              empty="Chưa có bản ghi cảnh báo nào."
-              columns={[
-                {
-                  head: "Sự kiện",
-                  cell: (l) => (
-                    <span className="font-semibold text-rose-800 whitespace-nowrap">
-                      {SECURITY_LABELS[l.eventType] || l.eventType}
-                    </span>
-                  ),
-                },
-                {
-                  head: "Địa chỉ IP",
-                  cell: (l) => (
-                    <span className="font-mono text-[#374151] whitespace-nowrap">
-                      {l.ipAddress}
-                    </span>
-                  ),
-                },
-                {
-                  head: "Tài nguyên",
-                  cell: (l) => (
-                    <span
-                      className="block text-[#4b5563] max-w-[160px] truncate"
-                      title={`${l.targetResource} — ${l.detail}`}
-                    >
-                      {l.targetResource}
-                    </span>
-                  ),
-                },
-                {
-                  head: "Thời gian",
-                  cell: (l) => (
-                    <span className="text-[#6b7280] whitespace-nowrap">
-                      {l.createdAt ? l.createdAt.replace("T", " ").slice(0, 16) : "—"}
-                    </span>
-                  ),
-                },
-              ]}
-            />
+
+            {secTableTab === "logs" ? (
+              <DataTable
+                dense
+                className="max-h-[175px] overflow-auto border border-black/10 rounded-xl"
+                rows={(security?.recentLogs ?? []).slice(0, 12)}
+                empty="Chưa có bản ghi cảnh báo nào."
+                columns={[
+                  {
+                    head: "Sự kiện",
+                    cell: (l) => (
+                      <span className="font-semibold text-rose-800 whitespace-nowrap">
+                        {SECURITY_LABELS[l.eventType] || l.eventType}
+                      </span>
+                    ),
+                  },
+                  {
+                    head: "Mức rủi ro",
+                    cell: (l) => riskBadge(eventRisk(l.eventType)),
+                  },
+                  {
+                    head: "Địa chỉ IP",
+                    cell: (l) => (
+                      <span className="font-mono text-[#374151] whitespace-nowrap">
+                        {l.ipAddress}
+                      </span>
+                    ),
+                  },
+                  {
+                    head: "Tài nguyên",
+                    cell: (l) => (
+                      <span
+                        className="block text-[#4b5563] max-w-[140px] truncate"
+                        title={`${l.targetResource} — ${l.detail}`}
+                      >
+                        {l.targetResource}
+                      </span>
+                    ),
+                  },
+                  {
+                    head: "Thời gian",
+                    cell: (l) => (
+                      <span className="text-[#6b7280] whitespace-nowrap">
+                        {l.createdAt ? l.createdAt.replace("T", " ").slice(0, 16) : "—"}
+                      </span>
+                    ),
+                  },
+                ]}
+              />
+            ) : secTableTab === "accounts" ? (
+              <DataTable
+                dense
+                className="max-h-[175px] overflow-auto border border-black/10 rounded-xl"
+                rows={security?.suspiciousAccounts ?? []}
+                empty="Chưa phát hiện tài khoản hủy đơn bất thường."
+                columns={[
+                  {
+                    head: "Khách hàng",
+                    cell: (a) => <span className="font-semibold">{a.fullName}</span>,
+                  },
+                  { head: "Email", cell: (a) => <span className="text-[#6b7280]">{a.email}</span> },
+                  {
+                    head: "Đơn hủy",
+                    right: true,
+                    cell: (a) => <strong className="text-rose-700">{a.cancelledCount}</strong>,
+                  },
+                  { head: "Mức rủi ro", cell: (a) => riskBadge(a.riskLevel) },
+                ]}
+              />
+            ) : (
+              <DataTable
+                dense
+                className="max-h-[175px] overflow-auto border border-black/10 rounded-xl"
+                rows={security?.suspiciousSessions ?? []}
+                empty="Chưa phát hiện phiên nghi vấn click ảo."
+                columns={[
+                  { head: "Phiên", cell: (s) => <span className="font-mono">{s.sessionId}</span> },
+                  { head: "Nguồn", cell: (s) => s.utmSource },
+                  {
+                    head: "Sự kiện",
+                    right: true,
+                    cell: (s) => <strong className="text-amber-800">{s.eventCount}</strong>,
+                  },
+                  { head: "Mức rủi ro", cell: (s) => riskBadge(s.riskLevel) },
+                ]}
+              />
+            )}
           </div>
         </div>
+      </div>
+
+      <div className={CARD}>
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h2 className="text-base font-bold text-[#1c3d31]">Hiệu quả Đối tác Affiliate</h2>
+          <span className="text-xs text-[#6b7280]">{affiliates?.length ?? 0} đối tác</span>
+        </div>
+        <DataTable
+          dense
+          className="border border-black/10 rounded-xl"
+          rows={affiliates ?? []}
+          empty="Chưa có dữ liệu Affiliate."
+          columns={[
+            {
+              head: "Mã Affiliate",
+              cell: (a) => <span className="font-mono font-bold text-[#1c3d31]">{a.code}</span>,
+            },
+            { head: "Kênh", cell: (a) => a.channel },
+            {
+              head: "Lượt click",
+              right: true,
+              cell: (a) => a.clickCount.toLocaleString("vi-VN"),
+            },
+            { head: "Đơn chuyển đổi", right: true, cell: (a) => a.completedBookings },
+            { head: "CR (%)", right: true, cell: (a) => `${a.conversionRatePct}%` },
+            {
+              head: "GMV",
+              right: true,
+              cell: (a) => (
+                <strong className="text-[#1c3d31]">{formatCompactVnd(a.totalGmv)}</strong>
+              ),
+            },
+          ]}
+        />
       </div>
     </div>
   );

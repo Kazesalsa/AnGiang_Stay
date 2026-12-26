@@ -9,7 +9,7 @@ import { SERVER_API_BASE_URL } from "@/lib/api";
 import { formatVnd, jsonLd, SITE_URL } from "@/lib/format";
 import { getBlogImage, getHomestayImage } from "@/lib/media";
 import type { BlogPost } from "@/types/api";
-import { CampaignLinkCopy } from "./CampaignLinkCopy";
+import { BlogHomestayLink, CampaignLinkCopy } from "./CampaignLinkCopy";
 
 type Props = { params: Promise<{ slug: string }> };
 
@@ -107,9 +107,11 @@ export default async function BlogDetailPage({ params }: Props) {
               </h2>
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-5">
                 {post.recommendedHomestays.map((hs) => (
-                  <Link
+                  <BlogHomestayLink
                     key={hs.id}
                     href={`/homestays/${hs.slug}`}
+                    blogSlug={post.slug}
+                    homestayId={hs.id}
                     className="ag-card overflow-hidden flex items-center gap-4 p-3 group"
                   >
                     {/* eslint-disable-next-line @next/next/no-img-element */}
@@ -142,7 +144,7 @@ export default async function BlogDetailPage({ params }: Props) {
                         </span>
                       </div>
                     </div>
-                  </Link>
+                  </BlogHomestayLink>
                 ))}
               </div>
             </section>

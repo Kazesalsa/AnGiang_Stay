@@ -28,7 +28,9 @@ public final class BookingDtos {
         String utmSource,
         String utmMedium,
         String utmCampaign,
-        String affiliateCode
+        String affiliateCode,
+        String sessionId,
+        String deviceType
     ) {
         public CreateBookingRequest {
             experiences = experiences == null ? List.of() : experiences;
@@ -36,6 +38,8 @@ public final class BookingDtos {
             utmMedium = clean(utmMedium, 100, true);
             utmCampaign = clean(utmCampaign, 150, false);
             affiliateCode = clean(affiliateCode, 40, false);
+            sessionId = clean(sessionId, 80, false);
+            deviceType = clean(deviceType, 20, false);
         }
 
         private static String clean(String s, int max, boolean lower) {

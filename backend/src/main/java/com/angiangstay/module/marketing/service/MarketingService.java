@@ -152,11 +152,11 @@ public class MarketingService {
             );
         }
         if (
-            r.discountType() == DiscountType.PERCENT && r.discountValue().compareTo(new BigDecimal("100")) > 0
+            r.discountType() == DiscountType.PERCENT && r.discountValue().compareTo(new BigDecimal("15")) > 0
         ) {
             throw new BusinessException(
                 "INVALID_DISCOUNT_VALUE",
-                "Phần trăm giảm giá không được vượt quá 100%"
+                "Voucher phần trăm không được vượt quá trần 15% tiền phòng (hoa hồng sàn)"
             );
         }
         String code = r.code().trim().toUpperCase(Locale.ROOT);

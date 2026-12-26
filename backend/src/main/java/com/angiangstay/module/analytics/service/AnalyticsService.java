@@ -6,6 +6,7 @@ import static com.angiangstay.module.analytics.repository.AnalyticsRepository.ro
 import com.angiangstay.common.exception.BusinessException;
 import com.angiangstay.module.analytics.dto.AnalyticsDtos.*;
 import com.angiangstay.module.analytics.repository.AnalyticsRepository;
+import com.angiangstay.module.booking.entity.Booking;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.sql.Date;
@@ -75,6 +76,7 @@ public class AnalyticsService {
     private static final Pattern UTM_UNSAFE = Pattern.compile("[^A-Za-z0-9_.:-]");
     private static final long[] ZERO = { 0, 0 };
     private final AnalyticsRepository repo;
+    private final SecurityLogService securityLogService;
 
     private static LocalDate from(LocalDate d) {
         return d != null ? d : LocalDate.of(2026, 1, 1);
@@ -263,26 +265,106 @@ public class AnalyticsService {
         long totalAlerts = repo.countTotalSecurityAlerts(from, to);
         List<SecurityTypeSummary> byType = repo.querySecurityByType(from, to, totalAlerts);
         long[] pay = repo.queryPaymentErrorCounts(from, to);
+        double payErrRate = pct(pay[0], pay[1]);
         long abnormal = byType
             .stream()
             .filter(s -> "ABNORMAL_CANCELLATION".equals(s.eventType()))
             .mapToLong(SecurityTypeSummary::alertCount)
             .sum();
+        long bruteForce = byType
+            .stream()
+            .filter(s -> "BRUTE_FORCE".equals(s.eventType()))
+            .mapToLong(SecurityTypeSummary::alertCount)
+            .sum();
+        List<PaymentErrorDailyPoint> paymentErrorDaily = repo.queryPaymentErrorDaily(from, to);
+        List<SuspiciousAccountItem> suspiciousAccounts = repo.querySuspiciousAccounts(from, to);
+        List<SuspiciousSessionItem> suspiciousSessions = repo.querySuspiciousSessions(from, to);
+
+        List<SecurityRiskIndicator> riskSummary = List.of(
+            new SecurityRiskIndicator(
+                "PAYMENT_ERROR",
+                "Lỗi thanh toán",
+                payErrRate + "%",
+                payErrRate >= 15.0 ? "CRITICAL" : payErrRate >= 5.0 ? "WARNING" : "NORMAL",
+                pay[0] + " / " + pay[1] + " giao dịch"
+            ),
+            new SecurityRiskIndicator(
+                "BRUTE_FORCE",
+                "Brute-force đăng nhập",
+                String.valueOf(bruteForce),
+                bruteForce >= 5 ? "CRITICAL" : bruteForce >= 1 ? "WARNING" : "NORMAL",
+                "Lần khóa tạm 15 phút"
+            ),
+            new SecurityRiskIndicator(
+                "ABNORMAL_CANCELLATION",
+                "Tài khoản hủy nhiều",
+                String.valueOf(suspiciousAccounts.size()),
+                suspiciousAccounts.size() >= 3
+                    ? "CRITICAL"
+                    : !suspiciousAccounts.isEmpty() ? "WARNING" : "NORMAL",
+                "≥ 2 đơn hủy trong kỳ"
+            ),
+            new SecurityRiskIndicator(
+                "CLICK_SPAM",
+                "Nghi vấn click ảo",
+                String.valueOf(suspiciousSessions.size()),
+                suspiciousSessions.size() >= 5
+                    ? "CRITICAL"
+                    : !suspiciousSessions.isEmpty() ? "WARNING" : "NORMAL",
+                "Phiên ≥ 20 sự kiện, 0 đơn"
+            )
+        );
+
         return new SecurityMonitorResponse(
             from,
             to,
             totalAlerts,
             pay[0],
             pay[1],
-            pct(pay[0], pay[1]),
+            payErrRate,
             abnormal,
             byType,
             repo.querySecurityDailySeries(from, to, evType),
-            repo.queryRecentSecurityLogs(from, to, evType, safeLimit)
+            repo.queryRecentSecurityLogs(from, to, evType, safeLimit),
+            paymentErrorDaily,
+            riskSummary,
+            suspiciousAccounts,
+            suspiciousSessions
         );
     }
 
-    public TrackingEventReceipt recordTrackingEvent(TrackingEventRequest req) {
+    public boolean trackAffiliateClick(String code) {
+        if (blank(code) || code.trim().length() > 40) return false;
+        return repo.incrementAffiliateClick(code.trim());
+    }
+
+    public List<AffiliateReportItem> getAffiliateReport() {
+        return repo.queryAffiliateReport();
+    }
+
+    public void recordServerBookingConfirmed(Booking b) {
+        if (b == null || b.getId() == null || repo.existsBookingConfirmedEvent(b.getId())) return;
+        String sessionId =
+            !blank(b.getSessionId()) && SESSION_RE.matcher(b.getSessionId().trim()).matches()
+                ? b.getSessionId().trim()
+                : "srv_booking_" + b.getId();
+        String source = sanitizeUtm(b.getUtmSource(), "direct").toLowerCase(Locale.ROOT);
+        source = UTM_ALIASES.getOrDefault(source, source);
+        String campaign = sanitizeUtm(b.getUtmCampaign(), "organic");
+        String device = normalize(b.getDeviceType(), VALID_DEVICES);
+        repo.insertTrackingEvent(
+            sessionId,
+            b.getUser() != null ? b.getUser().getId() : null,
+            b.getId(),
+            "booking_confirmed",
+            source,
+            campaign,
+            device != null ? device : "DESKTOP",
+            Boolean.TRUE.equals(b.getIsDemo())
+        );
+    }
+
+    public TrackingEventReceipt recordTrackingEvent(TrackingEventRequest req, String clientIp) {
         String sessionId = blank(req.sessionId())
             ? "web_" + java.util.UUID.randomUUID()
             : req.sessionId().trim();
@@ -307,11 +389,23 @@ public class AnalyticsService {
             "INVALID_ID",
             "bookingId phải là số dương"
         );
+        if (
+            "booking_confirmed".equals(eventName) &&
+            req.bookingId() != null &&
+            repo.existsBookingConfirmedEvent(req.bookingId())
+        ) {
+            return new TrackingEventReceipt(
+                0L,
+                sessionId,
+                eventName,
+                sanitizeUtm(req.utmSource(), "direct").toLowerCase(Locale.ROOT),
+                device,
+                java.time.LocalDateTime.now()
+            );
+        }
         String source = sanitizeUtm(req.utmSource(), "direct").toLowerCase(Locale.ROOT);
         source = UTM_ALIASES.getOrDefault(source, source);
-        // utmMedium được chấp nhận nhưng bỏ qua (bảng tracking_events không có cột tương ứng)
-        // userId/isDemo từ client bị bỏ qua (chống làm sai lệch KPI): ẩn danh & luôn là dữ liệu thật
-        return repo.insertTrackingEvent(
+        TrackingEventReceipt receipt = repo.insertTrackingEvent(
             sessionId,
             null,
             req.bookingId(),
@@ -321,6 +415,18 @@ public class AnalyticsService {
             device,
             false
         );
+        long recent = repo.countRecentSessionEvents(sessionId, 5);
+        if (recent == 30) {
+            securityLogService.recordEvent(
+                "BOOKING_SPAM",
+                null,
+                null,
+                clientIp,
+                "/api/v1/public/tracking/events",
+                "Phiên " + sessionId + " phát sinh " + recent + " sự kiện trong 5 phút (nghi vấn click ảo)"
+            );
+        }
+        return receipt;
     }
 
     private static boolean blank(String s) {

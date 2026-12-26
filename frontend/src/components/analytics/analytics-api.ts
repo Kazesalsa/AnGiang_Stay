@@ -84,11 +84,49 @@ export interface FunnelTrafficResponse {
   }[];
   deviceBreakdown: { deviceType: string; uniqueSessions: number; purchases: number }[];
 }
+export type RiskLevel = "NORMAL" | "WARNING" | "CRITICAL";
+export interface AffiliateReportItem {
+  id: number;
+  code: string;
+  channel: string;
+  clickCount: number;
+  completedBookings: number;
+  conversionRatePct: number;
+  totalGmv: number;
+}
 export interface SecurityMonitorResponse {
   paymentFailedCount: number;
   paymentTotalCount: number;
   paymentErrorRatePct: number;
   byType: { eventType: string; alertCount: number; sharePct: number }[];
+  dailySeries?: { logDate: string; eventType: string; alertCount: number }[];
+  paymentErrorDaily?: {
+    metricDate: string;
+    failedPayments: number;
+    totalPayments: number;
+    errorRatePct: number;
+  }[];
+  riskSummary?: {
+    key: string;
+    label: string;
+    value: string;
+    riskLevel: RiskLevel;
+    detail: string;
+  }[];
+  suspiciousAccounts?: {
+    userId: number;
+    fullName: string;
+    email: string;
+    cancelledCount: number;
+    riskLevel: RiskLevel;
+  }[];
+  suspiciousSessions?: {
+    sessionId: string;
+    utmSource: string;
+    deviceType: string;
+    eventCount: number;
+    riskLevel: RiskLevel;
+  }[];
   recentLogs: {
     id: number;
     eventType: string;
@@ -144,6 +182,7 @@ export const analyticsApi = {
       eventType: f.securityEventType,
       limit: 30,
     }),
+  affiliates: () => request<AffiliateReportItem[]>("/api/v1/admin/affiliates"),
 };
 
 /** Escape dữ liệu động trước khi chèn vào tooltip HTML của ECharts / Leaflet. */

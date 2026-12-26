@@ -3,6 +3,7 @@ package com.angiangstay.module.payment.service;
 import com.angiangstay.common.enums.*;
 import com.angiangstay.common.exception.*;
 import com.angiangstay.common.security.*;
+import com.angiangstay.module.analytics.service.AnalyticsService;
 import com.angiangstay.module.analytics.service.SecurityLogService;
 import com.angiangstay.module.booking.entity.Booking;
 import com.angiangstay.module.booking.repository.BookingRepository;
@@ -41,6 +42,7 @@ public class PaymentWebhookService {
     private final OwnershipChecker ownershipChecker;
     private final SmtpEmailService smtpEmailService;
     private final ContractService contractService;
+    private final AnalyticsService analyticsService;
     private final SecurityLogService securityLogService;
     private final Environment env;
 
@@ -268,6 +270,7 @@ public class PaymentWebhookService {
         b.setStatus(BookingStatus.CONFIRMED);
         bookingRepository.save(b);
         contractService.issueContractForBooking(b);
+        analyticsService.recordServerBookingConfirmed(b);
         smtpEmailService.sendTemplateEmail(
             b,
             b.getUser().getEmail(),

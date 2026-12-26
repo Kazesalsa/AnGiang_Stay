@@ -439,6 +439,137 @@ public class AnalyticsRepository {
         };
     }
 
+    public List<PaymentErrorDailyPoint> queryPaymentErrorDaily(LocalDate from, LocalDate to) {
+        return jdbc.query(
+            """
+            SELECT DATE(COALESCE(p.paid_at, p.webhook_timestamp, b.created_at)) AS metric_date,
+                   COUNT(*) FILTER (WHERE p.status = 'FAILED' OR p.hmac_verified = FALSE) AS failed_cnt,
+                   COUNT(*) AS total_cnt
+            FROM payments p JOIN bookings b ON b.id = p.booking_id
+            WHERE b.is_demo = FALSE
+              AND DATE(COALESCE(p.paid_at, p.webhook_timestamp, b.created_at)) BETWEEN :fromDate AND :toDate
+            GROUP BY 1 ORDER BY 1 ASC
+            """,
+            p(from, to, null),
+            (rs, i) -> {
+                long failed = rs.getLong("failed_cnt");
+                long total = rs.getLong("total_cnt");
+                return new PaymentErrorDailyPoint(
+                    rs.getDate("metric_date").toLocalDate(),
+                    failed,
+                    total,
+                    total > 0 ? round2((failed * 100.0) / total) : 0.0
+                );
+            }
+        );
+    }
+
+    public List<SuspiciousAccountItem> querySuspiciousAccounts(LocalDate from, LocalDate to) {
+        return jdbc.query(
+            """
+            SELECT u.id AS user_id, u.full_name, u.email, COUNT(b.id) AS cancelled_cnt
+            FROM bookings b JOIN users u ON u.id = b.user_id
+            WHERE b.is_demo = FALSE AND b.status = 'CANCELLED'
+              AND DATE(COALESCE(b.cancelled_at, b.created_at)) BETWEEN :fromDate AND :toDate
+            GROUP BY u.id, u.full_name, u.email
+            HAVING COUNT(b.id) >= 2
+            ORDER BY cancelled_cnt DESC, u.id ASC LIMIT 20
+            """,
+            p(from, to, null),
+            (rs, i) -> {
+                long cnt = rs.getLong("cancelled_cnt");
+                return new SuspiciousAccountItem(
+                    rs.getLong("user_id"),
+                    rs.getString("full_name"),
+                    rs.getString("email"),
+                    cnt,
+                    cnt >= 4 ? "CRITICAL" : "WARNING"
+                );
+            }
+        );
+    }
+
+    public List<SuspiciousSessionItem> querySuspiciousSessions(LocalDate from, LocalDate to) {
+        return jdbc.query(
+            """
+            SELECT session_id,
+                   COALESCE(MAX(utm_source), 'direct') AS utm_source,
+                   MAX(device_type::TEXT) AS device_type,
+                   COUNT(*) AS ev_cnt
+            FROM tracking_events
+            WHERE is_demo = FALSE AND DATE(event_time) BETWEEN :fromDate AND :toDate
+            GROUP BY session_id
+            HAVING COUNT(*) >= 20 AND COUNT(*) FILTER (WHERE event_name = 'booking_confirmed') = 0
+            ORDER BY ev_cnt DESC LIMIT 20
+            """,
+            p(from, to, null),
+            (rs, i) -> {
+                long cnt = rs.getLong("ev_cnt");
+                return new SuspiciousSessionItem(
+                    rs.getString("session_id"),
+                    rs.getString("utm_source"),
+                    rs.getString("device_type"),
+                    cnt,
+                    cnt >= 50 ? "CRITICAL" : "WARNING"
+                );
+            }
+        );
+    }
+
+    public boolean existsBookingConfirmedEvent(Long bookingId) {
+        Integer n = jdbc.queryForObject(
+            "SELECT COUNT(*) FROM tracking_events WHERE booking_id = :bookingId AND event_name = 'booking_confirmed'",
+            new MapSqlParameterSource("bookingId", bookingId),
+            Integer.class
+        );
+        return n != null && n > 0;
+    }
+
+    public long countRecentSessionEvents(String sessionId, int minutes) {
+        Long n = jdbc.queryForObject(
+            "SELECT COUNT(*) FROM tracking_events WHERE session_id = :sessionId AND event_time >= NOW() - (INTERVAL '1 minute' * :minutes)",
+            new MapSqlParameterSource().addValue("sessionId", sessionId).addValue("minutes", minutes),
+            Long.class
+        );
+        return n != null ? n : 0L;
+    }
+
+    public boolean incrementAffiliateClick(String code) {
+        return (
+            jdbc.update(
+                "UPDATE affiliates SET click_count = click_count + 1 WHERE LOWER(code) = LOWER(:code)",
+                new MapSqlParameterSource("code", code)
+            ) > 0
+        );
+    }
+
+    public List<AffiliateReportItem> queryAffiliateReport() {
+        return jdbc.query(
+            """
+            SELECT a.id, a.code, a.channel, a.click_count,
+                   COUNT(b.id) FILTER (WHERE b.status IN ('CONFIRMED', 'COMPLETED') AND b.is_demo = FALSE) AS completed_bookings,
+                   COALESCE(SUM(b.room_revenue + b.experience_revenue) FILTER (WHERE b.status IN ('CONFIRMED', 'COMPLETED') AND b.is_demo = FALSE), 0) AS total_gmv
+            FROM affiliates a
+            LEFT JOIN bookings b ON b.affiliate_id = a.id
+            GROUP BY a.id, a.code, a.channel, a.click_count
+            ORDER BY total_gmv DESC, a.click_count DESC, a.id ASC
+            """,
+            (rs, i) -> {
+                long clicks = rs.getLong("click_count");
+                long bookings = rs.getLong("completed_bookings");
+                return new AffiliateReportItem(
+                    rs.getLong("id"),
+                    rs.getString("code"),
+                    rs.getString("channel"),
+                    clicks,
+                    bookings,
+                    clicks > 0 ? round2((bookings * 100.0) / clicks) : 0.0,
+                    bd(rs.getBigDecimal("total_gmv"))
+                );
+            }
+        );
+    }
+
     public TrackingEventReceipt insertTrackingEvent(
         String sessionId,
         Long userId,

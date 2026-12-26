@@ -10,6 +10,17 @@ import org.springframework.data.repository.query.Param;
 
 public interface BookingRepository extends JpaRepository<Booking, Long> {
     boolean existsByBookingCode(String bookingCode);
+    boolean existsByUser_IdAndVoucher_IdAndStatusIn(
+        Long userId,
+        Long voucherId,
+        Collection<BookingStatus> statuses
+    );
+    long countByUser_IdAndStatusAndCancelledAtAfter(
+        Long userId,
+        BookingStatus status,
+        LocalDateTime after
+    );
+    long countByUser_IdAndCreatedAtAfter(Long userId, LocalDateTime after);
     Page<Booking> findByUser_IdOrderByCreatedAtDesc(Long userId, Pageable pageable);
     List<Booking> findByStatusAndHoldExpiresAtBefore(BookingStatus status, LocalDateTime cutoff);
 
