@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
 import type { EChartsCoreOption } from "echarts";
 import {
   Activity,
@@ -23,6 +24,7 @@ import {
   analyticsApi,
   esc,
   formatCompactVnd,
+  SEASON_HOLIDAY_RANGES,
   SECURITY_LABELS,
   UTM_LABELS,
   ZONE_LABELS,
@@ -220,10 +222,25 @@ export function AnalyticsSlot() {
 
   const { overview: o, occ, zones, funnel, security, affiliates } = data ?? {};
   const activeChips = (Object.keys(CHIPS) as (keyof typeof CHIPS)[]).filter((k) => filter[k]);
-  const hasCrossFilter =
-    activeChips.length > 0 ||
-    filter.fromDate !== defaultFilter.fromDate ||
-    filter.toDate !== defaultFilter.toDate;
+  const activeHolidayKey = Object.keys(SEASON_HOLIDAY_RANGES).find(
+    (k) =>
+      filter.fromDate === SEASON_HOLIDAY_RANGES[k].from &&
+      filter.toDate === SEASON_HOLIDAY_RANGES[k].to,
+  );
+  const customDateActive =
+    filter.fromDate !== defaultFilter.fromDate || filter.toDate !== defaultFilter.toDate;
+  const hasCrossFilter = activeChips.length > 0 || customDateActive;
+  const utmOptions = useMemo(() => {
+    const entries: [string, string][] = Object.entries(UTM_LABELS);
+    const seen = new Set(entries.map(([k]) => k));
+    for (const s of funnel?.trafficBySource ?? []) {
+      if (s.utmSource && !seen.has(s.utmSource)) {
+        seen.add(s.utmSource);
+        entries.push([s.utmSource, s.utmSource]);
+      }
+    }
+    return entries;
+  }, [funnel?.trafficBySource]);
 
   const occOption = useMemo<EChartsCoreOption>(() => {
     const s = occ?.dailySeries ?? [];
@@ -619,7 +636,7 @@ export function AnalyticsSlot() {
             </button>
           </div>
         </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-3 border-t border-black/5">
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3 pt-3 border-t border-black/5">
           <input
             type="date"
             value={filter.fromDate}
@@ -648,6 +665,19 @@ export function AnalyticsSlot() {
             ))}
           </select>
           <select
+            value={filter.utmSource ?? ""}
+            onChange={(ev) => patch({ utmSource: ev.target.value || null })}
+            className={INPUT}
+            aria-label="Lọc theo kênh marketing"
+          >
+            <option value="">Tất cả kênh marketing</option>
+            {utmOptions.map(([k, lbl]) => (
+              <option key={k} value={k}>
+                {lbl}
+              </option>
+            ))}
+          </select>
+          <select
             value={filter.deviceType ?? ""}
             onChange={(ev) => patch({ deviceType: ev.target.value || null })}
             className={INPUT}
@@ -661,9 +691,23 @@ export function AnalyticsSlot() {
             ))}
           </select>
         </div>
-        {activeChips.length > 0 && (
+        {hasCrossFilter && (
           <div className="flex flex-wrap items-center gap-2 text-xs pt-1">
             <span className="text-[#6b7280] font-medium">Đang lọc:</span>
+            {customDateActive && (
+              <button
+                type="button"
+                onClick={() =>
+                  patch({ fromDate: defaultFilter.fromDate, toDate: defaultFilter.toDate })
+                }
+                className="px-2.5 py-1 rounded-full font-semibold cursor-pointer bg-violet-100 text-violet-900"
+              >
+                {activeHolidayKey
+                  ? SEASON_HOLIDAY_RANGES[activeHolidayKey].label
+                  : `${filter.fromDate} → ${filter.toDate}`}{" "}
+                ×
+              </button>
+            )}
             {activeChips.map((k) => (
               <button
                 key={k}
@@ -674,6 +718,13 @@ export function AnalyticsSlot() {
                 {(CHIPS[k][1] as Record<string, string>)[filter[k]!] || filter[k]} ×
               </button>
             ))}
+            <button
+              type="button"
+              onClick={() => setFilter(defaultFilter)}
+              className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full font-semibold cursor-pointer bg-[#f4efeb] text-[#1c3d31] hover:bg-[#1c3d31] hover:text-[#f0d870] transition-colors"
+            >
+              <RotateCcw className="w-3 h-3" /> Xóa bộ lọc
+            </button>
           </div>
         )}
       </div>
@@ -728,30 +779,63 @@ export function AnalyticsSlot() {
         <EChartBox option={occOption} height={320} />
         {occ && occ.seasonBreakdown.length > 0 && (
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 pt-3 border-t border-black/5">
-            {occ.seasonBreakdown.map((s) => (
-              <div
-                key={s.seasonTag}
-                className="p-3 rounded-xl bg-[#faf8f5] border border-black/5 tabular-nums"
-              >
-                <div
-                  className="text-xs font-bold truncate"
-                  style={{ color: SEASON_COLORS[s.seasonTag] || "#1c3d31" }}
+            {occ.seasonBreakdown.map((s) => {
+              const range = SEASON_HOLIDAY_RANGES[s.seasonTag];
+              const isSelected = Boolean(range && activeHolidayKey === s.seasonTag);
+              const content = (
+                <>
+                  <div className="flex items-center justify-between gap-1">
+                    <div
+                      className="text-xs font-bold truncate"
+                      style={{ color: SEASON_COLORS[s.seasonTag] || "#1c3d31" }}
+                    >
+                      {s.seasonLabel}
+                    </div>
+                    {range && (
+                      <span
+                        className={`text-[10px] font-semibold shrink-0 ${isSelected ? "text-[#1c3d31]" : "text-[#6b7280]"}`}
+                      >
+                        {isSelected ? "Đang lọc ✓" : "Lọc"}
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-1 flex items-baseline justify-between gap-1">
+                    <span className="text-base font-bold text-[#1c3d31]">
+                      {s.avgOccupancyRatePct}%
+                    </span>
+                    <span className="text-xs font-semibold text-amber-800">
+                      {formatCompactVnd(Number(s.avgRevpar))}
+                    </span>
+                  </div>
+                  <div className="text-xs text-[#6b7280] mt-0.5">
+                    {vi(s.occupiedRoomNights)} đêm phòng
+                  </div>
+                </>
+              );
+              return range ? (
+                <button
+                  key={s.seasonTag}
+                  type="button"
+                  onClick={() =>
+                    patch(
+                      isSelected
+                        ? { fromDate: defaultFilter.fromDate, toDate: defaultFilter.toDate }
+                        : { fromDate: range.from, toDate: range.to },
+                    )
+                  }
+                  className={`p-3 rounded-xl border text-left tabular-nums transition-colors cursor-pointer ${isSelected ? "bg-[#1c3d31]/5 border-[#1c3d31] ring-2 ring-[#d4af37]/60" : "bg-[#faf8f5] border-black/5 hover:border-[#1c3d31]/40"}`}
                 >
-                  {s.seasonLabel}
+                  {content}
+                </button>
+              ) : (
+                <div
+                  key={s.seasonTag}
+                  className="p-3 rounded-xl bg-[#faf8f5] border border-black/5 tabular-nums"
+                >
+                  {content}
                 </div>
-                <div className="mt-1 flex items-baseline justify-between gap-1">
-                  <span className="text-base font-bold text-[#1c3d31]">
-                    {s.avgOccupancyRatePct}%
-                  </span>
-                  <span className="text-xs font-semibold text-amber-800">
-                    {formatCompactVnd(Number(s.avgRevpar))}
-                  </span>
-                </div>
-                <div className="text-xs text-[#6b7280] mt-0.5">
-                  {vi(s.occupiedRoomNights)} đêm phòng
-                </div>
-              </div>
-            ))}
+              );
+            })}
           </div>
         )}
       </div>
@@ -805,9 +889,19 @@ export function AnalyticsSlot() {
                 columns={[
                   {
                     head: "Homestay",
-                    cell: (h) => (
-                      <span className="font-medium text-[#1c3d31]">{h.homestayName}</span>
-                    ),
+                    cell: (h) =>
+                      h.slug ? (
+                        <Link
+                          href={`/homestays/${h.slug}`}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className="font-medium text-[#1c3d31] hover:text-[#d4af37] hover:underline"
+                        >
+                          {h.homestayName}
+                        </Link>
+                      ) : (
+                        <span className="font-medium text-[#1c3d31]">{h.homestayName}</span>
+                      ),
                   },
                   { head: "Phòng", right: true, cell: (h) => h.totalRooms },
                   { head: "Đơn hoàn tất", right: true, cell: (h) => h.completedBookings },

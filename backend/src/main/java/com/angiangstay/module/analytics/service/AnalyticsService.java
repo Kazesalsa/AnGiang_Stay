@@ -94,10 +94,24 @@ public class AnalyticsService {
         return num.divide(BigDecimal.valueOf(den), 0, RoundingMode.HALF_UP);
     }
 
-    public OverviewResponse getOverview(LocalDate fromDate, LocalDate toDate, String zoneCode) {
+    private static String normalizeUtm(String utmSource) {
+        if (blank(utmSource) || "ALL".equalsIgnoreCase(utmSource.trim())) return null;
+        String clean = sanitizeUtm(utmSource, "").toLowerCase(Locale.ROOT);
+        return clean.isEmpty() ? null : UTM_ALIASES.getOrDefault(clean, clean);
+    }
+
+    public OverviewResponse getOverview(
+        LocalDate fromDate,
+        LocalDate toDate,
+        String zoneCode,
+        String utmSource,
+        String deviceType
+    ) {
         LocalDate from = from(fromDate),
             to = to(toDate);
-        String zone = normalize(zoneCode, VALID_ZONES);
+        String zone = normalize(zoneCode, VALID_ZONES),
+            utm = normalizeUtm(utmSource),
+            dev = normalize(deviceType, VALID_DEVICES);
         long days = Math.max(1L, ChronoUnit.DAYS.between(from, to) + 1L);
         int availableRooms = repo.countAvailableRooms(zone);
         long roomNights = Math.max(1L, availableRooms * days);
@@ -109,7 +123,7 @@ public class AnalyticsService {
         long completed = ((Number) fin.get("completed_bookings")).longValue();
         long cancelled = ((Number) fin.get("cancelled_bookings")).longValue();
         long expired = ((Number) fin.get("expired_bookings")).longValue();
-        Map<String, long[]> funnel = repo.queryFunnelCounts(from, to, zone, null, null);
+        Map<String, long[]> funnel = repo.queryFunnelCounts(from, to, zone, utm, dev);
         double funnelCr = pct(
             funnel.getOrDefault("booking_confirmed", ZERO)[1],
             funnel.getOrDefault("page_view", ZERO)[1]
@@ -211,10 +225,7 @@ public class AnalyticsService {
             to = to(toDate);
         String zone = normalize(zoneCode, VALID_ZONES),
             dev = normalize(deviceType, VALID_DEVICES);
-        String utm =
-            utmSource == null || utmSource.isBlank() || "ALL".equalsIgnoreCase(utmSource.trim())
-                ? null
-                : utmSource.trim();
+        String utm = normalizeUtm(utmSource);
         Map<String, long[]> counts = repo.queryFunnelCounts(from, to, zone, utm, dev);
         long top = counts.getOrDefault("page_view", ZERO)[1],
             prev = top;

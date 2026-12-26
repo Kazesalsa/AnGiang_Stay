@@ -28,9 +28,11 @@ public class AnalyticsController {
     public ResponseEntity<ApiResponse<OverviewResponse>> getOverview(
         @RequestParam(required = false) @DateTimeFormat(iso = DATE) LocalDate fromDate,
         @RequestParam(required = false) @DateTimeFormat(iso = DATE) LocalDate toDate,
-        @RequestParam(required = false) String zoneCode
+        @RequestParam(required = false) String zoneCode,
+        @RequestParam(required = false) String utmSource,
+        @RequestParam(required = false) String deviceType
     ) {
-        return ok(svc.getOverview(fromDate, toDate, zoneCode));
+        return ok(svc.getOverview(fromDate, toDate, zoneCode, utmSource, deviceType));
     }
 
     @GetMapping("/occupancy-revpar")
