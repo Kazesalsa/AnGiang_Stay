@@ -1,14 +1,19 @@
 package com.angiangstay.common.exception;
 
 import com.angiangstay.common.response.ApiResponse;
+import com.angiangstay.common.security.CustomUserDetails;
+import com.angiangstay.module.analytics.service.SecurityLogService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
 import java.sql.SQLException;
 import java.util.*;
+import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.http.*;
 import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.validation.FieldError;
 import org.springframework.web.*;
 import org.springframework.web.bind.*;
@@ -18,7 +23,10 @@ import org.springframework.web.servlet.resource.NoResourceFoundException;
 
 @Slf4j
 @RestControllerAdvice
+@RequiredArgsConstructor
 public class GlobalExceptionHandler {
+
+    private final SecurityLogService securityLogService;
 
     private static ResponseEntity<ApiResponse<Void>> fail(HttpStatus s, String c, String m) {
         return ResponseEntity.status(s).body(ApiResponse.error(c, m));
@@ -31,6 +39,34 @@ public class GlobalExceptionHandler {
         Map<String, String> e
     ) {
         return ResponseEntity.status(s).body(ApiResponse.fieldErrors(c, m, e));
+    }
+
+    @ExceptionHandler(UnauthorizedAccessException.class)
+    public ResponseEntity<ApiResponse<Void>> handleUnauthorizedAccess(
+        UnauthorizedAccessException ex,
+        HttpServletRequest req
+    ) {
+        var auth = SecurityContextHolder.getContext().getAuthentication();
+        Long uid = null;
+        String role = null;
+        if (auth != null && auth.getPrincipal() instanceof CustomUserDetails d) {
+            uid = d.getId();
+            role = d.getRole().name();
+        }
+        String ip = req.getHeader("X-Real-IP");
+        if (ip == null || ip.isBlank()) {
+            String xff = req.getHeader("X-Forwarded-For");
+            ip = xff != null && !xff.isBlank() ? xff.split(",")[0].trim() : req.getRemoteAddr();
+        }
+        securityLogService.recordEvent(
+            "UNAUTHORIZED_ACCESS",
+            uid,
+            role,
+            ip,
+            req.getRequestURI(),
+            ex.getMessage()
+        );
+        return fail(HttpStatus.FORBIDDEN, ex.getErrorCode(), ex.getMessage());
     }
 
     @ExceptionHandler(BusinessException.class)

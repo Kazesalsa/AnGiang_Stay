@@ -14,7 +14,7 @@ services:
     restart: unless-stopped
     depends_on: { postgres: { condition: service_healthy } }
     env_file: [.env.prod]
-    environment: { SPRING_PROFILES_ACTIVE: prod, JAVA_TOOL_OPTIONS: '${JAVA_TOOL_OPTIONS:--Xms128m -Xmx384m}', DB_HOST: postgres, DB_PORT: 5432, DB_NAME: '${DB_NAME:-angiangstay}', DB_USERNAME: '${DB_USERNAME:-angiangstay}', DB_PASSWORD: '${DB_PASSWORD}', DB_SSL_MODE: '${DB_SSL_MODE:-disable}', JWT_SECRET: '${JWT_SECRET:?Vui long dat JWT_SECRET (>= 32 ky tu ngau nhien) trong .env.prod}', APP_FRONTEND_URL: '${APP_FRONTEND_URL:-http://localhost}', COOKIE_SECURE: '${COOKIE_SECURE:-false}', APP_UPLOAD_DIR: /app/uploads }
+    environment: { SPRING_PROFILES_ACTIVE: prod, JAVA_TOOL_OPTIONS: '${JAVA_TOOL_OPTIONS:--Xms128m -Xmx384m}', DB_HOST: postgres, DB_PORT: 5432, DB_NAME: '${DB_NAME:-angiangstay}', DB_USERNAME: '${DB_USERNAME:-angiangstay}', DB_PASSWORD: '${DB_PASSWORD}', DB_SSL_MODE: '${DB_SSL_MODE:-disable}', JWT_SECRET: '${JWT_SECRET:?Vui long dat JWT_SECRET (>= 32 ky tu ngau nhien) trong .env.prod}', CONTRACT_SIGNING_SECRET: '${CONTRACT_SIGNING_SECRET:-}', APP_FRONTEND_URL: '${APP_FRONTEND_URL:-http://localhost}', COOKIE_SECURE: '${COOKIE_SECURE:-false}', APP_UPLOAD_DIR: /app/uploads }
     volumes: ["uploads_prod_data:/app/uploads"]
     security_opt: ["no-new-privileges:true"]
     expose: ["8080"]

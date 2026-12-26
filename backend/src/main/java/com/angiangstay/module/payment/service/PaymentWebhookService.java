@@ -220,7 +220,7 @@ public class PaymentWebhookService {
 
     private String confirmPayment(String txId, BigDecimal paidAmount, boolean fromWebhook, String clientIp) {
         Payment p = paymentRepository
-            .findByTxId(txId)
+            .findByTxIdForUpdate(txId)
             .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy giao dịch txId=" + txId));
         if (p.getStatus() == PaymentStatus.PAID) return "ALREADY_PROCESSED";
         Booking b = p.getBooking();
