@@ -87,7 +87,23 @@ const TOOLTIP = {
   borderColor: "#d4af37",
   textStyle: { color: "#ffffff", fontSize: 12 },
 };
-const vi = (n: number) => Number(n).toLocaleString("vi-VN");
+const safeNum = (n: unknown) => {
+  const v = Number(n);
+  return Number.isFinite(v) ? v : 0;
+};
+const vi = (n: unknown) => safeNum(n).toLocaleString("vi-VN");
+const pct = (n: unknown) => `${safeNum(n)}%`;
+const RISK_LABEL: Record<RiskLevel, string> = {
+  CRITICAL: "Nghiêm trọng",
+  WARNING: "Cảnh báo",
+  NORMAL: "Bình thường",
+};
+const eventRisk = (eventType: string): RiskLevel =>
+  eventType === "WEBHOOK_SIGNATURE_ERROR" || eventType === "BRUTE_FORCE"
+    ? "CRITICAL"
+    : eventType === "UNAUTHORIZED_ACCESS" || eventType === "ABNORMAL_CANCELLATION"
+      ? "WARNING"
+      : "NORMAL";
 const tipHtml = (title: string, lines: string[]) =>
   `<div style="min-width:190px;line-height:1.5"><div style="font-weight:700;color:#f0d870;margin-bottom:4px">${esc(title)}</div>${lines.map((l) => `<div>${l}</div>`).join("")}</div>`;
 const idxOf = (p: unknown) =>
@@ -151,65 +167,187 @@ export function AnalyticsSlot() {
     [presets],
   );
   const [filter, setFilter] = useState<AnalyticsFilter>(defaultFilter);
-  const [loading, setLoading] = useState(true);
+  const [pendingCount, setPendingCount] = useState(0);
+  const [reloadTick, setReloadTick] = useState(0);
   const [error, setError] = useState<string | null>(null);
-  const [data, setData] = useState<{
-    overview: OverviewResponse;
-    occ: OccupancyRevparResponse;
-    zones: ZoneSummaryItem[];
-    funnel: FunnelTrafficResponse;
-    security: SecurityMonitorResponse;
-    affiliates: AffiliateReportItem[];
-  } | null>(null);
+  const [data, setData] = useState<
+    Partial<{
+      overview: OverviewResponse;
+      occ: OccupancyRevparResponse;
+      zones: ZoneSummaryItem[];
+      funnel: FunnelTrafficResponse;
+      security: SecurityMonitorResponse;
+      affiliates: AffiliateReportItem[];
+    }>
+  >({});
   const [secChartTab, setSecChartTab] = useState<"type" | "daily">("type");
   const [secTableTab, setSecTableTab] = useState<"logs" | "accounts" | "sessions">("logs");
   const [drill, setDrill] = useState<HomestayDrilldownItem[]>([]);
   const [drillLoading, setDrillLoading] = useState(false);
+  const loading = pendingCount > 0;
 
-  const load = useCallback(async (f: AnalyticsFilter) => {
-    setLoading(true);
-    setError(null);
-    try {
-      const [overview, occ, zones, funnel, security, affiliates] = await Promise.all([
-        analyticsApi.overview(f),
-        analyticsApi.occupancyRevpar(f),
-        analyticsApi.zones(f),
-        analyticsApi.funnelTraffic(f),
-        analyticsApi.security(f),
-        analyticsApi.affiliates().catch(() => [] as AffiliateReportItem[]),
-      ]);
-      setData({ overview, occ, zones, funnel, security, affiliates });
-    } catch (err) {
-      setError(
-        err instanceof Error
-          ? err.message
-          : "Không tải được dữ liệu thống kê. Vui lòng thử làm mới lại.",
-      );
-    } finally {
-      setLoading(false);
-    }
+  const { fromDate, toDate, zoneCode, utmSource, deviceType, securityEventType } = filter;
+
+  const handleLoadError = useCallback((err: unknown) => {
+    setError(
+      err instanceof Error
+        ? err.message
+        : "Không tải được dữ liệu thống kê. Vui lòng thử làm mới lại.",
+    );
   }, []);
 
+  // Effect 1: overview + funnel (phụ thuộc ngày, phân khu, kênh UTM, thiết bị)
   useEffect(() => {
-    load(filter);
-  }, [filter, load]);
+    let cancelled = false;
+    const f: AnalyticsFilter = {
+      fromDate,
+      toDate,
+      zoneCode,
+      utmSource,
+      deviceType,
+      securityEventType: null,
+    };
+    setPendingCount((c) => c + 1);
+    setError(null);
+    Promise.all([analyticsApi.overview(f), analyticsApi.funnelTraffic(f)])
+      .then(([overview, funnel]) => {
+        if (!cancelled) setData((prev) => ({ ...prev, overview, funnel }));
+      })
+      .catch((err) => {
+        if (!cancelled) handleLoadError(err);
+      })
+      .finally(() => setPendingCount((c) => Math.max(0, c - 1)));
+    return () => {
+      cancelled = true;
+    };
+  }, [fromDate, toDate, zoneCode, utmSource, deviceType, reloadTick, handleLoadError]);
 
+  // Effect 2: occupancy & RevPAR (phụ thuộc ngày, phân khu)
   useEffect(() => {
-    if (!filter.zoneCode) {
+    let cancelled = false;
+    const f: AnalyticsFilter = {
+      fromDate,
+      toDate,
+      zoneCode,
+      utmSource: null,
+      deviceType: null,
+      securityEventType: null,
+    };
+    setPendingCount((c) => c + 1);
+    analyticsApi
+      .occupancyRevpar(f)
+      .then((occ) => {
+        if (!cancelled) setData((prev) => ({ ...prev, occ }));
+      })
+      .catch((err) => {
+        if (!cancelled) handleLoadError(err);
+      })
+      .finally(() => setPendingCount((c) => Math.max(0, c - 1)));
+    return () => {
+      cancelled = true;
+    };
+  }, [fromDate, toDate, zoneCode, reloadTick, handleLoadError]);
+
+  // Effect 3: bản đồ 4 phân khu (phụ thuộc ngày)
+  useEffect(() => {
+    let cancelled = false;
+    const f: AnalyticsFilter = {
+      fromDate,
+      toDate,
+      zoneCode: null,
+      utmSource: null,
+      deviceType: null,
+      securityEventType: null,
+    };
+    setPendingCount((c) => c + 1);
+    analyticsApi
+      .zones(f)
+      .then((zones) => {
+        if (!cancelled) setData((prev) => ({ ...prev, zones }));
+      })
+      .catch((err) => {
+        if (!cancelled) handleLoadError(err);
+      })
+      .finally(() => setPendingCount((c) => Math.max(0, c - 1)));
+    return () => {
+      cancelled = true;
+    };
+  }, [fromDate, toDate, reloadTick, handleLoadError]);
+
+  // Effect 4: drill-down Homestay theo phân khu (phụ thuộc ngày, phân khu)
+  useEffect(() => {
+    if (!zoneCode) {
       setDrill([]);
+      setDrillLoading(false);
       return;
     }
-    let active = true;
+    let cancelled = false;
+    const f: AnalyticsFilter = {
+      fromDate,
+      toDate,
+      zoneCode,
+      utmSource: null,
+      deviceType: null,
+      securityEventType: null,
+    };
     setDrillLoading(true);
     analyticsApi
-      .zoneHomestays(filter.zoneCode, filter)
-      .then((rows) => active && setDrill(rows))
-      .catch(() => active && setDrill([]))
-      .finally(() => active && setDrillLoading(false));
+      .zoneHomestays(zoneCode, f)
+      .then((rows) => {
+        if (!cancelled) setDrill(rows);
+      })
+      .catch(() => {
+        if (!cancelled) setDrill([]);
+      })
+      .finally(() => {
+        if (!cancelled) setDrillLoading(false);
+      });
     return () => {
-      active = false;
+      cancelled = true;
     };
-  }, [filter.zoneCode, filter.fromDate, filter.toDate]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [zoneCode, fromDate, toDate, reloadTick]);
+
+  // Effect 5: giám sát an toàn (phụ thuộc ngày, loại sự kiện bảo mật)
+  useEffect(() => {
+    let cancelled = false;
+    const f: AnalyticsFilter = {
+      fromDate,
+      toDate,
+      zoneCode: null,
+      utmSource: null,
+      deviceType: null,
+      securityEventType,
+    };
+    setPendingCount((c) => c + 1);
+    analyticsApi
+      .security(f)
+      .then((security) => {
+        if (!cancelled) setData((prev) => ({ ...prev, security }));
+      })
+      .catch((err) => {
+        if (!cancelled) handleLoadError(err);
+      })
+      .finally(() => setPendingCount((c) => Math.max(0, c - 1)));
+    return () => {
+      cancelled = true;
+    };
+  }, [fromDate, toDate, securityEventType, reloadTick, handleLoadError]);
+
+  // Effect 6: hiệu quả Affiliate (chỉ tải 1 lần khi mount hoặc khi bấm Làm mới)
+  useEffect(() => {
+    let cancelled = false;
+    analyticsApi
+      .affiliates()
+      .then((affiliates) => {
+        if (!cancelled) setData((prev) => ({ ...prev, affiliates }));
+      })
+      .catch(() => {
+        if (!cancelled) setData((prev) => ({ ...prev, affiliates: [] }));
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [reloadTick]);
 
   const patch = useCallback(
     (p: Partial<AnalyticsFilter>) => setFilter((prev) => ({ ...prev, ...p })),
@@ -220,7 +358,7 @@ export function AnalyticsSlot() {
     [],
   );
 
-  const { overview: o, occ, zones, funnel, security, affiliates } = data ?? {};
+  const { overview: o, occ, zones, funnel, security, affiliates } = data;
   const activeChips = (Object.keys(CHIPS) as (keyof typeof CHIPS)[]).filter((k) => filter[k]);
   const activeHolidayKey = Object.keys(SEASON_HOLIDAY_RANGES).find(
     (k) =>
@@ -252,10 +390,10 @@ export function AnalyticsSlot() {
           const pt = s[idxOf(p)];
           return pt
             ? tipHtml(pt.stayDate, [
-                `Công suất phòng: <b>${pt.occupancyRatePct}%</b> (${pt.occupiedRoomNights}/${pt.availableRooms} phòng)`,
-                `RevPAR: <b>${formatVnd(Number(pt.revpar))}</b>`,
-                `Giá TB/đêm (ADR): <b>${formatVnd(Number(pt.adr))}</b>`,
-                `Doanh thu phòng: <b>${formatCompactVnd(Number(pt.roomRevenue))}</b>`,
+                `Công suất phòng: <b>${pct(pt.occupancyRatePct)}</b> (${vi(pt.occupiedRoomNights)}/${vi(pt.availableRooms)} phòng)`,
+                `RevPAR: <b>${formatVnd(safeNum(pt.revpar))}</b>`,
+                `Giá TB/đêm (ADR): <b>${formatVnd(safeNum(pt.adr))}</b>`,
+                `Doanh thu phòng: <b>${formatCompactVnd(safeNum(pt.roomRevenue))}</b>`,
               ])
             : "";
         },
@@ -285,7 +423,7 @@ export function AnalyticsSlot() {
           name: "RevPAR (VNĐ)",
           nameTextStyle: AXIS,
           splitLine: SPLIT,
-          axisLabel: { ...AXIS, formatter: (v: number) => `${Math.round(v / 1000)}k` },
+          axisLabel: { ...AXIS, formatter: (v: number) => `${Math.round(safeNum(v) / 1000)}k` },
         },
         {
           type: "value",
@@ -304,7 +442,7 @@ export function AnalyticsSlot() {
           barMaxWidth: 14,
           itemStyle: { color: "#1c3d31" },
           data: s.map((d) => ({
-            value: Number(d.revpar),
+            value: safeNum(d.revpar),
             itemStyle: {
               color: BAR_COLORS[d.seasonTag] ?? "#1c3d31",
               opacity: d.seasonTag === "WEEKDAY" ? 0.55 : 0.9,
@@ -318,7 +456,7 @@ export function AnalyticsSlot() {
           yAxisIndex: 1,
           smooth: 0.25,
           symbol: "none",
-          data: s.map((d) => d.occupancyRatePct),
+          data: s.map((d) => safeNum(d.occupancyRatePct)),
           lineStyle: { color: "#d4af37", width: 2.3 },
           itemStyle: { color: "#d4af37" },
         },
@@ -338,8 +476,8 @@ export function AnalyticsSlot() {
           return st
             ? tipHtml(st.label, [
                 `Số phiên: <b>${vi(st.uniqueSessions)}</b>`,
-                `Tỷ lệ từ bước đầu: <b>${st.conversionFromTopPct}%</b>`,
-                `Tỷ lệ qua bước kế: <b>${st.stepConversionPct}%</b>`,
+                `Tỷ lệ từ bước đầu: <b>${pct(st.conversionFromTopPct)}</b>`,
+                `Tỷ lệ qua bước kế: <b>${pct(st.stepConversionPct)}</b>`,
               ])
             : "";
         },
@@ -365,14 +503,14 @@ export function AnalyticsSlot() {
             formatter: (p: unknown) => {
               const st = steps[idxOf(p)];
               return st
-                ? `${st.label}: ${vi(st.uniqueSessions)} (${st.conversionFromTopPct}%)`
+                ? `${st.label}: ${vi(st.uniqueSessions)} (${pct(st.conversionFromTopPct)})`
                 : "";
             },
           },
           itemStyle: { borderColor: "#ffffff", borderWidth: 1.5 },
           data: steps.map((st, i) => ({
             name: st.label,
-            value: Math.max(1, st.conversionFromTopPct),
+            value: Math.max(1, safeNum(st.conversionFromTopPct)),
             itemStyle: { color: palette[i % palette.length] },
           })),
         },
@@ -389,20 +527,23 @@ export function AnalyticsSlot() {
       barMaxWidth: 22,
       grid: { left: 126, right: 20, top: 12, bottom: 24 },
       categories: rows.map((s) => lbl(s.utmSource)),
-      valAxisFmt: (v) => `${Math.round(v / 1e6)}tr`,
+      valAxisFmt: (v) => `${Math.round(safeNum(v) / 1e6)}tr`,
       catAxisStyle: { color: "#1c3d31", fontSize: 12, fontWeight: 600 },
       formatter: (i) => {
         const s = rows[i];
-        return s
-          ? tipHtml(lbl(s.utmSource), [
-              `Lượt xem trang: <b>${vi(s.pageViews)}</b>`,
-              `Đơn thành công: <b>${vi(s.purchases)}</b> (${s.conversionRatePct}%)`,
-              `Doanh số: <b>${formatCompactVnd(Number(s.attributedGmv))}</b>`,
-            ])
-          : "";
+        if (!s) return "";
+        const gmv = safeNum(s.attributedGmv);
+        const purchases = safeNum(s.purchases);
+        const aov = purchases > 0 ? Math.round(gmv / purchases) : 0;
+        return tipHtml(lbl(s.utmSource), [
+          `Số phiên: <b>${vi(s.uniqueSessions)}</b> · Lượt xem: <b>${vi(s.pageViews)}</b>`,
+          `Đơn thành công: <b>${vi(purchases)}</b> (CR: <b>${pct(s.conversionRatePct)}</b>)`,
+          `Doanh số (GMV): <b>${formatVnd(gmv)}</b>`,
+          `Giá trị TB/đơn (AOV): <b>${formatVnd(aov)}</b>`,
+        ]);
       },
       data: rows.map((s) => ({
-        value: Number(s.attributedGmv),
+        value: safeNum(s.attributedGmv),
         utmSource: s.utmSource,
         itemStyle: {
           color: pick(filter.utmSource === s.utmSource, !!filter.utmSource, "#1c3d31"),
@@ -414,6 +555,7 @@ export function AnalyticsSlot() {
 
   const securityOption = useMemo<EChartsCoreOption>(() => {
     const items = security?.byType ?? [],
+      totalAlerts = items.reduce((sum, it) => sum + safeNum(it.alertCount), 0),
       colors = ["#b91c1c", "#d97706", "#7c3aed", "#0f766e", "#334155"],
       lbl = (t: string) => SECURITY_LABELS[t] || t;
     return buildBarOption({
@@ -425,12 +567,16 @@ export function AnalyticsSlot() {
       catAxisStyle: { color: "#374151", fontSize: 12, interval: 0, rotate: 12 },
       formatter: (i) => {
         const it = items[i];
-        return it
-          ? tipHtml(lbl(it.eventType), [`Số cảnh báo: <b>${it.alertCount}</b> (${it.sharePct}%)`])
-          : "";
+        if (!it) return "";
+        const riskText = RISK_LABEL[eventRisk(it.eventType)];
+        return tipHtml(lbl(it.eventType), [
+          `Số cảnh báo: <b>${vi(it.alertCount)}</b> / ${vi(totalAlerts)} tổng (<b>${pct(it.sharePct)}</b>)`,
+          `Mức độ rủi ro: <b>${riskText}</b>`,
+          `<span style="color:#d1d5db;font-size:11px">Bấm cột để lọc chéo nhật ký bên dưới</span>`,
+        ]);
       },
       data: items.map((it, i) => ({
-        value: it.alertCount,
+        value: safeNum(it.alertCount),
         eventType: it.eventType,
         itemStyle: {
           color: pick(
@@ -447,15 +593,43 @@ export function AnalyticsSlot() {
   const securityDailyOption = useMemo<EChartsCoreOption>(() => {
     const alertByDate = new Map<string, number>();
     for (const pt of security?.dailySeries ?? []) {
-      alertByDate.set(pt.logDate, (alertByDate.get(pt.logDate) ?? 0) + pt.alertCount);
+      alertByDate.set(pt.logDate, (alertByDate.get(pt.logDate) ?? 0) + safeNum(pt.alertCount));
     }
-    const payByDate = new Map<string, number>();
+    const payByDate = new Map<
+      string,
+      { failedPayments: number; totalPayments: number; errorRatePct: number }
+    >();
     for (const pt of security?.paymentErrorDaily ?? []) {
-      payByDate.set(pt.metricDate, pt.errorRatePct);
+      payByDate.set(pt.metricDate, {
+        failedPayments: safeNum(pt.failedPayments),
+        totalPayments: safeNum(pt.totalPayments),
+        errorRatePct: safeNum(pt.errorRatePct),
+      });
     }
     const dates = Array.from(new Set([...alertByDate.keys(), ...payByDate.keys()])).sort();
     return {
-      tooltip: { trigger: "axis" },
+      tooltip: {
+        trigger: "axis",
+        ...TOOLTIP,
+        formatter: (p: unknown) => {
+          const d = dates[idxOf(p)];
+          if (!d) return "";
+          const alerts = alertByDate.get(d) ?? 0;
+          const pay = payByDate.get(d);
+          const errPct = safeNum(pay?.errorRatePct);
+          const riskLevel: RiskLevel =
+            errPct >= 15 || alerts >= 5
+              ? "CRITICAL"
+              : errPct >= 5 || alerts >= 1
+                ? "WARNING"
+                : "NORMAL";
+          return tipHtml(`Ngày ${d}`, [
+            `Cảnh báo bảo mật: <b>${vi(alerts)}</b> sự kiện`,
+            `Tỷ lệ lỗi thanh toán: <b>${pct(errPct)}</b> (${vi(pay?.failedPayments ?? 0)}/${vi(pay?.totalPayments ?? 0)} GD)`,
+            `Đánh giá rủi ro ngày: <b>${RISK_LABEL[riskLevel]}</b>`,
+          ]);
+        },
+      },
       legend: { bottom: 0, textStyle: { fontSize: 11 } },
       grid: { left: 36, right: 40, top: 18, bottom: 32 },
       xAxis: {
@@ -484,7 +658,7 @@ export function AnalyticsSlot() {
           type: "line",
           yAxisIndex: 1,
           smooth: true,
-          data: dates.map((d) => payByDate.get(d) ?? 0),
+          data: dates.map((d) => payByDate.get(d)?.errorRatePct ?? 0),
           itemStyle: { color: "#d4af37" },
           lineStyle: { width: 2 },
         },
@@ -493,43 +667,52 @@ export function AnalyticsSlot() {
   }, [security]);
 
   const riskBadge = (level: RiskLevel) => {
-    const meta =
+    const cls =
       level === "CRITICAL"
-        ? { label: "Nghiêm trọng", cls: "bg-rose-100 text-rose-800 border-rose-200" }
+        ? "bg-rose-100 text-rose-800 border-rose-200"
         : level === "WARNING"
-          ? { label: "Cảnh báo", cls: "bg-amber-100 text-amber-900 border-amber-200" }
-          : { label: "Bình thường", cls: "bg-emerald-100 text-emerald-800 border-emerald-200" };
+          ? "bg-amber-100 text-amber-900 border-amber-200"
+          : "bg-emerald-100 text-emerald-800 border-emerald-200";
     return (
       <span
-        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${meta.cls}`}
+        className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${cls}`}
       >
-        {meta.label}
+        {RISK_LABEL[level]}
       </span>
     );
   };
 
-  const eventRisk = (eventType: string): RiskLevel =>
-    eventType === "WEBHOOK_SIGNATURE_ERROR" || eventType === "BRUTE_FORCE"
-      ? "CRITICAL"
-      : eventType === "UNAUTHORIZED_ACCESS" || eventType === "ABNORMAL_CANCELLATION"
-        ? "WARNING"
-        : "NORMAL";
-
   const e = o?.escrow;
-  const escrowSegments = useMemo(
-    () =>
-      !e || Number(e.totalCollected) <= 0
-        ? []
-        : [
-            { label: "Trả Chủ nhà (85%)", value: Number(e.host85Total), color: "#1c3d31" },
-            { label: "Doanh thu ròng Sàn", value: Number(e.platformNetRevenue), color: "#d4af37" },
-            { label: "Đối tác Trải nghiệm", value: Number(e.partnerCostTotal), color: "#2563eb" },
-            { label: "Hoàn tiền hủy đơn", value: Number(e.totalRefunded), color: "#dc2626" },
-          ].map((s) => ({
-            ...s,
-            pct: Math.max(0, Math.round((s.value / Number(e.totalCollected)) * 1000) / 10),
-          })),
-    [e],
+  const escrowSegments = useMemo(() => {
+    const totalCollected = safeNum(e?.totalCollected);
+    if (!e || totalCollected <= 0) return [];
+    return [
+      { label: "Trả Chủ nhà (85%)", value: safeNum(e.host85Total), color: "#1c3d31" },
+      { label: "Doanh thu ròng Sàn", value: safeNum(e.platformNetRevenue), color: "#d4af37" },
+      { label: "Đối tác Trải nghiệm", value: safeNum(e.partnerCostTotal), color: "#2563eb" },
+      { label: "Hoàn tiền hủy đơn", value: safeNum(e.totalRefunded), color: "#dc2626" },
+    ].map((s) => ({
+      ...s,
+      pct: Math.max(0, Math.round((s.value / totalCollected) * 1000) / 10),
+    }));
+  }, [e]);
+
+  const occEmpty = Boolean(
+    occ &&
+      (occ.dailySeries.length === 0 ||
+        occ.dailySeries.every(
+          (d) => safeNum(d.occupiedRoomNights) === 0 && safeNum(d.roomRevenue) === 0,
+        )),
+  );
+  const funnelEmpty = Boolean(
+    funnel &&
+      (funnel.funnelSteps.length === 0 ||
+        funnel.funnelSteps.every((st) => safeNum(st.uniqueSessions) === 0)),
+  );
+  const secDailyEmpty = Boolean(
+    security &&
+      (security.dailySeries?.length ?? 0) === 0 &&
+      (security.paymentErrorDaily?.length ?? 0) === 0,
   );
 
   const kpis = [
@@ -537,37 +720,37 @@ export function AnalyticsSlot() {
       label: "Công suất phòng",
       icon: Activity,
       color: "text-[#1c3d31]",
-      value: o && `${o.occupancyRatePct}%`,
+      value: o && pct(o.occupancyRatePct),
       sub: o && `${vi(o.occupiedRoomNights)} / ${vi(o.totalAvailableRoomNights)} đêm`,
     },
     {
       label: "Doanh thu / phòng (RevPAR)",
       icon: TrendingUp,
       color: "text-[#d4af37]",
-      value: o && formatCompactVnd(Number(o.revpar)),
-      sub: o && `Giá TB: ${formatCompactVnd(Number(o.adr))}/đêm`,
+      value: o && formatCompactVnd(safeNum(o.revpar)),
+      sub: o && `Giá TB: ${formatCompactVnd(safeNum(o.adr))}/đêm`,
     },
     {
       label: "Tổng doanh số (GMV)",
       icon: Wallet,
       color: "text-[#1c3d31]",
-      value: o && formatCompactVnd(Number(o.gmv)),
-      sub: o && `${vi(o.completedBookings)} đơn hoàn tất · Hủy ${o.cancellationRatePct}%`,
+      value: o && formatCompactVnd(safeNum(o.gmv)),
+      sub: o && `${vi(o.completedBookings)} đơn hoàn tất · Hủy ${pct(o.cancellationRatePct)}`,
     },
     {
       label: "Doanh thu ròng Sàn",
       icon: CheckCircle2,
       color: "text-emerald-700",
       good: true,
-      value: o && formatCompactVnd(Number(o.escrow.platformNetRevenue)),
-      sub: o && `Trả Chủ nhà: ${formatCompactVnd(Number(o.escrow.host85Total))}`,
+      value: o && formatCompactVnd(safeNum(o.escrow.platformNetRevenue)),
+      sub: o && `Trả Chủ nhà: ${formatCompactVnd(safeNum(o.escrow.host85Total))}`,
     },
     {
       label: "Tỷ lệ chuyển đổi",
       icon: ShieldAlert,
       color: "text-amber-600",
-      value: o && `${o.funnelConversionRatePct}%`,
-      sub: o && `${o.totalSecurityAlerts} cảnh báo vận hành`,
+      value: o && pct(o.funnelConversionRatePct),
+      sub: o && `${vi(o.totalSecurityAlerts)} cảnh báo vận hành`,
     },
   ];
   const sources = funnel?.trafficBySource ?? [],
@@ -629,7 +812,10 @@ export function AnalyticsSlot() {
             )}
             <button
               type="button"
-              onClick={() => load(filter)}
+              onClick={() => {
+                setError(null);
+                setReloadTick((t) => t + 1);
+              }}
               className="inline-flex items-center gap-1.5 text-xs font-semibold px-3 py-1.5 rounded-xl border border-black/15 hover:bg-[#f4efeb] text-[#1c3d31] transition-colors cursor-pointer"
             >
               <RefreshCw className={`w-3.5 h-3.5 ${loading ? "animate-spin" : ""}`} /> Làm mới
@@ -640,14 +826,22 @@ export function AnalyticsSlot() {
           <input
             type="date"
             value={filter.fromDate}
-            onChange={(ev) => patch({ fromDate: ev.target.value })}
+            onChange={(ev) => {
+              const val = ev.target.value;
+              if (!val) return;
+              patch(val > filter.toDate ? { fromDate: val, toDate: val } : { fromDate: val });
+            }}
             className={`${INPUT} tabular-nums`}
             aria-label="Từ ngày"
           />
           <input
             type="date"
             value={filter.toDate}
-            onChange={(ev) => patch({ toDate: ev.target.value })}
+            onChange={(ev) => {
+              const val = ev.target.value;
+              if (!val) return;
+              patch(val < filter.fromDate ? { fromDate: val, toDate: val } : { toDate: val });
+            }}
             className={`${INPUT} tabular-nums`}
             aria-label="Đến ngày"
           />
@@ -776,7 +970,17 @@ export function AnalyticsSlot() {
             ))}
           </div>
         </div>
-        <EChartBox option={occOption} height={320} />
+        {occEmpty ? (
+          <div className="h-[320px] rounded-xl bg-[#faf8f5] border border-dashed border-black/10 flex flex-col items-center justify-center gap-1.5 p-6 text-center text-xs text-[#6b7280]">
+            <Activity className="w-6 h-6 text-[#9ca3af]" />
+            <span className="font-semibold text-[#374151]">
+              Chưa có đêm phòng nào phát sinh doanh thu
+            </span>
+            <span>Thử mở rộng khoảng ngày hoặc chọn phân khu khác để xem xu hướng mùa vụ.</span>
+          </div>
+        ) : (
+          <EChartBox option={occOption} height={320} />
+        )}
         {occ && occ.seasonBreakdown.length > 0 && (
           <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 pt-3 border-t border-black/5">
             {occ.seasonBreakdown.map((s) => {
@@ -801,10 +1005,10 @@ export function AnalyticsSlot() {
                   </div>
                   <div className="mt-1 flex items-baseline justify-between gap-1">
                     <span className="text-base font-bold text-[#1c3d31]">
-                      {s.avgOccupancyRatePct}%
+                      {pct(s.avgOccupancyRatePct)}
                     </span>
                     <span className="text-xs font-semibold text-amber-800">
-                      {formatCompactVnd(Number(s.avgRevpar))}
+                      {formatCompactVnd(safeNum(s.avgRevpar))}
                     </span>
                   </div>
                   <div className="text-xs text-[#6b7280] mt-0.5">
@@ -865,7 +1069,7 @@ export function AnalyticsSlot() {
                 >
                   <div className="text-xs font-bold truncate">{z.zoneName}</div>
                   <div className={`text-xs mt-0.5 ${on ? "text-[#f0d870]" : "text-[#6b7280]"}`}>
-                    {formatCompactVnd(Number(z.gmv))} · {z.occupancyRatePct}%
+                    {formatCompactVnd(safeNum(z.gmv))} · {pct(z.occupancyRatePct)}
                   </div>
                 </button>
               );
@@ -908,14 +1112,14 @@ export function AnalyticsSlot() {
                   {
                     head: "Doanh số",
                     right: true,
-                    cell: (h) => <b>{formatCompactVnd(Number(h.gmv))}</b>,
+                    cell: (h) => <b>{formatCompactVnd(safeNum(h.gmv))}</b>,
                   },
                   {
                     head: "Đánh giá",
                     right: true,
                     cell: (h) => (
                       <span className="text-amber-700 font-semibold">
-                        {h.reviewCount > 0 ? `★ ${h.avgRating.toFixed(1)}` : "Chưa ĐG"}
+                        {h.reviewCount > 0 ? `★ ${safeNum(h.avgRating).toFixed(1)}` : "Chưa ĐG"}
                       </span>
                     ),
                   },
@@ -930,7 +1134,17 @@ export function AnalyticsSlot() {
             <Filter className="w-5 h-5 text-[#d4af37]" />
             <h2 className="text-base font-bold text-[#1c3d31]">Phễu chuyển đổi đặt phòng</h2>
           </div>
-          <EChartBox option={funnelOption} height={310} />
+          {funnelEmpty ? (
+            <div className="h-[310px] rounded-xl bg-[#faf8f5] border border-dashed border-black/10 flex flex-col items-center justify-center gap-1.5 p-6 text-center text-xs text-[#6b7280]">
+              <Filter className="w-6 h-6 text-[#9ca3af]" />
+              <span className="font-semibold text-[#374151]">
+                Chưa có phiên truy cập trong bộ lọc này
+              </span>
+              <span>Thử chọn khoảng ngày khác hoặc xóa bộ lọc kênh/thiết bị.</span>
+            </div>
+          ) : (
+            <EChartBox option={funnelOption} height={310} />
+          )}
           {funnel && funnel.deviceBreakdown.length > 0 && (
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-2 pt-3 border-t border-black/5">
               {funnel.deviceBreakdown.map((dev) => {
@@ -1005,14 +1219,14 @@ export function AnalyticsSlot() {
                       { head: "Phiên", right: true, cell: (r) => vi(r.uniqueSessions) },
                       { head: "Lượt xem", right: true, cell: (r) => vi(r.pageViews) },
                       { head: "Đơn", right: true, cell: (r) => vi(r.purchases) },
-                      { head: "Chuyển đổi", right: true, cell: (r) => `${r.conversionRatePct}%` },
+                      { head: "Chuyển đổi", right: true, cell: (r) => pct(r.conversionRatePct) },
                       ...(g.gmv
                         ? [
                             {
                               head: "Doanh số",
                               right: true,
                               cell: (r: UtmRow) => (
-                                <b>{formatCompactVnd(Number(r.attributedGmv))}</b>
+                                <b>{formatCompactVnd(safeNum(r.attributedGmv))}</b>
                               ),
                             },
                           ]
@@ -1023,42 +1237,48 @@ export function AnalyticsSlot() {
               ))}
             </div>
           )}
-          {o && e && escrowSegments.length > 0 && (
-            <div className="pt-3 border-t border-black/5 space-y-2.5 tabular-nums">
-              <div className="flex items-center justify-between text-xs">
-                <span className="font-bold text-[#1c3d31]">
-                  Tổng thu: {formatCompactVnd(Number(e.totalCollected))}
-                </span>
-                <span className="text-xs font-semibold text-emerald-700">
-                  Ưu đãi Voucher: -{formatCompactVnd(Number(e.voucherCostTotal))}
-                </span>
-              </div>
-              <div className="h-3.5 w-full rounded-full overflow-hidden flex bg-[#f4efeb]">
-                {escrowSegments.map((s) => (
-                  <div
-                    key={s.label}
-                    style={{ width: `${s.pct}%`, backgroundColor: s.color }}
-                    title={`${s.label}: ${formatCompactVnd(s.value)} (${s.pct}%)`}
-                  />
-                ))}
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
-                {escrowSegments.map((s) => (
-                  <div key={s.label} className="flex items-center gap-1.5">
-                    <span
-                      className="w-2.5 h-2.5 rounded-sm shrink-0"
-                      style={{ backgroundColor: s.color }}
+          {o && e && (
+            escrowSegments.length > 0 ? (
+              <div className="pt-3 border-t border-black/5 space-y-2.5 tabular-nums">
+                <div className="flex items-center justify-between text-xs">
+                  <span className="font-bold text-[#1c3d31]">
+                    Tổng thu: {formatCompactVnd(safeNum(e.totalCollected))}
+                  </span>
+                  <span className="text-xs font-semibold text-emerald-700">
+                    Ưu đãi Voucher: -{formatCompactVnd(safeNum(e.voucherCostTotal))}
+                  </span>
+                </div>
+                <div className="h-3.5 w-full rounded-full overflow-hidden flex bg-[#f4efeb]">
+                  {escrowSegments.map((s) => (
+                    <div
+                      key={s.label}
+                      style={{ width: `${s.pct}%`, backgroundColor: s.color }}
+                      title={`${s.label}: ${formatCompactVnd(s.value)} (${pct(s.pct)})`}
                     />
-                    <div className="min-w-0">
-                      <div className="text-[#6b7280] truncate">{s.label}</div>
-                      <div className="font-bold text-[#1c3d31]">
-                        {formatCompactVnd(s.value)} ({s.pct}%)
+                  ))}
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-xs">
+                  {escrowSegments.map((s) => (
+                    <div key={s.label} className="flex items-center gap-1.5">
+                      <span
+                        className="w-2.5 h-2.5 rounded-sm shrink-0"
+                        style={{ backgroundColor: s.color }}
+                      />
+                      <div className="min-w-0">
+                        <div className="text-[#6b7280] truncate">{s.label}</div>
+                        <div className="font-bold text-[#1c3d31]">
+                          {formatCompactVnd(s.value)} ({pct(s.pct)})
+                        </div>
                       </div>
                     </div>
-                  </div>
-                ))}
+                  ))}
+                </div>
               </div>
-            </div>
+            ) : (
+              <div className="pt-3 border-t border-black/5 text-xs text-[#6b7280] text-center">
+                Chưa phát sinh dòng tiền Escrow trong kỳ lọc này.
+              </div>
+            )
           )}
         </div>
 
@@ -1113,7 +1333,13 @@ export function AnalyticsSlot() {
           )}
 
           {secChartTab === "daily" ? (
-            <EChartBox option={securityDailyOption} height={210} />
+            secDailyEmpty ? (
+              <div className="h-[210px] rounded-xl bg-emerald-50/50 border border-dashed border-emerald-200 flex items-center justify-center p-6 text-center text-xs text-emerald-800 font-medium">
+                Chưa phát sinh cảnh báo bảo mật hoặc giao dịch lỗi trong kỳ lọc này.
+              </div>
+            ) : (
+              <EChartBox option={securityDailyOption} height={210} />
+            )
           ) : security && security.byType.length === 0 ? (
             <div className="h-[210px] rounded-xl bg-emerald-50/50 border border-dashed border-emerald-200 flex items-center justify-center p-6 text-center text-xs text-emerald-800 font-medium">
               Không có cảnh báo bất thường.
@@ -1273,15 +1499,15 @@ export function AnalyticsSlot() {
             {
               head: "Lượt click",
               right: true,
-              cell: (a) => a.clickCount.toLocaleString("vi-VN"),
+              cell: (a) => vi(a.clickCount),
             },
-            { head: "Đơn chuyển đổi", right: true, cell: (a) => a.completedBookings },
-            { head: "CR (%)", right: true, cell: (a) => `${a.conversionRatePct}%` },
+            { head: "Đơn chuyển đổi", right: true, cell: (a) => vi(a.completedBookings) },
+            { head: "CR (%)", right: true, cell: (a) => pct(a.conversionRatePct) },
             {
               head: "GMV",
               right: true,
               cell: (a) => (
-                <strong className="text-[#1c3d31]">{formatCompactVnd(a.totalGmv)}</strong>
+                <strong className="text-[#1c3d31]">{formatCompactVnd(safeNum(a.totalGmv))}</strong>
               ),
             },
           ]}
