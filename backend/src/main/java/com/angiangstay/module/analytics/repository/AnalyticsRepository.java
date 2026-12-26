@@ -20,14 +20,40 @@ import org.springframework.stereotype.Repository;
 @RequiredArgsConstructor
 public class AnalyticsRepository {
 
-    private static final String F_WHERE =
-        "FROM vw_dashboard_conversion_funnel WHERE event_date BETWEEN :fromDate AND :toDate AND (:zoneCode IS NULL OR zone_code = :zoneCode) ";
-    private static final String DEV = "AND (:deviceType IS NULL OR device_type::TEXT = :deviceType) ";
-    private static final String PV =
-        "COALESCE(SUM(unique_sessions) FILTER (WHERE event_name = 'page_view'), 0)";
-    private static final String BUY =
-        "COALESCE(SUM(unique_sessions) FILTER (WHERE event_name = 'booking_confirmed'), 0)";
+    private static final String TE_FROM =
+        """
+        FROM tracking_events te
+        LEFT JOIN bookings b  ON b.id = te.booking_id
+        LEFT JOIN homestays h ON h.id = b.homestay_id
+        LEFT JOIN zones z     ON z.id = h.zone_id
+        WHERE te.is_demo = FALSE
+          AND (b.id IS NULL OR b.is_demo = FALSE)
+          AND DATE(te.event_time) BETWEEN :fromDate AND :toDate
+          AND (:zoneCode IS NULL OR z.code::TEXT = :zoneCode)
+        """;
+    private static final String TE_DEV = "  AND (:deviceType IS NULL OR te.device_type::TEXT = :deviceType)\n";
+    private static final String TE_BUY_DEDUP =
+        """
+        te_buy AS (
+          SELECT DISTINCT ON (booking_id) booking_id, utm_source, utm_campaign, device_type
+          FROM tracking_events
+          WHERE is_demo = FALSE AND booking_id IS NOT NULL AND event_name = 'booking_confirmed'
+          ORDER BY booking_id, id DESC
+        )
+        """;
     private final NamedParameterJdbcTemplate jdbc;
+
+    private static String normUtm(String expr) {
+        String base = "LOWER(COALESCE(NULLIF(TRIM(" + expr + "), ''), 'direct'))";
+        return "CASE " +
+            base +
+            " WHEN 'organic_google' THEN 'organic_seo'" +
+            " WHEN 'social_facebook' THEN 'facebook'" +
+            " WHEN 'social_tiktok' THEN 'tiktok'" +
+            " ELSE " +
+            base +
+            " END";
+    }
 
     private static MapSqlParameterSource p(
         LocalDate from,
@@ -231,20 +257,20 @@ public class AnalyticsRepository {
         String device
     ) {
         Map<String, long[]> map = new HashMap<>();
-        jdbc.query(
-            "SELECT event_name, COALESCE(SUM(event_count), 0) AS event_count, COALESCE(SUM(unique_sessions), 0) AS unique_sessions " +
-                F_WHERE +
-                "AND (:utmSource IS NULL OR utm_source = :utmSource) " +
-                DEV +
-                "GROUP BY event_name",
-            p(from, to, zone, utm, device),
-            rs -> {
-                map.put(rs.getString("event_name"), new long[] {
-                    rs.getLong("event_count"),
-                    rs.getLong("unique_sessions"),
-                });
-            }
-        );
+        String sql =
+            "SELECT te.event_name, COUNT(*) AS event_count, COUNT(DISTINCT te.session_id) AS unique_sessions " +
+            TE_FROM +
+            "  AND (:utmSource IS NULL OR " +
+            normUtm("te.utm_source") +
+            " = :utmSource)\n" +
+            TE_DEV +
+            "GROUP BY te.event_name";
+        jdbc.query(sql, p(from, to, zone, utm, device), rs -> {
+            map.put(rs.getString("event_name"), new long[] {
+                rs.getLong("event_count"),
+                rs.getLong("unique_sessions"),
+            });
+        });
         return map;
     }
 
@@ -254,75 +280,118 @@ public class AnalyticsRepository {
         String zone,
         String device
     ) {
-        return jdbc.query(
-            "WITH ev AS (SELECT utm_source, " +
-                PV +
-                " AS page_views, " +
-                BUY +
-                " AS purchases " +
-                F_WHERE +
-                DEV +
-                """
-                GROUP BY utm_source),
-                gmv_src AS (
-                  SELECT COALESCE(te.utm_source, 'direct') AS utm_source, COALESCE(SUM(b.room_revenue + b.experience_revenue), 0) AS attributed_gmv
-                  FROM tracking_events te
-                  JOIN bookings b  ON b.id = te.booking_id
-                  JOIN homestays h ON h.id = b.homestay_id
-                  JOIN zones z     ON z.id = h.zone_id
-                  WHERE te.is_demo = FALSE AND b.is_demo = FALSE AND te.event_name = 'booking_confirmed'
-                    AND DATE(te.event_time) BETWEEN :fromDate AND :toDate AND (:zoneCode IS NULL OR z.code::TEXT = :zoneCode)
-                    AND (:deviceType IS NULL OR te.device_type::TEXT = :deviceType)
-                  GROUP BY COALESCE(te.utm_source, 'direct'))
-                SELECT ev.utm_source, ev.page_views, ev.purchases, COALESCE(g.attributed_gmv, 0) AS attributed_gmv
-                FROM ev LEFT JOIN gmv_src g ON g.utm_source = ev.utm_source
-                ORDER BY ev.purchases DESC, ev.page_views DESC
-                """,
-            p(from, to, zone, null, device),
-            (rs, i) -> {
-                long pv = rs.getLong("page_views"),
-                    pur = rs.getLong("purchases");
-                return new TrafficAttributionItem(
-                    rs.getString("utm_source"),
-                    pv,
-                    pv,
-                    pur,
-                    pv > 0 ? round2((pur * 100.0) / pv) : 0.0,
-                    rs.getBigDecimal("attributed_gmv")
-                );
-            }
-        );
+        String teUtm = normUtm("te.utm_source");
+        String bkUtm = normUtm("COALESCE(NULLIF(TRIM(b.utm_source), ''), tb.utm_source)");
+        String sql =
+            "WITH ev_src AS (\n" +
+            "  SELECT " +
+            teUtm +
+            " AS utm_source,\n" +
+            "    COUNT(DISTINCT te.session_id) AS unique_sessions,\n" +
+            "    COUNT(*) FILTER (WHERE te.event_name = 'page_view') AS page_views\n" +
+            TE_FROM +
+            TE_DEV +
+            "  GROUP BY " +
+            teUtm +
+            "\n),\n" +
+            TE_BUY_DEDUP +
+            ",\nbk_src AS (\n" +
+            "  SELECT " +
+            bkUtm +
+            " AS utm_source,\n" +
+            "    COUNT(b.id) AS purchases,\n" +
+            "    COALESCE(SUM(b.room_revenue + b.experience_revenue), 0) AS attributed_gmv\n" +
+            "  FROM bookings b\n" +
+            "  JOIN homestays h ON h.id = b.homestay_id\n" +
+            "  JOIN zones z     ON z.id = h.zone_id\n" +
+            "  LEFT JOIN te_buy tb ON tb.booking_id = b.id\n" +
+            "  WHERE b.is_demo = FALSE AND b.status IN ('CONFIRMED', 'COMPLETED')\n" +
+            "    AND DATE(b.created_at) BETWEEN :fromDate AND :toDate\n" +
+            "    AND (:zoneCode IS NULL OR z.code::TEXT = :zoneCode)\n" +
+            "    AND (:deviceType IS NULL OR COALESCE(NULLIF(TRIM(b.device_type), ''), tb.device_type::TEXT) = :deviceType)\n" +
+            "  GROUP BY " +
+            bkUtm +
+            "\n)\n" +
+            "SELECT COALESCE(ev.utm_source, bk.utm_source) AS utm_source,\n" +
+            "  COALESCE(ev.unique_sessions, 0) AS unique_sessions,\n" +
+            "  COALESCE(ev.page_views, 0) AS page_views,\n" +
+            "  COALESCE(bk.purchases, 0) AS purchases,\n" +
+            "  COALESCE(bk.attributed_gmv, 0) AS attributed_gmv\n" +
+            "FROM ev_src ev\n" +
+            "FULL OUTER JOIN bk_src bk ON bk.utm_source = ev.utm_source\n" +
+            "ORDER BY purchases DESC, attributed_gmv DESC, unique_sessions DESC";
+        return jdbc.query(sql, p(from, to, zone, null, device), (rs, i) -> {
+            long sessions = rs.getLong("unique_sessions"),
+                pv = rs.getLong("page_views"),
+                pur = rs.getLong("purchases");
+            return new TrafficAttributionItem(
+                rs.getString("utm_source"),
+                sessions,
+                pv,
+                pur,
+                sessions > 0 ? round2((pur * 100.0) / sessions) : 0.0,
+                rs.getBigDecimal("attributed_gmv")
+            );
+        });
     }
 
-    /** Phân rã theo utm_campaign (cùng bộ lọc zone/device với trafficBySource). */
+    /** Phân rã theo utm_campaign (tách 2 CTE ev_camp / bk_camp để tránh fan-out và đếm trùng phiên). */
     public List<CampaignAttributionItem> queryTrafficByCampaign(
         LocalDate from,
         LocalDate to,
         String zone,
         String device
     ) {
-        return jdbc.query(
-            "SELECT utm_campaign, " +
-                PV +
-                " AS page_views, " +
-                BUY +
-                " AS purchases " +
-                F_WHERE +
-                DEV +
-                "GROUP BY utm_campaign ORDER BY purchases DESC, page_views DESC, utm_campaign ASC",
-            p(from, to, zone, null, device),
-            (rs, i) -> {
-                long pv = rs.getLong("page_views"),
-                    pur = rs.getLong("purchases");
-                return new CampaignAttributionItem(
-                    rs.getString("utm_campaign"),
-                    pv,
-                    pv,
-                    pur,
-                    pv > 0 ? round2((pur * 100.0) / pv) : 0.0
-                );
-            }
-        );
+        String teCamp = "COALESCE(NULLIF(TRIM(te.utm_campaign), ''), 'organic')";
+        String bkCamp = "COALESCE(NULLIF(TRIM(b.utm_campaign), ''), NULLIF(TRIM(tb.utm_campaign), ''), 'organic')";
+        String sql =
+            "WITH ev_camp AS (\n" +
+            "  SELECT " +
+            teCamp +
+            " AS utm_campaign,\n" +
+            "    COUNT(DISTINCT te.session_id) AS unique_sessions,\n" +
+            "    COUNT(*) FILTER (WHERE te.event_name = 'page_view') AS page_views\n" +
+            TE_FROM +
+            TE_DEV +
+            "  GROUP BY " +
+            teCamp +
+            "\n),\n" +
+            TE_BUY_DEDUP +
+            ",\nbk_camp AS (\n" +
+            "  SELECT " +
+            bkCamp +
+            " AS utm_campaign,\n" +
+            "    COUNT(b.id) AS purchases\n" +
+            "  FROM bookings b\n" +
+            "  JOIN homestays h ON h.id = b.homestay_id\n" +
+            "  JOIN zones z     ON z.id = h.zone_id\n" +
+            "  LEFT JOIN te_buy tb ON tb.booking_id = b.id\n" +
+            "  WHERE b.is_demo = FALSE AND b.status IN ('CONFIRMED', 'COMPLETED')\n" +
+            "    AND DATE(b.created_at) BETWEEN :fromDate AND :toDate\n" +
+            "    AND (:zoneCode IS NULL OR z.code::TEXT = :zoneCode)\n" +
+            "    AND (:deviceType IS NULL OR COALESCE(NULLIF(TRIM(b.device_type), ''), tb.device_type::TEXT) = :deviceType)\n" +
+            "  GROUP BY " +
+            bkCamp +
+            "\n)\n" +
+            "SELECT COALESCE(ev.utm_campaign, bk.utm_campaign) AS utm_campaign,\n" +
+            "  COALESCE(ev.unique_sessions, 0) AS unique_sessions,\n" +
+            "  COALESCE(ev.page_views, 0) AS page_views,\n" +
+            "  COALESCE(bk.purchases, 0) AS purchases\n" +
+            "FROM ev_camp ev\n" +
+            "FULL OUTER JOIN bk_camp bk ON bk.utm_campaign = ev.utm_campaign\n" +
+            "ORDER BY purchases DESC, unique_sessions DESC, page_views DESC, utm_campaign ASC";
+        return jdbc.query(sql, p(from, to, zone, null, device), (rs, i) -> {
+            long sessions = rs.getLong("unique_sessions"),
+                pv = rs.getLong("page_views"),
+                pur = rs.getLong("purchases");
+            return new CampaignAttributionItem(
+                rs.getString("utm_campaign"),
+                sessions,
+                pv,
+                pur,
+                sessions > 0 ? round2((pur * 100.0) / sessions) : 0.0
+            );
+        });
     }
 
     public List<DeviceBreakdownItem> queryDeviceBreakdown(
@@ -331,22 +400,23 @@ public class AnalyticsRepository {
         String zone,
         String utm
     ) {
-        return jdbc.query(
-            "SELECT device_type::TEXT AS device_type, COALESCE(SUM(event_count), 0) AS event_count, " +
-                PV +
-                " AS unique_sessions, " +
-                BUY +
-                " AS purchases " +
-                F_WHERE +
-                "AND (:utmSource IS NULL OR utm_source = :utmSource) GROUP BY device_type ORDER BY unique_sessions DESC",
-            p(from, to, zone, utm, null),
-            (rs, i) ->
-                new DeviceBreakdownItem(
-                    rs.getString("device_type"),
-                    rs.getLong("event_count"),
-                    rs.getLong("unique_sessions"),
-                    rs.getLong("purchases")
-                )
+        String sql =
+            "SELECT te.device_type::TEXT AS device_type,\n" +
+            "  COUNT(*) AS event_count,\n" +
+            "  COUNT(DISTINCT te.session_id) AS unique_sessions,\n" +
+            "  COUNT(DISTINCT te.session_id) FILTER (WHERE te.event_name = 'booking_confirmed') AS purchases\n" +
+            TE_FROM +
+            "  AND (:utmSource IS NULL OR " +
+            normUtm("te.utm_source") +
+            " = :utmSource)\n" +
+            "GROUP BY te.device_type ORDER BY unique_sessions DESC";
+        return jdbc.query(sql, p(from, to, zone, utm, null), (rs, i) ->
+            new DeviceBreakdownItem(
+                rs.getString("device_type"),
+                rs.getLong("event_count"),
+                rs.getLong("unique_sessions"),
+                rs.getLong("purchases")
+            )
         );
     }
 

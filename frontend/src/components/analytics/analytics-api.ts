@@ -54,6 +54,7 @@ export interface ZoneSummaryItem {
 export interface HomestayDrilldownItem {
   homestayId: number;
   homestayName: string;
+  slug?: string;
   totalRooms: number;
   completedBookings: number;
   gmv: number;
@@ -153,6 +154,8 @@ export const analyticsApi = {
       fromDate: f.fromDate,
       toDate: f.toDate,
       zoneCode: f.zoneCode,
+      utmSource: f.utmSource,
+      deviceType: f.deviceType,
     }),
   occupancyRevpar: (f: AnalyticsFilter) =>
     get<OccupancyRevparResponse>("/occupancy-revpar", {
@@ -212,6 +215,12 @@ export const UTM_LABELS: Record<string, string> = {
   direct: "Truy cập trực tiếp (Direct)",
   youtube: "YouTube Review",
   email: "Email Automation",
+  affiliate: "Đối tác Affiliate",
+};
+export const SEASON_HOLIDAY_RANGES: Record<string, { from: string; to: string; label: string }> = {
+  TET: { from: "2026-02-14", to: "2026-02-22", label: "Tết Nguyên Đán (14/02 – 22/02)" },
+  HOLIDAY_30_4: { from: "2026-04-30", to: "2026-05-01", label: "Lễ 30/04 – 01/05" },
+  VIA_BA: { from: "2026-06-06", to: "2026-06-12", label: "Lễ Vía Bà Chúa Xứ (06/06 – 12/06)" },
 };
 export const SECURITY_LABELS: Record<string, string> = {
   BRUTE_FORCE: "Brute-force đăng nhập",
