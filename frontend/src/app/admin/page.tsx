@@ -833,9 +833,9 @@ function AdminPortalContent() {
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         <div className={`lg:col-span-5 ${CARD}`}>
           <h2 className="text-base font-bold text-[#1c3d31]">Quản lý Mã ưu đãi</h2>
-          <form onSubmit={submitVoucher} className="grid grid-cols-2 gap-3 text-xs">
+          <form onSubmit={submitVoucher} className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             {VOUCHER_FIELDS.map((f) => (
-              <Field key={f.k} label={f.label} className={f.wide ? "col-span-2" : undefined}>
+              <Field key={f.k} label={f.label} className={f.wide ? "sm:col-span-2" : undefined}>
                 {f.k === "discountType" ? (
                   <select
                     value={voucherForm.discountType}
@@ -863,7 +863,7 @@ function AdminPortalContent() {
             <button
               type="submit"
               disabled={busy === "voucher"}
-              className="col-span-2 ag-btn-gold py-2.5 text-xs cursor-pointer disabled:opacity-60"
+              className="sm:col-span-2 ag-btn-gold py-2.5 text-xs cursor-pointer disabled:opacity-60"
             >
               {busy === "voucher" ? "Đang tạo..." : "+ Tạo Mã Ưu Đãi"}
             </button>

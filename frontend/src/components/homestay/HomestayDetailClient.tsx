@@ -39,6 +39,7 @@ const LeafletMap = dynamic(
 );
 import { ImageLightbox } from "@/components/ui/ImageLightbox";
 import { Pagination } from "@/components/ui/Pagination";
+import { SafeImage } from "@/components/ui/SafeImage";
 import { api } from "@/lib/api";
 import {
   addDays,
@@ -52,7 +53,6 @@ import {
   getHomestayAddress,
   getHomestayDescription,
   getHomestayGallery,
-  handleImageFallback,
 } from "@/lib/media";
 import { trackEvent } from "@/lib/tracking";
 import type { HomestayDetail, Review } from "@/types/api";
@@ -289,12 +289,13 @@ export function HomestayDetailClient({ initialHomestay }: { initialHomestay: Hom
           aria-label={`Xem tất cả ${gallery.length} ảnh của ${homestay.name}`}
           className="group/hero absolute inset-0 w-full h-full cursor-pointer text-left focus:outline-none"
         >
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
+          <SafeImage
             src={gallery[0]}
             alt={homestay.name}
-            onError={handleImageFallback}
-            className="w-full h-full object-cover transition-transform duration-700 ease-out group-hover/hero:scale-[1.02]"
+            priority
+            fetchPriority="high"
+            sizes="100vw"
+            className="object-cover transition-transform duration-700 ease-out group-hover/hero:scale-[1.02]"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-[#122a21] via-[#122a21]/45 to-black/30" />
         </button>
@@ -461,13 +462,11 @@ export function HomestayDetailClient({ initialHomestay }: { initialHomestay: Hom
                     aria-label={`Xem ảnh ${idx + 1} trên ${gallery.length} của ${homestay.name}`}
                     className="group relative aspect-[4/3] w-full rounded-xl overflow-hidden bg-[#f4efeb] cursor-pointer text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d4af37]"
                   >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
+                    <SafeImage
                       src={src}
                       alt={`${homestay.name} - ảnh ${idx + 1}`}
-                      loading="lazy"
-                      onError={handleImageFallback}
-                      className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
+                      sizes="(max-width: 640px) 50vw, 33vw"
+                      className="object-cover group-hover:scale-105 transition-transform duration-500"
                     />
                     <span
                       aria-hidden="true"

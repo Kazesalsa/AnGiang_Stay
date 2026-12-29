@@ -98,16 +98,18 @@ export default async function HomestayDetailPage({
         : `${formatVnd(minPrice)} - ${formatVnd(maxPrice)}`
       : undefined;
 
-  const makesOffer = homestay.roomTypes.map((rt) => ({
-    "@type": "Offer",
-    name: rt.name,
-    price: Number(rt.basePrice),
-    priceCurrency: "VND",
-    availability: rt.rooms.some((r) => r.isActive)
-      ? "https://schema.org/InStock"
-      : "https://schema.org/OutOfStock",
-    url,
-  }));
+  const makesOffer = homestay.roomTypes
+    .filter((rt) => Number.isFinite(Number(rt.basePrice)) && Number(rt.basePrice) > 0)
+    .map((rt) => ({
+      "@type": "Offer",
+      name: rt.name,
+      price: Number(rt.basePrice),
+      priceCurrency: "VND",
+      availability: rt.rooms?.some((r) => r.isActive)
+        ? "https://schema.org/InStock"
+        : "https://schema.org/OutOfStock",
+      url,
+    }));
 
   const schemas = [
     {
