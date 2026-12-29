@@ -3,6 +3,25 @@ import type { ApprovalStatus, BookingStatus, PayoutStatus, ZoneCode } from "@/ty
 /** URL công khai của site (không có / cuối); rỗng nếu chưa đặt NEXT_PUBLIC_SITE_URL. */
 export const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL || "").replace(/\/$/, "");
 
+/** Chuyển đường dẫn tương đối ("/images/...") sang URL tuyệt đối dựa trên SITE_URL (dùng cho OG/JSON-LD/Canonical). */
+export function toAbsoluteUrl(path: string): string {
+  if (!path) return SITE_URL || "/";
+  if (/^https?:\/\//i.test(path)) return path;
+  const normalized = path.startsWith("/") ? path : `/${path}`;
+  return SITE_URL ? `${SITE_URL}${normalized}` : normalized;
+}
+
+/** Tính khoảng cách đường chim bay (km) giữa 2 tọa độ GPS bằng công thức Haversine. */
+export function haversineKm(lat1: number, lng1: number, lat2: number, lng2: number): number {
+  const toRad = (deg: number) => (deg * Math.PI) / 180;
+  const dLat = toRad(lat2 - lat1);
+  const dLng = toRad(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRad(lat1)) * Math.cos(toRad(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+}
+
 /** Chuỗi JSON-LD an toàn cho <script type="application/ld+json"> (chống đóng thẻ script & line separator). */
 export const jsonLd = (data: unknown): string =>
   JSON.stringify(data)

@@ -1,337 +1,56 @@
-"use client";
+import type { Metadata } from "next";
+import { SERVER_API_BASE_URL } from "@/lib/api";
+import { toAbsoluteUrl } from "@/lib/format";
+import type { Attraction, HomestaySummary, PageResponse } from "@/types/api";
+import { MapClient } from "./MapClient";
 
-import React, { useEffect, useMemo, useState } from "react";
-import Link from "next/link";
-import clsx from "clsx";
-import { ArrowRight, ExternalLink, MapPin, Search, Star, X, ZoomIn } from "lucide-react";
-import { SiteHeader } from "@/components/layout/SiteHeader";
-import { LeafletMap, type MapMarkerItem } from "@/components/map/LeafletMap";
-import { CopyButton } from "@/components/ui/CopyButton";
-import { ImageLightbox } from "@/components/ui/ImageLightbox";
-import { api } from "@/lib/api";
-import { buildGoogleMapsUrl, formatVnd, ZONE_META } from "@/lib/format";
-import {
-  getAttractionImage,
-  getHomestayAddress,
-  getHomestayGallery,
-  handleImageFallback,
-} from "@/lib/media";
-import type { Attraction, HomestaySummary, ZoneCode } from "@/types/api";
+const PAGE_URL = toAbsoluteUrl("/map");
+const OG_IMG = toAbsoluteUrl("/images/an-giang/att-07-ho-ta-pa.jpg");
 
-type FilterType = "all" | "homestay" | "attraction";
-const ZONE_CHIPS: [ZoneCode | "", string][] = [
-  ["", "Tất cả An Giang"],
-  ["CHAU_DOC", "Châu Đốc"],
-  ["TINH_BIEN", "Tịnh Biên"],
-  ["TRI_TON", "Tri Tôn"],
-  ["LONG_XUYEN", "Long Xuyên"],
-];
-const TYPE_FILTERS: [FilterType, string][] = [
-  ["all", "Tất cả"],
-  ["homestay", "Homestay"],
-  ["attraction", "Tham quan"],
-];
-const LEGEND = [
-  ["bg-[#d4af37]", "Homestay"],
-  ["bg-[#1c3d31]", "Điểm tham quan"],
-];
-const ACTION_BTN =
-  "py-2 px-2.5 rounded-xl border border-[#1c3d31]/20 text-xs font-semibold text-[#1c3d31] hover:bg-[#f4efeb] inline-flex items-center justify-center gap-1 cursor-pointer";
+export const metadata: Metadata = {
+  title: "Bản Đồ Du Lịch & Homestay An Giang — Định Vị GPS 4 Phân Khu",
+  description:
+    "Bản đồ tương tác GPS hiển thị vị trí các Homestay và 12 điểm tham quan nổi tiếng tại Châu Đốc, Tịnh Biên, Tri Tôn và Long Xuyên. Hỗ trợ định vị người dùng và chỉ đường Google Maps.",
+  alternates: { canonical: PAGE_URL },
+  openGraph: {
+    type: "website",
+    title: "Bản Đồ Du Lịch & Homestay An Giang | ThatSon Trails",
+    description:
+      "Tra cứu vị trí homestay, khoảng cách tới Miếu Bà Chúa Xứ, Rừng Tràm Trà Sư, Hồ Tà Pạ và định vị GPS.",
+    url: PAGE_URL,
+    images: [{ url: OG_IMG, alt: "Bản đồ du lịch An Giang" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Bản Đồ Du Lịch & Homestay An Giang | ThatSon Trails",
+    description:
+      "Tra cứu vị trí homestay, khoảng cách tới Miếu Bà Chúa Xứ, Rừng Tràm Trà Sư, Hồ Tà Pạ và định vị GPS.",
+    images: [OG_IMG],
+  },
+};
 
-export default function InteractiveMapPage() {
-  const [homestays, setHomestays] = useState<HomestaySummary[]>([]);
-  const [attractions, setAttractions] = useState<Attraction[]>([]);
-  const [zoneCode, setZoneCode] = useState<ZoneCode | "">("");
-  const [filterType, setFilterType] = useState<FilterType>("all");
-  const [search, setSearch] = useState("");
-  const [selectedId, setSelectedId] = useState<string | null>(null);
-  const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
-
-  useEffect(() => {
-    let active = true;
-    Promise.allSettled([
-      api.public.homestays({ page: 0, size: 50 }),
-      api.public.attractions(),
-    ]).then(([h, a]) => {
-      if (!active) return;
-      if (h.status === "fulfilled") setHomestays(h.value.content);
-      if (a.status === "fulfilled") setAttractions(a.value);
+async function fetchJson<T>(path: string): Promise<T | null> {
+  try {
+    const res = await fetch(`${SERVER_API_BASE_URL}${path}`, {
+      next: { revalidate: 120 },
+      signal: AbortSignal.timeout(2500),
     });
-    return () => {
-      active = false;
-    };
-  }, []);
+    return res.ok ? (((await res.json())?.data as T | undefined) ?? null) : null;
+  } catch {
+    return null;
+  }
+}
 
-  const markers: MapMarkerItem[] = useMemo(() => {
-    const kw = search.trim().toLowerCase();
-    const match = (...fields: string[]) => !kw || fields.some((f) => f.toLowerCase().includes(kw));
-    const list: MapMarkerItem[] = [];
-    if (filterType !== "attraction") {
-      for (const h of homestays) {
-        const addr = getHomestayAddress(h, h.zoneName);
-        if ((zoneCode && h.zoneCode !== zoneCode) || !match(h.name, h.zoneName, addr)) continue;
-        list.push({
-          id: `hs-${h.id}`,
-          lat: Number(h.lat),
-          lng: Number(h.lng),
-          title: h.name,
-          subtitle: addr,
-          category: "Homestay",
-          type: "homestay",
-          href: `/homestays/${h.slug}`,
-          priceText: `${formatVnd(h.minBasePrice)} / đêm`,
-          rating: h.reviewCount > 0 ? Number(h.avgRating) : undefined,
-        });
-      }
-    }
-    if (filterType !== "homestay") {
-      for (const a of attractions) {
-        if ((zoneCode && a.zoneCode !== zoneCode) || !match(a.name, a.category)) continue;
-        list.push({
-          id: `at-${a.id}`,
-          lat: Number(a.lat),
-          lng: Number(a.lng),
-          title: a.name,
-          subtitle: a.zoneName,
-          category: a.category,
-          type: "attraction",
-        });
-      }
-    }
-    return list;
-  }, [homestays, attractions, zoneCode, filterType, search]);
-
-  const selected = markers.find((m) => m.id === selectedId) || null;
-  const selectedHomestay =
-    selected?.type === "homestay"
-      ? (homestays.find((h) => `hs-${h.id}` === selected.id) ?? null)
-      : null;
-  const selectedGallery = useMemo(() => {
-    if (!selected) return [];
-    if (selected.type === "homestay") {
-      return getHomestayGallery(selectedHomestay ?? selected.id);
-    }
-    return [getAttractionImage(selected.id, selected.title)];
-  }, [selected, selectedHomestay]);
-  const selectedImage = selectedGallery[0] || "";
-  const mapsUrl = selected ? buildGoogleMapsUrl(selected.lat, selected.lng) : "";
-
-  useEffect(() => {
-    setLightboxIndex(null);
-  }, [selectedId]);
+export default async function InteractiveMapPage() {
+  const [homestaysRes, attractionsRes] = await Promise.all([
+    fetchJson<PageResponse<HomestaySummary>>("/api/v1/public/homestays?page=0&size=100"),
+    fetchJson<Attraction[]>("/api/v1/public/attractions"),
+  ]);
 
   return (
-    <div className="h-screen flex flex-col overflow-hidden bg-white">
-      <SiteHeader solid />
-      <div className="flex-1 pt-20 flex flex-col lg:flex-row overflow-hidden">
-        <aside className="w-full lg:w-[360px] shrink-0 bg-white border-r border-black/10 flex flex-col h-[42vh] lg:h-full overflow-hidden">
-          <div className="bg-[#1c3d31] text-white px-5 py-4">
-            <h1 className="font-serif text-lg font-bold text-[#f0d870]">Bản Đồ Du Lịch An Giang</h1>
-          </div>
-          <div className="p-4 space-y-3 border-b border-black/5">
-            <div className="relative">
-              <Search className="w-4 h-4 text-[#6b7280] absolute left-3.5 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                placeholder="Tìm homestay, Miếu Bà, Trà Sư..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="w-full pl-9 pr-3 py-2 rounded-xl bg-[#f4efeb] text-sm focus:outline-none focus:ring-2 focus:ring-[#1c3d31]/25"
-              />
-            </div>
-            <div className="grid grid-cols-3 gap-1.5 text-xs">
-              {TYPE_FILTERS.map(([key, label]) => (
-                <button
-                  key={key}
-                  type="button"
-                  onClick={() => setFilterType(key)}
-                  className={clsx(
-                    "py-1.5 rounded-lg font-semibold transition-colors cursor-pointer",
-                    filterType === key
-                      ? "bg-[#1c3d31] text-white"
-                      : "bg-[#f4efeb] text-[#2c2c2c] hover:bg-[#1c3d31]/10",
-                  )}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {ZONE_CHIPS.map(([code, label]) => (
-                <button
-                  key={label}
-                  type="button"
-                  onClick={() => {
-                    setZoneCode(code);
-                    setSelectedId(null);
-                  }}
-                  className={clsx(
-                    "px-2.5 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer",
-                    zoneCode === code
-                      ? "bg-[#d4af37] text-[#122a21]"
-                      : "bg-[#f4efeb] text-[#6b7280] hover:text-[#1c3d31]",
-                  )}
-                >
-                  {label}
-                </button>
-              ))}
-            </div>
-            <div className="flex items-center gap-4 text-xs text-[#6b7280] pt-1">
-              {LEGEND.map(([color, text]) => (
-                <span key={text} className="inline-flex items-center gap-1.5">
-                  <span className={`w-3 h-3 rounded-full inline-block ${color}`} />
-                  {text}
-                </span>
-              ))}
-            </div>
-          </div>
-
-          <div className="flex-1 overflow-y-auto divide-y divide-black/5">
-            {markers.map((m) => (
-              <button
-                key={m.id}
-                type="button"
-                onClick={() => setSelectedId(m.id)}
-                className={clsx(
-                  "w-full text-left px-4 py-3 flex items-start gap-3 hover:bg-[#f4efeb]/70 transition-colors cursor-pointer",
-                  selectedId === m.id && "bg-[#f4efeb] border-l-4 border-[#d4af37]",
-                )}
-              >
-                <span
-                  className={clsx(
-                    "w-9 h-9 rounded-xl shrink-0 flex items-center justify-center text-xs font-bold mt-0.5",
-                    m.type === "homestay"
-                      ? "bg-[#d4af37] text-[#122a21]"
-                      : "bg-[#1c3d31] text-white",
-                  )}
-                >
-                  <MapPin className="w-4 h-4" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-sm text-[#1c3d31] truncate">{m.title}</span>
-                    {m.rating ? (
-                      <span className="inline-flex items-center gap-0.5 text-xs font-bold text-[#d4af37] shrink-0">
-                        <Star className="w-3 h-3 fill-[#d4af37]" />
-                        {m.rating.toFixed(1)}
-                      </span>
-                    ) : null}
-                  </div>
-                  <div className="text-xs text-[#6b7280] truncate">{m.subtitle}</div>
-                  {m.priceText && (
-                    <div className="text-xs font-bold text-[#1c3d31] mt-1">{m.priceText}</div>
-                  )}
-                </div>
-              </button>
-            ))}
-          </div>
-        </aside>
-
-        <div className="flex-1 relative isolate z-0">
-          <LeafletMap
-            markers={markers}
-            center={zoneCode ? ZONE_META[zoneCode].center : [10.55, 105.12]}
-            zoom={zoneCode ? 12 : 10}
-            selectedId={selectedId}
-            onSelect={(item) => setSelectedId(item.id)}
-            className="w-full h-full"
-          />
-          <div
-            className={clsx(
-              "pointer-events-none absolute bottom-5 left-1/2 -translate-x-1/2 z-[400] px-4 py-1.5 rounded-full bg-white/95 backdrop-blur-md shadow-lg border border-black/10 text-xs font-semibold text-[#1c3d31]",
-              selected && "hidden sm:block",
-            )}
-          >
-            <span className="text-[#d4af37] font-bold">{markers.length}</span> địa điểm trên bản đồ
-          </div>
-          {selected && (
-            <div className="absolute inset-x-3 bottom-3 sm:left-auto sm:right-5 sm:bottom-6 z-[400] sm:w-[330px] max-h-[48vh] overflow-y-auto bg-white rounded-2xl shadow-2xl border border-black/10">
-              <div className="relative h-36 bg-[#1c3d31]">
-                <button
-                  type="button"
-                  onClick={() => setLightboxIndex(0)}
-                  aria-label={`Xem ảnh phóng to của ${selected.title}`}
-                  className="group relative block w-full h-full overflow-hidden cursor-pointer text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-[#d4af37]"
-                >
-                  {/* eslint-disable-next-line @next/next/no-img-element */}
-                  <img
-                    src={selectedImage}
-                    alt={selected.title}
-                    onError={handleImageFallback}
-                    className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                  />
-                  <span
-                    aria-hidden="true"
-                    className="absolute inset-0 bg-black/0 group-hover:bg-black/20 transition-colors"
-                  />
-                  <span
-                    aria-hidden="true"
-                    className="absolute bottom-2.5 right-2.5 inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/65 text-white text-[11px] font-semibold backdrop-blur-xs border border-white/15"
-                  >
-                    <ZoomIn className="w-3 h-3 text-[#f0d870]" />
-                    <span>
-                      {selectedGallery.length > 1 ? `${selectedGallery.length} ảnh` : "Phóng to"}
-                    </span>
-                  </span>
-                </button>
-                <button
-                  type="button"
-                  onClick={() => setSelectedId(null)}
-                  aria-label="Đóng thẻ"
-                  className="absolute top-2.5 right-2.5 z-10 w-7 h-7 rounded-full bg-black/55 text-white flex items-center justify-center hover:bg-black cursor-pointer"
-                >
-                  <X className="w-4 h-4" />
-                </button>
-                <span className="pointer-events-none absolute bottom-2.5 left-3 z-10 px-2.5 py-0.5 rounded-full bg-[#d4af37] text-[#122a21] text-xs font-bold uppercase">
-                  {selected.category || selected.type}
-                </span>
-              </div>
-              <div className="p-4 space-y-2">
-                <h3 className="font-serif text-base font-bold text-[#1c3d31]">{selected.title}</h3>
-                <p className="text-xs text-[#6b7280] flex items-center gap-1">
-                  <MapPin className="w-3.5 h-3.5 text-[#1c3d31]" />
-                  {selected.subtitle}
-                </p>
-                {selected.priceText && (
-                  <p className="text-sm font-bold text-[#1c3d31]">{selected.priceText}</p>
-                )}
-                <div className="grid grid-cols-2 gap-2 pt-1">
-                  <a
-                    href={mapsUrl}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className={ACTION_BTN}
-                  >
-                    <span>Google Maps</span>
-                    <ExternalLink className="w-3.5 h-3.5" />
-                  </a>
-                  <CopyButton
-                    key={selected.id}
-                    text={mapsUrl}
-                    label="Chép link Map"
-                    doneLabel="Đã chép!"
-                    className={ACTION_BTN}
-                  />
-                </div>
-                <Link
-                  href={selected.href || "/homestays"}
-                  className={`mt-2 w-full py-2.5 text-xs flex items-center justify-center gap-1.5 ${selected.href ? "ag-btn-forest" : "ag-btn-gold"}`}
-                >
-                  {selected.href ? "Xem phòng & Đặt ngay" : "Tìm Homestay gần điểm này"}{" "}
-                  <ArrowRight className="w-3.5 h-3.5" />
-                </Link>
-              </div>
-            </div>
-          )}
-        </div>
-      </div>
-      <ImageLightbox
-        images={selectedGallery}
-        index={lightboxIndex}
-        onClose={() => setLightboxIndex(null)}
-        onChangeIndex={setLightboxIndex}
-        title={selected?.title}
-      />
-    </div>
+    <MapClient
+      initialHomestays={homestaysRes?.content ?? []}
+      initialAttractions={attractionsRes ?? []}
+    />
   );
 }

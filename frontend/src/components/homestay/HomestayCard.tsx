@@ -4,13 +4,13 @@ import { useMemo, useState } from "react";
 import Link from "next/link";
 import { ArrowRight, Images, MapPin, Star, Users } from "lucide-react";
 import { ImageLightbox } from "@/components/ui/ImageLightbox";
+import { SafeImage } from "@/components/ui/SafeImage";
 import { formatVnd, ZONE_META } from "@/lib/format";
 import {
   DEFAULT_FALLBACK_IMAGE,
   getHomestayAddress,
   getHomestayGallery,
   getHomestayImage,
-  handleImageFallback,
 } from "@/lib/media";
 import type { HomestaySummary } from "@/types/api";
 
@@ -30,14 +30,12 @@ export function HomestayCard({
   return (
     <article className="ag-card overflow-hidden flex flex-col group">
       <div className="relative aspect-[16/10] overflow-hidden bg-[#1c3d31]/10">
-        <Link href={href} className="block w-full h-full">
-          {/* eslint-disable-next-line @next/next/no-img-element */}
-          <img
+        <Link href={href} className="block relative w-full h-full">
+          <SafeImage
             src={getHomestayImage(homestay) || DEFAULT_FALLBACK_IMAGE}
             alt={homestay.name}
-            loading="lazy"
-            onError={handleImageFallback}
-            className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
+            sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
+            className="object-cover transition-transform duration-500 ease-out group-hover:scale-105"
           />
           <div className="absolute inset-0 bg-gradient-to-t from-black/35 via-transparent to-transparent" />
           <span className="absolute top-3.5 left-3.5 px-3 py-1 rounded-full bg-[#d4af37] text-[#122a21] text-xs font-bold shadow-sm">

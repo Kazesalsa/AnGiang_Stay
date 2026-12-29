@@ -24,6 +24,8 @@ interface LeafletMapProps {
   selectedId?: string | null;
   onSelect?: (item: MapMarkerItem) => void;
   onPickLocation?: (lat: number, lng: number) => void;
+  userLocation?: { lat: number; lng: number } | null;
+  focusUserTick?: number;
   className?: string;
 }
 
@@ -69,11 +71,14 @@ export function LeafletMap({
   selectedId,
   onSelect,
   onPickLocation,
+  userLocation = null,
+  focusUserTick = 0,
   className = "w-full h-[420px]",
 }: LeafletMapProps) {
   const containerRef = useRef<HTMLDivElement | null>(null);
   const mapRef = useRef<L.Map | null>(null);
   const layerRef = useRef<L.LayerGroup | null>(null);
+  const userLayerRef = useRef<L.LayerGroup | null>(null);
   const tileRef = useRef<L.TileLayer | null>(null);
   const leafletRef = useRef<typeof L | null>(null);
   const onSelectRef = useRef(onSelect);
@@ -105,13 +110,14 @@ export function LeafletMap({
       leafletRef.current = Leaflet;
       mapRef.current = map;
       layerRef.current = Leaflet.layerGroup().addTo(map);
+      userLayerRef.current = Leaflet.layerGroup().addTo(map);
       setReady(true);
       requestAnimationFrame(() => !cancelled && mapRef.current?.invalidateSize());
     })();
     return () => {
       cancelled = true;
       mapRef.current?.remove();
-      mapRef.current = layerRef.current = tileRef.current = null;
+      mapRef.current = layerRef.current = userLayerRef.current = tileRef.current = null;
       setReady(false);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -156,6 +162,33 @@ export function LeafletMap({
     if (ready && !selectedId) mapRef.current?.setView(center, zoom, { animate: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, center[0], center[1], zoom]);
+
+  // Hiển thị chấm định vị GPS của người dùng
+  useEffect(() => {
+    const Leaflet = leafletRef.current;
+    const group = userLayerRef.current;
+    if (!ready || !Leaflet || !group) return;
+    group.clearLayers();
+    if (!userLocation || !Number.isFinite(userLocation.lat) || !Number.isFinite(userLocation.lng))
+      return;
+    const marker = Leaflet.marker([userLocation.lat, userLocation.lng], {
+      icon: Leaflet.divIcon({
+        className: "ag-user-location-pin",
+        html: `<div style="position:relative;width:20px;height:20px;display:flex;align-items:center;justify-content:center;"><span style="position:absolute;inset:-6px;border-radius:999px;background:rgba(37,99,235,0.25);"></span><span style="width:14px;height:14px;border-radius:999px;background:#2563eb;border:2.5px solid #ffffff;box-shadow:0 2px 8px rgba(37,99,235,0.55);"></span></div>`,
+        iconSize: [20, 20],
+        iconAnchor: [10, 10],
+      }),
+    }).bindPopup(
+      `<div style="padding:10px 12px;font-family:var(--font-be-vietnam),sans-serif;font-size:12px;"><strong style="color:#1d4ed8;">Vị trí hiện tại của bạn</strong><div style="color:#6b7280;margin-top:2px;">${userLocation.lat.toFixed(5)}, ${userLocation.lng.toFixed(5)}</div></div>`,
+    );
+    marker.addTo(group);
+  }, [ready, userLocation]);
+
+  // Di chuyển camera về vị trí người dùng khi người dùng bấm nút định vị
+  useEffect(() => {
+    if (!ready || !focusUserTick || !userLocation) return;
+    mapRef.current?.flyTo([userLocation.lat, userLocation.lng], 13, { duration: 0.75 });
+  }, [ready, focusUserTick, userLocation]);
 
   return (
     <div className={`relative z-0 isolate overflow-hidden ${className}`}>

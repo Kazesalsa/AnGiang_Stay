@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import clsx from "clsx";
@@ -22,8 +23,20 @@ import { BookingWidget } from "@/components/homestay/BookingWidget";
 import { RoomCalendar } from "@/components/homestay/RoomCalendar";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
-import { LeafletMap, type MapMarkerItem } from "@/components/map/LeafletMap";
+import type { MapMarkerItem } from "@/components/map/LeafletMap";
 import { CopyButton } from "@/components/ui/CopyButton";
+
+const LeafletMap = dynamic(
+  () => import("@/components/map/LeafletMap").then((m) => m.LeafletMap),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="w-full h-[300px] bg-[#e9e3dc] flex items-center justify-center text-xs text-[#1c3d31]">
+        Đang tải bản đồ...
+      </div>
+    ),
+  },
+);
 import { ImageLightbox } from "@/components/ui/ImageLightbox";
 import { Pagination } from "@/components/ui/Pagination";
 import { api } from "@/lib/api";

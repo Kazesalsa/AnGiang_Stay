@@ -1,6 +1,7 @@
 "use client";
 
 import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import clsx from "clsx";
@@ -21,8 +22,19 @@ import {
   X,
   XCircle,
 } from "lucide-react";
-import { AnalyticsSlot } from "@/components/analytics/AnalyticsSlot";
 import { PortalShell } from "@/components/portal/PortalShell";
+
+const AnalyticsSlot = dynamic(
+  () => import("@/components/analytics/AnalyticsSlot").then((m) => m.AnalyticsSlot),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="bg-white rounded-2xl p-10 border border-black/10 text-center text-sm text-[#6b7280]">
+        Đang tải bảng điều khiển thống kê...
+      </div>
+    ),
+  },
+);
 import {
   DataTable,
   FeedbackBanner,

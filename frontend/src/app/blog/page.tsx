@@ -1,102 +1,49 @@
-"use client";
+import type { Metadata } from "next";
+import { SERVER_API_BASE_URL } from "@/lib/api";
+import { toAbsoluteUrl } from "@/lib/format";
+import type { BlogPost, PageResponse } from "@/types/api";
+import { BlogListClient } from "./BlogListClient";
 
-import React, { useEffect, useState } from "react";
-import Link from "next/link";
-import { ArrowRight, Loader2, Search } from "lucide-react";
-import { SiteFooter } from "@/components/layout/SiteFooter";
-import { SiteHeader } from "@/components/layout/SiteHeader";
-import { Reveal } from "@/components/ui/Reveal";
-import { api } from "@/lib/api";
-import { getBlogImage, handleImageFallback } from "@/lib/media";
-import type { BlogPost } from "@/types/api";
+const PAGE_URL = toAbsoluteUrl("/blog");
+const OG_IMG = toAbsoluteUrl("/images/an-giang/att-04-rung-tram-tra-su.jpg");
 
-export default function BlogListPage() {
-  const [keyword, setKeyword] = useState("");
-  const [blogs, setBlogs] = useState<BlogPost[]>([]);
-  const [loading, setLoading] = useState(true);
-  useEffect(() => {
-    let active = true;
-    setLoading(true);
-    api.public
-      .blogs({ keyword: keyword.trim() || undefined, page: 0, size: 12 })
-      .then((res) => active && setBlogs(res.content))
-      .catch(() => active && setBlogs([]))
-      .finally(() => active && setLoading(false));
-    return () => void (active = false);
-  }, [keyword]);
-  return (
-    <>
-      <SiteHeader />
-      <section className="bg-[#1c3d31] pt-32 pb-12 px-4 text-center text-white">
-        <h1 className="font-serif text-3xl sm:text-5xl font-bold text-white">
-          Cẩm Nang Khám Phá An Giang
-        </h1>
-        <div className="mt-6 max-w-md mx-auto relative">
-          <Search className="w-4 h-4 text-[#6b7280] absolute left-4 top-1/2 -translate-y-1/2" />
-          <input
-            type="text"
-            placeholder="Tìm bài viết về Trà Sư, Núi Sam, Tà Pạ..."
-            value={keyword}
-            onChange={(e) => setKeyword(e.target.value)}
-            className="w-full pl-11 pr-4 py-3 rounded-full bg-white text-[#1c3d31] text-sm shadow-lg focus:outline-none"
-          />
-        </div>
-      </section>
-      <main className="flex-1 bg-[#f4efeb] py-12">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          {loading ? (
-            <div className="py-20 flex flex-col items-center gap-3 text-[#1c3d31]">
-              <Loader2 className="w-8 h-8 animate-spin" />
-              <span className="text-sm font-medium">Đang tải bài viết...</span>
-            </div>
-          ) : blogs.length === 0 ? (
-            <div className="bg-white rounded-2xl p-12 text-center border border-black/5 shadow-sm">
-              <p className="font-serif text-xl font-bold text-[#1c3d31]">
-                Không tìm thấy bài viết phù hợp
-              </p>
-            </div>
-          ) : (
-            <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-              {blogs.map((post, idx) => (
-                <Reveal key={post.id} index={idx}>
-                  <article className="ag-card overflow-hidden flex flex-col h-full group">
-                    <Link
-                      href={`/blog/${post.slug}`}
-                      className="block aspect-[16/10] overflow-hidden relative bg-[#1c3d31]/10"
-                    >
-                      {/* eslint-disable-next-line @next/next/no-img-element */}
-                      <img
-                        src={getBlogImage(post.slug, post.title)}
-                        alt={post.title}
-                        loading="lazy"
-                        onError={handleImageFallback}
-                        className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
-                      />
-                    </Link>
-                    <div className="p-5 flex-1 flex flex-col">
-                      <Link href={`/blog/${post.slug}`}>
-                        <h2 className="font-serif text-lg font-bold text-[#1c3d31] group-hover:text-[#d4af37] transition-colors mb-2 line-clamp-2">
-                          {post.title}
-                        </h2>
-                      </Link>
-                      <p className="text-sm text-[#6b7280] leading-relaxed line-clamp-3 mb-5">
-                        {post.metaDesc}
-                      </p>
-                      <Link
-                        href={`/blog/${post.slug}`}
-                        className="mt-auto w-full ag-btn-forest py-2.5 text-xs flex items-center justify-center gap-1.5"
-                      >
-                        Đọc bài viết <ArrowRight className="w-3.5 h-3.5" />
-                      </Link>
-                    </div>
-                  </article>
-                </Reveal>
-              ))}
-            </div>
-          )}
-        </div>
-      </main>
-      <SiteFooter />
-    </>
-  );
+export const metadata: Metadata = {
+  title: "Cẩm Nang Du Lịch An Giang — Lịch Trình, Ẩm Thực & Homestay Bảy Núi",
+  description:
+    "Kinh nghiệm du lịch tự túc An Giang: lễ vía Bà Chúa Xứ Núi Sam, mùa nước nổi Rừng Tràm Trà Sư, check-in Hồ Tà Pạ Tri Tôn và gợi ý homestay chuẩn bản địa.",
+  alternates: { canonical: PAGE_URL },
+  openGraph: {
+    type: "website",
+    title: "Cẩm Nang Du Lịch An Giang | ThatSon Trails",
+    description:
+      "Tổng hợp bài viết kinh nghiệm du lịch Châu Đốc, Tịnh Biên, Tri Tôn và Long Xuyên.",
+    url: PAGE_URL,
+    images: [{ url: OG_IMG, alt: "Cẩm nang du lịch An Giang" }],
+  },
+  twitter: {
+    card: "summary_large_image",
+    title: "Cẩm Nang Du Lịch An Giang | ThatSon Trails",
+    description:
+      "Tổng hợp bài viết kinh nghiệm du lịch Châu Đốc, Tịnh Biên, Tri Tôn và Long Xuyên.",
+    images: [OG_IMG],
+  },
+};
+
+async function fetchInitialBlogs(): Promise<BlogPost[]> {
+  try {
+    const res = await fetch(`${SERVER_API_BASE_URL}/api/v1/public/blogs?page=0&size=12`, {
+      next: { revalidate: 120 },
+      signal: AbortSignal.timeout(2500),
+    });
+    if (!res.ok) return [];
+    const data = (await res.json())?.data as PageResponse<BlogPost> | undefined;
+    return data?.content ?? [];
+  } catch {
+    return [];
+  }
+}
+
+export default async function BlogListPage() {
+  const blogs = await fetchInitialBlogs();
+  return <BlogListClient initialBlogs={blogs} />;
 }

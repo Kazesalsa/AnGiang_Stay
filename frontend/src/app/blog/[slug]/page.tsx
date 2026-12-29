@@ -5,8 +5,9 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowRight, MapPin, Star, User } from "lucide-react";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
+import { SafeImage } from "@/components/ui/SafeImage";
 import { SERVER_API_BASE_URL } from "@/lib/api";
-import { formatVnd, jsonLd, SITE_URL } from "@/lib/format";
+import { formatVnd, jsonLd, toAbsoluteUrl } from "@/lib/format";
 import { getBlogImage, getHomestayImage } from "@/lib/media";
 import type { BlogPost } from "@/types/api";
 import { BlogHomestayLink, CampaignLinkCopy } from "./CampaignLinkCopy";
@@ -28,7 +29,8 @@ const fetchBlog = cache(async (slug: string): Promise<BlogPost | null> => {
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
   const post = await fetchBlog((await params).slug);
   if (!post) return { title: "Không tìm thấy bài viết" };
-  const url = `${SITE_URL}/blog/${post.slug}`; // canonical sạch: không gắn utm_*
+  const url = toAbsoluteUrl(`/blog/${post.slug}`); // canonical sạch: không gắn utm_*
+  const ogImage = toAbsoluteUrl(getBlogImage(post.slug, post.title));
   return {
     title: post.title,
     description: post.metaDesc,
@@ -38,7 +40,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
       title: post.title,
       description: post.metaDesc,
       url,
-      images: [{ url: getBlogImage(post.slug) }],
+      images: [{ url: ogImage, alt: post.title }],
+    },
+    twitter: {
+      card: "summary_large_image",
+      title: post.title,
+      description: post.metaDesc,
+      images: [ogImage],
     },
   };
 }
@@ -46,29 +54,51 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 export default async function BlogDetailPage({ params }: Props) {
   const post = await fetchBlog((await params).slug);
   if (!post) notFound();
-  const article = {
-    "@context": "https://schema.org",
-    "@type": "Article",
-    headline: post.title,
-    description: post.metaDesc,
-    image: getBlogImage(post.slug, post.title),
-    author: { "@type": "Person", name: post.authorName },
-    publisher: { "@type": "Organization", name: "ThatSon Trails" },
-  };
+  const url = toAbsoluteUrl(`/blog/${post.slug}`);
+  const imageUrl = toAbsoluteUrl(getBlogImage(post.slug, post.title));
+  const schemas = [
+    {
+      "@context": "https://schema.org",
+      "@type": "Article",
+      headline: post.title,
+      description: post.metaDesc,
+      image: imageUrl,
+      mainEntityOfPage: { "@type": "WebPage", "@id": url },
+      author: { "@type": "Person", name: post.authorName },
+      publisher: { "@type": "Organization", name: "ThatSon Trails" },
+    },
+    {
+      "@context": "https://schema.org",
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        ["Trang chủ", toAbsoluteUrl("/")],
+        ["Cẩm nang", toAbsoluteUrl("/blog")],
+        [post.title, url],
+      ].map(([name, item], i) => ({ "@type": "ListItem", position: i + 1, name, item })),
+    },
+  ];
   const paragraphs = post.content
     .split(/\n+/)
     .map((p) => p.trim())
     .filter(Boolean);
   return (
     <>
-      <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: jsonLd(article) }} />
+      {schemas.map((data) => (
+        <script
+          key={data["@type"]}
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{ __html: jsonLd(data) }}
+        />
+      ))}
       <SiteHeader />
       <section className="relative h-[44vh] min-h-[320px] flex items-end bg-[#122a21] overflow-hidden">
-        {/* eslint-disable-next-line @next/next/no-img-element */}
-        <img
+        <SafeImage
           src={getBlogImage(post.slug, post.title)}
           alt={post.title}
-          className="absolute inset-0 w-full h-full object-cover"
+          priority
+          fetchPriority="high"
+          sizes="100vw"
+          className="object-cover"
         />
         <div className="absolute inset-0 bg-gradient-to-t from-[#122a21] via-[#122a21]/55 to-black/30" />
         <div className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 pb-10 w-full text-white">
@@ -114,12 +144,14 @@ export default async function BlogDetailPage({ params }: Props) {
                     homestayId={hs.id}
                     className="ag-card overflow-hidden flex items-center gap-4 p-3 group"
                   >
-                    {/* eslint-disable-next-line @next/next/no-img-element */}
-                    <img
-                      src={getHomestayImage(hs)}
-                      alt={hs.name}
-                      className="w-24 h-24 rounded-xl object-cover shrink-0"
-                    />
+                    <div className="relative w-24 h-24 rounded-xl overflow-hidden shrink-0 bg-[#1c3d31]/10">
+                      <SafeImage
+                        src={getHomestayImage(hs)}
+                        alt={hs.name}
+                        sizes="96px"
+                        className="object-cover"
+                      />
+                    </div>
                     <div className="min-w-0 flex-1">
                       <span className="inline-flex items-center gap-1 text-xs text-[#6b7280]">
                         <MapPin className="w-3 h-3 text-[#d4af37]" />
