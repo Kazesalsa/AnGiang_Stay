@@ -1,10 +1,10 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
+import React, { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ExternalLink, Loader2, Printer, ShieldCheck, X } from "lucide-react";
+import { AlertCircle, ExternalLink, Loader2, Printer, RotateCw, ShieldCheck, X } from "lucide-react";
 import { QrCodeBox } from "@/components/ui/QrCodeBox";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { formatDateTimeVi, formatDateVi, formatVnd, SITE_URL } from "@/lib/format";
 import type { Booking, ContractInfo } from "@/types/api";
 
@@ -28,31 +28,40 @@ export function EContractModal({
 }) {
   const [contract, setContract] = useState<ContractInfo | null>(null);
   const [loadingContract, setLoadingContract] = useState(false);
+  const [contractError, setContractError] = useState<string | null>(null);
+
+  const loadContract = useCallback(async (bookingId: number) => {
+    setLoadingContract(true);
+    setContractError(null);
+    try {
+      const c = await api.bookings.contract(bookingId);
+      setContract(c);
+    } catch (err: unknown) {
+      setContract(null);
+      setContractError(
+        err instanceof ApiError
+          ? err.message
+          : "Không thể tải dữ liệu chữ ký số và mã QR xác thực hợp đồng. Vui lòng thử lại.",
+      );
+    } finally {
+      setLoadingContract(false);
+    }
+  }, []);
 
   useEffect(() => {
     if (!booking) {
       setContract(null);
+      setContractError(null);
       return;
     }
-    let active = true;
-    setLoadingContract(true);
-    api.bookings
-      .contract(booking.id)
-      .then((c) => active && setContract(c))
-      .catch(() => active && setContract(null))
-      .finally(() => active && setLoadingContract(false));
-    return () => {
-      active = false;
-    };
-  }, [booking]);
+    loadContract(booking.id);
+  }, [booking, loadContract]);
 
   if (!booking) return null;
 
   const origin = typeof window !== "undefined" ? window.location.origin : SITE_URL;
   const verifyPath = contract ? `/contracts/verify/${contract.qrVerifyToken}` : null;
-  const qrPayload = verifyPath
-    ? `${origin}${verifyPath}`
-    : `${origin}/account?booking=${booking.bookingCode}`;
+  const qrPayload = verifyPath ? `${origin}${verifyPath}` : null;
 
   const facts: [string, string][] = [
     ["Nhận phòng", formatDateVi(booking.checkIn)],
@@ -90,7 +99,8 @@ export function EContractModal({
             <button
               type="button"
               onClick={() => window.print()}
-              className="ag-btn-gold px-4 py-1.5 text-xs inline-flex items-center gap-1.5 cursor-pointer"
+              disabled={loadingContract || !contract}
+              className="ag-btn-gold px-4 py-1.5 text-xs inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-50"
             >
               <Printer className="w-3.5 h-3.5" />
               In / Lưu PDF
@@ -130,10 +140,26 @@ export function EContractModal({
                 <div className="w-[108px] h-[108px] rounded-xl bg-[#f4efeb] flex items-center justify-center">
                   <Loader2 className="w-5 h-5 animate-spin text-[#1c3d31]" />
                 </div>
-              ) : (
+              ) : contractError ? (
+                <div
+                  role="alert"
+                  className="no-print w-full sm:w-[210px] rounded-xl bg-rose-50 border border-rose-200 p-3 text-center space-y-2"
+                >
+                  <AlertCircle className="w-5 h-5 text-rose-600 mx-auto" />
+                  <p className="text-[11px] text-rose-800 leading-snug">{contractError}</p>
+                  <button
+                    type="button"
+                    onClick={() => loadContract(booking.id)}
+                    className="px-3 py-1.5 rounded-full bg-[#1c3d31] text-white text-[11px] font-semibold inline-flex items-center gap-1 hover:bg-[#122a21] cursor-pointer"
+                  >
+                    <RotateCw className="w-3 h-3" />
+                    Thử lại
+                  </button>
+                </div>
+              ) : qrPayload ? (
                 <QrCodeBox value={qrPayload} size={108} label="Quét xác thực HĐ" />
-              )}
-              {verifyPath && (
+              ) : null}
+              {verifyPath && !contractError && (
                 <Link
                   href={verifyPath}
                   target="_blank"

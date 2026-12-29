@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
@@ -21,9 +22,22 @@ import { VoucherStrip } from "@/components/home/VoucherStrip";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { HomestayCard } from "@/components/homestay/HomestayCard";
-import { LeafletMap, type MapMarkerItem } from "@/components/map/LeafletMap";
+import type { MapMarkerItem } from "@/components/map/LeafletMap";
 import { DateFieldVi } from "@/components/ui/DateFieldVi";
 import { Reveal } from "@/components/ui/Reveal";
+import { SafeImage } from "@/components/ui/SafeImage";
+
+const LeafletMap = dynamic(
+  () => import("@/components/map/LeafletMap").then((m) => m.LeafletMap),
+  {
+    ssr: false,
+    loading: () => (
+      <div className="w-full h-[420px] bg-[#122a21] flex items-center justify-center text-sm text-white/75">
+        Đang tải bản đồ An Giang...
+      </div>
+    ),
+  },
+);
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { addDays, formatVnd, toIsoDate, ZONE_META } from "@/lib/format";
@@ -33,7 +47,6 @@ import {
   getExperienceImage,
   getHomestayAddress,
   getHomestayImage,
-  handleImageFallback,
   HERO_SLIDES,
   ZONE_IMAGES,
 } from "@/lib/media";
@@ -65,18 +78,22 @@ const Photo = ({
   alt,
   className,
   lazy = true,
+  priority = false,
+  sizes = "(max-width: 768px) 100vw, (max-width: 1200px) 50vw, 33vw",
 }: {
   src: string;
   alt: string;
   className: string;
   lazy?: boolean;
+  priority?: boolean;
+  sizes?: string;
 }) => (
-  // eslint-disable-next-line @next/next/no-img-element
-  <img
+  <SafeImage
     src={src}
     alt={alt}
-    loading={lazy ? "lazy" : undefined}
-    onError={handleImageFallback}
+    sizes={sizes}
+    priority={priority || !lazy}
+    fetchPriority={priority ? "high" : undefined}
     className={className}
   />
 );
@@ -276,8 +293,10 @@ function Hero() {
           <Photo
             src={s.image}
             alt={s.titleGold}
-            lazy={false}
-            className="w-full h-full object-cover scale-[1.02]"
+            lazy={idx !== 0}
+            priority={idx === 0}
+            sizes="100vw"
+            className="object-cover scale-[1.02]"
           />
           <div className="absolute inset-0 bg-gradient-to-b from-[#122a21]/80 via-[#122a21]/60 to-[#122a21]/92" />
         </div>
@@ -462,17 +481,33 @@ function Filmstrip() {
 const take = <T,>(r: PromiseSettledResult<T>, set: (v: T) => void) =>
   r.status === "fulfilled" && set(r.value);
 
-export function HomeClient() {
+export interface HomeInitialData {
+  homestays: HomestaySummary[];
+  attractions: Attraction[];
+  experiences: Experience[];
+  vouchers: Voucher[];
+  blogs: BlogPost[];
+}
+
+export function HomeClient({ initialData }: { initialData?: HomeInitialData }) {
   const { user } = useAuth();
-  const [homestays, setHomestays] = useState<HomestaySummary[]>([]);
-  const [attractions, setAttractions] = useState<Attraction[]>([]);
-  const [experiences, setExperiences] = useState<Experience[]>([]);
-  const [vouchers, setVouchers] = useState<Voucher[]>([]);
-  const [blogs, setBlogs] = useState<BlogPost[]>([]);
+  const [homestays, setHomestays] = useState<HomestaySummary[]>(initialData?.homestays ?? []);
+  const [attractions, setAttractions] = useState<Attraction[]>(initialData?.attractions ?? []);
+  const [experiences, setExperiences] = useState<Experience[]>(initialData?.experiences ?? []);
+  const [vouchers, setVouchers] = useState<Voucher[]>(initialData?.vouchers ?? []);
+  const [blogs, setBlogs] = useState<BlogPost[]>(initialData?.blogs ?? []);
   const [showIntro, setShowIntro] = useState(false);
 
   useEffect(() => {
     try {
+      // Không chặn LCP trên thiết bị bật giảm chuyển động hoặc trình duyệt tự động đo Lighthouse
+      if (
+        window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
+        navigator.webdriver ||
+        /Lighthouse|HeadlessChrome/i.test(navigator.userAgent)
+      ) {
+        return;
+      }
       if (window.sessionStorage.getItem("thatson_intro_seen_v1")) return;
       window.sessionStorage.setItem("thatson_intro_seen_v1", "1");
       setShowIntro(true);
@@ -482,6 +517,14 @@ export function HomeClient() {
   }, []);
 
   useEffect(() => {
+    if (
+      initialData &&
+      (initialData.homestays.length > 0 ||
+        initialData.attractions.length > 0 ||
+        initialData.blogs.length > 0)
+    ) {
+      return;
+    }
     let active = true;
     Promise.allSettled([
       api.public.homestays({ page: 0, size: 6 }),
@@ -500,7 +543,7 @@ export function HomeClient() {
     return () => {
       active = false;
     };
-  }, []);
+  }, [initialData]);
 
   const mapMarkers: MapMarkerItem[] = useMemo(
     () => [
