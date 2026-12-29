@@ -64,6 +64,7 @@ export default async function BlogDetailPage({ params }: Props) {
       description: post.metaDesc,
       image: imageUrl,
       mainEntityOfPage: { "@type": "WebPage", "@id": url },
+      datePublished: post.createdAt || "2026-01-01",
       author: { "@type": "Person", name: post.authorName },
       publisher: { "@type": "Organization", name: "ThatSon Trails" },
     },

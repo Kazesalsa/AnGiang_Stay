@@ -1,12 +1,11 @@
 import type { MetadataRoute } from "next";
 import { SERVER_API_BASE_URL } from "@/lib/api";
-import { SITE_URL } from "@/lib/format";
 
 type Entry = MetadataRoute.Sitemap[number];
 
 async function fetchSlugs(path: string): Promise<string[]> {
   try {
-    const res = await fetch(`${SERVER_API_BASE_URL}${path}?size=50`, {
+    const res = await fetch(`${SERVER_API_BASE_URL}${path}?size=500`, {
       next: { revalidate: 3600 },
       signal: AbortSignal.timeout(3000),
     });
@@ -18,14 +17,17 @@ async function fetchSlugs(path: string): Promise<string[]> {
 }
 
 export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
-  if (!SITE_URL) return []; // sitemap cần URL tuyệt đối: đặt NEXT_PUBLIC_SITE_URL
+  const baseUrl = (process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000").replace(
+    /\/+$/,
+    "",
+  );
   const now = new Date();
   const entry = (
     path: string,
     changeFrequency: Entry["changeFrequency"],
     priority: number,
   ): Entry => ({
-    url: `${SITE_URL}${path}`,
+    url: `${baseUrl}${path}`,
     lastModified: now,
     changeFrequency,
     priority,

@@ -304,6 +304,7 @@ export interface BlogPost {
   content: string;
   authorName: string;
   viewCount: number;
+  createdAt?: string;
   recommendedHomestays: TaggedHomestayItem[];
 }
 export interface Review {
