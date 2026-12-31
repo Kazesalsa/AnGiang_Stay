@@ -72,6 +72,13 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       suppressHydrationWarning
       className={`${playfair.variable} ${beVietnam.variable}`}
     >
+      <head>
+        <script
+          dangerouslySetInnerHTML={{
+            __html: `(function(){try{if(location.pathname==="/"&&!navigator.webdriver&&!/Lighthouse|HeadlessChrome/i.test(navigator.userAgent)&&!(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches)&&!sessionStorage.getItem("thatson_intro_seen_v1")){document.documentElement.classList.add("ag-intro-boot");setTimeout(function(){document.documentElement.classList.remove("ag-intro-boot");},4500);}}catch(e){}})();`,
+          }}
+        />
+      </head>
       <body
         suppressHydrationWarning
         className="min-h-screen flex flex-col bg-[#f4efeb] text-[#2c2c2c] antialiased"

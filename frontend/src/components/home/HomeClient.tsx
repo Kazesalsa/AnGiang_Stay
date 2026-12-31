@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -298,7 +298,7 @@ function Hero() {
             sizes="100vw"
             className="object-cover scale-[1.02]"
           />
-          <div className="absolute inset-0 bg-gradient-to-b from-[#122a21]/80 via-[#122a21]/60 to-[#122a21]/92" />
+          <div className="absolute inset-0 bg-gradient-to-b from-[#0d1f18]/65 via-[#122a21]/38 to-[#122a21]/82" />
         </div>
       ))}
       <div className={`relative z-10 ${WRAP} w-full text-center`}>
@@ -497,8 +497,10 @@ export function HomeClient({ initialData }: { initialData?: HomeInitialData }) {
   const [vouchers, setVouchers] = useState<Voucher[]>(initialData?.vouchers ?? []);
   const [blogs, setBlogs] = useState<BlogPost[]>(initialData?.blogs ?? []);
   const [showIntro, setShowIntro] = useState(false);
+  const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
-  useEffect(() => {
+  useIsoLayoutEffect(() => {
+    const clearBoot = () => document.documentElement.classList.remove("ag-intro-boot");
     try {
       // Không chặn LCP trên thiết bị bật giảm chuyển động hoặc trình duyệt tự động đo Lighthouse
       if (
@@ -506,13 +508,22 @@ export function HomeClient({ initialData }: { initialData?: HomeInitialData }) {
         navigator.webdriver ||
         /Lighthouse|HeadlessChrome/i.test(navigator.userAgent)
       ) {
+        clearBoot();
         return;
       }
-      if (window.sessionStorage.getItem("thatson_intro_seen_v1")) return;
+      if (window.sessionStorage.getItem("thatson_intro_seen_v1")) {
+        clearBoot();
+        return;
+      }
       window.sessionStorage.setItem("thatson_intro_seen_v1", "1");
       setShowIntro(true);
+      const raf = window.requestAnimationFrame(clearBoot);
+      return () => {
+        window.cancelAnimationFrame(raf);
+        clearBoot();
+      };
     } catch {
-      /* sessionStorage không khả dụng */
+      clearBoot();
     }
   }, []);
 

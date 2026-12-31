@@ -164,6 +164,17 @@ h4 {
 }
 
 /* ===== Bình Minh Thất Sơn (Seven Peaks Dawn Intro) ===== */
+html.ag-intro-boot::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  z-index: 119;
+  background: linear-gradient(180deg, #07130e 0%, #0e231a 38%, #1c3a2c 70%, #334833 100%);
+  pointer-events: all;
+}
+html.ag-intro-boot body {
+  overflow: hidden;
+}
 @keyframes ag-ridge-rise {
   0% {
     opacity: 0;

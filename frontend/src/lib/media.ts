@@ -29,7 +29,7 @@ export function safeMediaUrl(raw: unknown): string | null {
 
 export const HERO_SLIDES = [
   {
-    image: ALL_AN_GIANG_BANNER,
+    image: "/images/an-giang/hero-sunset-river-1.jpg",
     eyebrow: "THATSON TRAILS • AN GIANG",
     titleTop: "Đặt Phòng Homestay &",
     titleGold: "Trải Nghiệm Miền Bảy Núi",
@@ -37,7 +37,7 @@ export const HERO_SLIDES = [
       "Từ rừng tràm Trà Sư xanh thẳm đến cánh đồng thốt nốt Tri Tôn — đặt phòng trực tuyến, giữ chỗ minh bạch và khám phá bản địa cùng người dân địa phương.",
   },
   {
-    image: "/images/an-giang/att-07-ho-ta-pa.jpg",
+    image: "/images/an-giang/hero-sunset-river-2.jpg",
     eyebrow: "THẤT SƠN & ĐỒNG THỐT NỐT",
     titleTop: "Nghỉ Dưỡng Mộc Mạc",
     titleGold: "Giữa Lòng An Giang",
@@ -45,7 +45,7 @@ export const HERO_SLIDES = [
       "15 Homestay chọn lọc tại Châu Đốc, Tịnh Biên, Tri Tôn và Long Xuyên với định giá minh bạch theo mùa và bản đồ điểm tham quan GPS.",
   },
   {
-    image: "/images/an-giang/exp-03-thuyen-lang-be-chau-doc.jpg",
+    image: "/images/an-giang/hero-sunset-river-3.jpg",
     eyebrow: "TRẢI NGHIỆM BẢN ĐỊA",
     titleTop: "Chạm Vào Nhịp Sống",
     titleGold: "Sông Hậu & Phum Sóc",
