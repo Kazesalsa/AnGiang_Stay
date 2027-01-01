@@ -8,17 +8,18 @@ const COLUMNS: [string, [string, string][]][] = [
     [
       ["/homestays", "Homestay An Giang"],
       ["/experiences", "Trải nghiệm bản địa"],
-      ["/map", "Bản đồ du lịch"],
+      ["/map", "Bản đồ du lịch GPS"],
       ["/blog", "Cẩm nang du lịch"],
+      ["/gioi-thieu", "Giới thiệu & Hỏi đáp"],
     ],
   ],
   [
-    "Khu Vực",
+    "Khu Vực An Giang",
     [
-      ["/homestays?zoneCode=CHAU_DOC", "Châu Đốc — Núi Sam"],
-      ["/homestays?zoneCode=TINH_BIEN", "Tịnh Biên — Rừng Tràm Trà Sư"],
-      ["/homestays?zoneCode=TRI_TON", "Tri Tôn — Hồ Tà Pạ & Thất Sơn"],
-      ["/homestays?zoneCode=LONG_XUYEN", "Long Xuyên — Cù Lao Ông Hổ"],
+      ["/khu-vuc/chau-doc", "Châu Đốc — Núi Sam"],
+      ["/khu-vuc/tinh-bien", "Tịnh Biên — Rừng Tràm Trà Sư"],
+      ["/khu-vuc/tri-ton", "Tri Tôn — Hồ Tà Pạ & Thất Sơn"],
+      ["/khu-vuc/long-xuyen", "Long Xuyên — Cù Lao Ông Hổ"],
     ],
   ],
 ];
@@ -38,8 +39,8 @@ export function SiteFooter() {
             <BrandLogo variant="light" layout="horizontal" />
           </Link>
           <p className="text-sm text-white/70 leading-relaxed">
-            Đặt phòng Homestay và trải nghiệm du lịch bản địa tại Châu Đốc, Tịnh Biên, Tri Tôn và
-            Long Xuyên.
+            ThatSon Trails (Thất Sơn Trails / AnGiangStay — An Giang Stay): Đặt phòng Homestay và
+            trải nghiệm du lịch bản địa tại Châu Đốc, Tịnh Biên, Tri Tôn và Long Xuyên.
           </p>
         </div>
 
@@ -87,8 +88,11 @@ export function SiteFooter() {
       </div>
 
       <div className="border-t border-white/10">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 text-xs text-white/55">
-          © 2026 ThatSon Trails.
+        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-4 flex flex-wrap items-center justify-between gap-2 text-xs text-white/55">
+          <span>© 2026 ThatSon Trails (AnGiangStay) — Du lịch bản địa An Giang.</span>
+          <a href="/feed.xml" className="hover:text-[#f0d870] transition-colors">
+            RSS Feed
+          </a>
         </div>
       </div>
     </footer>

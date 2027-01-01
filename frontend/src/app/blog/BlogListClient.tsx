@@ -2,13 +2,14 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowRight, Loader2, Search } from "lucide-react";
+import { ArrowRight, Loader2, MapPin, Search } from "lucide-react";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { Reveal } from "@/components/ui/Reveal";
 import { SafeImage } from "@/components/ui/SafeImage";
 import { api } from "@/lib/api";
 import { getBlogImage } from "@/lib/media";
+import { ALL_ZONE_SEO_PROFILES } from "@/lib/seo";
 import type { BlogPost } from "@/types/api";
 
 export function BlogListClient({ initialBlogs = [] }: { initialBlogs?: BlogPost[] }) {
@@ -104,6 +105,30 @@ export function BlogListClient({ initialBlogs = [] }: { initialBlogs?: BlogPost[
               ))}
             </div>
           )}
+
+          <section
+            aria-label="Cẩm nang 4 phân khu An Giang"
+            className="mt-14 pt-10 border-t border-black/10 space-y-4"
+          >
+            <h2 className="font-serif text-2xl font-bold text-[#1c3d31]">
+              Cẩm Nang & Homestay Theo Phân Khu An Giang
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {ALL_ZONE_SEO_PROFILES.map((z) => (
+                <Link
+                  key={z.slug}
+                  href={`/khu-vuc/${z.slug}`}
+                  className="bg-white rounded-2xl p-4 border border-black/5 shadow-xs hover:border-[#1c3d31]/30 transition-all flex items-center justify-between gap-2"
+                >
+                  <span className="inline-flex items-center gap-2 text-sm font-bold text-[#1c3d31]">
+                    <MapPin className="w-4 h-4 text-[#d4af37] shrink-0" />
+                    {z.name}
+                  </span>
+                  <ArrowRight className="w-4 h-4 text-[#1c3d31] shrink-0" />
+                </Link>
+              ))}
+            </div>
+          </section>
         </div>
       </main>
       <SiteFooter />

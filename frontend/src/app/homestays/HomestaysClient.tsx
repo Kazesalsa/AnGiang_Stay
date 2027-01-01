@@ -1,9 +1,19 @@
 "use client";
 
-import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import React, { useCallback, useEffect, useRef, useState } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
 import clsx from "clsx";
-import { Filter, Loader2, RotateCcw, Search, SlidersHorizontal, Users } from "lucide-react";
+import {
+  ArrowRight,
+  Filter,
+  Loader2,
+  MapPin,
+  RotateCcw,
+  Search,
+  SlidersHorizontal,
+  Users,
+} from "lucide-react";
 import { HomestayCard } from "@/components/homestay/HomestayCard";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
@@ -14,12 +24,13 @@ import { SafeImage } from "@/components/ui/SafeImage";
 import { api } from "@/lib/api";
 import { addDays, toIsoDate, ZONE_META } from "@/lib/format";
 import { ALL_AN_GIANG_BANNER, ZONE_IMAGES } from "@/lib/media";
+import { ALL_ZONE_SEO_PROFILES } from "@/lib/seo";
 import type { HomestaySummary, ZoneCode } from "@/types/api";
 
 const PAGE_SIZE = 9;
-type PriceRangeKey = "" | "UNDER_500K" | "500K_TO_750K" | "750K_TO_1M" | "FROM_1M";
-type SortKey = "" | "rating_desc" | "price_asc" | "price_desc" | "reviews_desc";
-interface Filters {
+export type PriceRangeKey = "" | "UNDER_500K" | "500K_TO_750K" | "750K_TO_1M" | "FROM_1M";
+export type SortKey = "" | "rating_desc" | "price_asc" | "price_desc" | "reviews_desc";
+export interface HomestayFilters {
   zoneCode: ZoneCode | "";
   keyword: string;
   checkIn: string;
@@ -28,7 +39,7 @@ interface Filters {
   priceRange: PriceRangeKey;
   sort: SortKey;
 }
-const EMPTY_FILTERS: Filters = {
+const EMPTY_FILTERS: HomestayFilters = {
   zoneCode: "",
   keyword: "",
   checkIn: "",
@@ -92,36 +103,45 @@ function Field({
 export function HomestaysClient({
   initialItems = [],
   initialTotal = 0,
+  initialLoaded = false,
+  initialFilters = EMPTY_FILTERS,
+  initialTodayIso,
 }: {
   initialItems?: HomestaySummary[];
   initialTotal?: number;
+  initialLoaded?: boolean;
+  initialFilters?: HomestayFilters;
+  initialTodayIso?: string;
 }) {
-  const searchParams = useSearchParams();
   const router = useRouter();
-  const todayIso = useMemo(() => toIsoDate(new Date()), []);
-
-  const [filters, setFilters] = useState<Filters>(() => {
-    const qIn = searchParams.get("checkIn") || "";
-    const qOut = searchParams.get("checkOut") || "";
-    const checkIn = qIn >= todayIso ? qIn : "";
-    return {
-      zoneCode: (searchParams.get("zoneCode") as ZoneCode) || "",
-      keyword: searchParams.get("keyword") || "",
-      checkIn,
-      checkOut: checkIn ? (qOut > checkIn ? qOut : addDays(checkIn, 1)) : "",
-      guests: searchParams.get("guests") || "",
-      priceRange: (searchParams.get("priceRange") as PriceRangeKey) || "",
-      sort: (searchParams.get("sort") as SortKey) || "",
-    };
-  });
+  const [todayIso] = useState(() => initialTodayIso || toIsoDate(new Date()));
+  const [filters, setFilters] = useState<HomestayFilters>(initialFilters);
   const { zoneCode, keyword, checkIn, checkOut, guests, priceRange, sort } = filters;
   const [debouncedKeyword, setDebouncedKeyword] = useState(keyword);
   const [page, setPage] = useState(0);
   const [items, setItems] = useState<HomestaySummary[]>(initialItems);
   const [totalElements, setTotalElements] = useState(initialTotal);
-  const hasInitial = initialItems.length > 0;
+  const hasInitial = initialLoaded || initialItems.length > 0;
   const [loading, setLoading] = useState(!hasInitial);
-  const skippedFirstRef = useRef(false);
+  const skipNextFetchRef = useRef(hasInitial);
+  const initialKey = JSON.stringify(initialFilters);
+  const prevInitialKeyRef = useRef(initialKey);
+  const currentFiltersKeyRef = useRef(JSON.stringify(filters));
+  currentFiltersKeyRef.current = JSON.stringify(filters);
+
+  // Đồng bộ lại state khi điều hướng qua Link/Back/Forward sang URL /homestays khác (VD: bấm lại menu Homestay)
+  useEffect(() => {
+    if (prevInitialKeyRef.current === initialKey) return;
+    prevInitialKeyRef.current = initialKey;
+    if (currentFiltersKeyRef.current === initialKey) return;
+    skipNextFetchRef.current = hasInitial;
+    setFilters(initialFilters);
+    setDebouncedKeyword(initialFilters.keyword.trim());
+    setPage(0);
+    setItems(initialItems);
+    setTotalElements(initialTotal);
+    setLoading(!hasInitial);
+  }, [initialKey, initialFilters, initialItems, initialTotal, hasInitial]);
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedKeyword(keyword.trim()), 300);
@@ -129,7 +149,7 @@ export function HomestaysClient({
   }, [keyword]);
 
   const syncUrl = useCallback(
-    (next: Filters) => {
+    (next: HomestayFilters) => {
       const params = new URLSearchParams();
       for (const [k, v] of Object.entries({ ...next, keyword: next.keyword.trim() }))
         if (v) params.set(k, v);
@@ -144,11 +164,10 @@ export function HomestaysClient({
   );
 
   useEffect(() => {
-    if (!skippedFirstRef.current && hasInitial && !hasActiveFilter && page === 0) {
-      skippedFirstRef.current = true;
+    if (skipNextFetchRef.current && page === 0) {
+      skipNextFetchRef.current = false;
       return;
     }
-    skippedFirstRef.current = true;
     let active = true;
     setLoading(true);
     const price = PRICE_RANGES.find((o) => o.key === priceRange);
@@ -189,11 +208,9 @@ export function HomestaysClient({
     priceRange,
     sort,
     page,
-    hasInitial,
-    hasActiveFilter,
   ]);
 
-  const update = (patch: Partial<Filters>, sync = false) => {
+  const update = (patch: Partial<HomestayFilters>, sync = false) => {
     const next = { ...filters, ...patch };
     setFilters(next);
     setPage(0);
@@ -240,9 +257,13 @@ export function HomestaysClient({
         <div className="absolute inset-0 bg-gradient-to-b from-[#122a21]/80 via-[#1c3d31]/72 to-[#122a21]/88" />
         <div className="relative z-10 max-w-3xl mx-auto">
           <h1 className="font-serif text-3xl sm:text-4xl lg:text-[42px] font-bold text-white drop-shadow-sm">
-            {zone ? zone.label : "Homestay Tại An Giang"}
+            {zone ? `Homestay ${zone.label}` : "Homestay Tại An Giang"}
           </h1>
-          {zone && <p className="mt-2 text-sm text-white/85 max-w-2xl mx-auto">{zone.tagline}</p>}
+          <p className="mt-2 text-sm text-white/85 max-w-2xl mx-auto">
+            {zone
+              ? zone.tagline
+              : "Chọn lọc homestay tại Châu Đốc, Tịnh Biên, Tri Tôn và Long Xuyên — lịch phòng trống real-time, thanh toán PayOS VietQR."}
+          </p>
         </div>
       </section>
 
@@ -444,6 +465,44 @@ export function HomestaysClient({
               )}
             </>
           )}
+
+          {/* Liên kết ngữ nghĩa sang 4 trang đích khu vực (SEO Hub & Internal Linking) */}
+          <section
+            aria-label="Cẩm nang homestay theo phân khu An Giang"
+            className="mt-14 pt-10 border-t border-black/10 space-y-5"
+          >
+            <div className="space-y-1">
+              <h2 className="font-serif text-2xl font-bold text-[#1c3d31]">
+                Khám Phá Homestay Theo 04 Phân Khu An Giang
+              </h2>
+              <p className="text-sm text-[#6b7280]">
+                Xem kinh nghiệm du lịch, điểm tham quan, đặc sản và danh sách phòng chọn lọc tại
+                từng khu vực.
+              </p>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {ALL_ZONE_SEO_PROFILES.map((z) => (
+                <Link
+                  key={z.slug}
+                  href={`/khu-vuc/${z.slug}`}
+                  className="group bg-white rounded-2xl p-4 border border-black/5 shadow-xs hover:border-[#1c3d31]/30 transition-all flex flex-col justify-between gap-3"
+                >
+                  <div className="space-y-1.5">
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#d4af37]">
+                      <MapPin className="w-3.5 h-3.5" /> {z.shortName}
+                    </span>
+                    <h3 className="font-serif text-base font-bold text-[#1c3d31] group-hover:text-[#d4af37] transition-colors">
+                      {z.name}
+                    </h3>
+                    <p className="text-xs text-[#6b7280] line-clamp-2">{z.typicalPrice}</p>
+                  </div>
+                  <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#1c3d31]">
+                    Xem cẩm nang & phòng <ArrowRight className="w-3.5 h-3.5" />
+                  </span>
+                </Link>
+              ))}
+            </div>
+          </section>
         </div>
       </main>
       <SiteFooter />

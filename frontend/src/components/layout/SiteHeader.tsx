@@ -14,6 +14,7 @@ const NAV_ITEMS = [
   ["/experiences", "Trải Nghiệm"],
   ["/map", "Bản Đồ"],
   ["/blog", "Cẩm Nang"],
+  ["/gioi-thieu", "Giới Thiệu"],
 ] as const;
 const PORTAL_LINKS = {
   ADMIN: { href: "/admin", label: "Admin BI", icon: ShieldCheck },
@@ -66,7 +67,7 @@ export function SiteHeader({ solid = false }: { solid?: boolean }) {
           <BrandLogo variant={scrolled ? "dark" : "light"} layout="horizontal" />
         </Link>
 
-        <nav className="hidden md:flex items-center gap-7" aria-label="Điều hướng chính">
+        <nav className="hidden lg:flex items-center gap-6" aria-label="Điều hướng chính">
           {NAV_ITEMS.map(([href, label]) => {
             const active = isActive(href);
             return (
@@ -75,7 +76,7 @@ export function SiteHeader({ solid = false }: { solid?: boolean }) {
                 href={href}
                 data-active={active ? "true" : "false"}
                 className={clsx(
-                  "ag-nav-link text-sm font-medium transition-colors",
+                  "ag-nav-link whitespace-nowrap text-sm font-medium transition-colors",
                   scrolled
                     ? active
                       ? "text-[#1c3d31] font-semibold"
@@ -91,7 +92,7 @@ export function SiteHeader({ solid = false }: { solid?: boolean }) {
           })}
         </nav>
 
-        <div className="hidden md:flex items-center gap-3">
+        <div className="hidden lg:flex items-center gap-3">
           {user ? (
             <>
               <Link
@@ -148,7 +149,7 @@ export function SiteHeader({ solid = false }: { solid?: boolean }) {
           onClick={() => setMobileOpen((v) => !v)}
           aria-label="Mở menu"
           className={clsx(
-            "md:hidden p-2 rounded-xl transition-colors",
+            "lg:hidden p-2 rounded-xl transition-colors",
             tone("text-[#1c3d31] hover:bg-[#f4efeb]", "text-white hover:bg-white/15"),
           )}
         >
@@ -157,7 +158,7 @@ export function SiteHeader({ solid = false }: { solid?: boolean }) {
       </div>
 
       {mobileOpen && (
-        <div className="md:hidden bg-white border-t border-black/5 shadow-xl px-5 py-4 space-y-3">
+        <div className="lg:hidden bg-white border-t border-black/5 shadow-xl px-5 py-4 space-y-3">
           {NAV_ITEMS.map(([href, label]) => (
             <Link
               key={href}

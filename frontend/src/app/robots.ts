@@ -6,19 +6,33 @@ export default function robots(): MetadataRoute.Robots {
     rules: [
       {
         userAgent: "*",
-        allow: ["/", "/homestays", "/experiences", "/map", "/blog"],
+        allow: [
+          "/",
+          "/homestays",
+          "/khu-vuc",
+          "/experiences",
+          "/map",
+          "/blog",
+          "/gioi-thieu",
+          "/feed.xml",
+          "/api/v1/public/",
+        ],
         disallow: [
           "/admin",
           "/host",
           "/account",
           "/checkout",
           "/payment",
+          "/contracts",
           "/login",
           "/register",
-          "/api",
+          "/api/v1/public/tracking",
+          "/api/v1/public/contracts",
+          "/api/",
         ],
       },
     ],
     sitemap: SITE_URL ? `${SITE_URL}/sitemap.xml` : undefined,
+    host: SITE_URL || undefined,
   };
 }

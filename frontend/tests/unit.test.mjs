@@ -276,3 +276,110 @@ test("Host UI chọn nút nhanh: Zone cards, ImageLightbox, Room presets, Lock p
     "RoomCalendar optional host props",
   );
 });
+
+test("SEO SSR: không dùng useSearchParams gây CSR bailout trên Homestays/Experiences/Detail", () => {
+  for (const rel of [
+    "app/homestays/HomestaysClient.tsx",
+    "app/experiences/ExperiencesClient.tsx",
+    "components/homestay/HomestayDetailClient.tsx",
+  ]) {
+    assert.doesNotMatch(
+      read(rel),
+      /useSearchParams\s*\(/,
+      `${rel} không được gọi useSearchParams()`,
+    );
+  }
+  assert.doesNotMatch(read("app/homestays/page.tsx"), /<Suspense\b/);
+  assert.doesNotMatch(read("app/experiences/page.tsx"), /<Suspense\b/);
+  assert.doesNotMatch(read("app/homestays/[slug]/page.tsx"), /<Suspense\b/);
+  assert.match(read("components/ui/Reveal.tsx"), /useState\(false\)/);
+});
+
+test("SEO Technical & Landing Pages: 4 khu vực, /gioi-thieu, feed.xml, manifest, IndexNow, contracts noindex", () => {
+  const seo = read("lib/seo.ts");
+  hasAll(
+    seo,
+    [
+      "ZONE_SEO_PROFILES",
+      "chau-doc",
+      "tinh-bien",
+      "tri-ton",
+      "long-xuyen",
+      "buildWebSiteJsonLd",
+      "buildOrganizationJsonLd",
+      "buildHomestayJsonLd",
+      "buildBlogArticleJsonLd",
+      "buildDestinationJsonLd",
+      "buildExperiencesJsonLd",
+      "buildMapAttractionsJsonLd",
+      "buildFaqJsonLd",
+      "BOT_UA_PATTERN",
+      "Google-InspectionTool",
+      "EntryPoint",
+      "AnGiangStay",
+      "Thất Sơn Trails",
+    ],
+    "lib/seo.ts",
+  );
+
+  const keyMatch = seo.match(/INDEXNOW_KEY\s*=\s*"([a-f0-9]+)"/i);
+  assert.ok(keyMatch, "Thiếu INDEXNOW_KEY trong lib/seo.ts");
+  const keyFile = new URL(`../public/${keyMatch[1]}.txt`, import.meta.url);
+  assert.ok(existsSync(keyFile), `Thiếu file xác thực IndexNow public/${keyMatch[1]}.txt`);
+  assert.equal(readFileSync(keyFile, "utf8").trim(), keyMatch[1]);
+
+  for (const iconFile of ["apple-touch-icon.png", "icon-192.png", "icon-512.png"]) {
+    assert.ok(existsSync(new URL(`../public/${iconFile}`, import.meta.url)), `Thiếu public/${iconFile}`);
+  }
+
+  hasAll(
+    read("app/robots.ts"),
+    ["/khu-vuc", "/gioi-thieu", "/contracts", "/admin", "/api/v1/public/", "sitemap:"],
+    "robots.ts",
+  );
+  hasAll(
+    read("app/sitemap.ts"),
+    ['dynamic = "force-dynamic"', "/khu-vuc/${z.slug}", "/gioi-thieu", "images"],
+    "sitemap.ts",
+  );
+  hasAll(
+    read("app/layout.tsx"),
+    [
+      "max-image-preview",
+      "application/rss+xml",
+      "/feed.xml",
+      "BOT_UA_PATTERN",
+      "verification",
+      "/apple-touch-icon.png",
+    ],
+    "layout.tsx",
+  );
+  hasAll(read("app/contracts/layout.tsx"), ["index: false", "follow: false"], "contracts/layout.tsx");
+  hasAll(read("app/manifest.ts"), ["BRAND_NAME", "/icon.svg", "/icon-192.png", "/icon-512.png"], "manifest.ts");
+  hasAll(
+    read("app/feed.xml/route.ts"),
+    ['dynamic = "force-dynamic"', "application/rss+xml", '<rss version="2.0"'],
+    "feed.xml",
+  );
+  hasAll(
+    read("app/khu-vuc/[slug]/page.tsx"),
+    ['dynamic = "force-dynamic"', "buildDestinationJsonLd", "buildFaqJsonLd", "FaqAccordion"],
+    "khu-vuc/[slug]",
+  );
+  hasAll(
+    read("app/homestays/[slug]/page.tsx"),
+    ["initialReviews={reviews}", "buildHomestayTitle", "initialCheckIn"],
+    "homestays/[slug]",
+  );
+  hasAll(
+    read("app/gioi-thieu/page.tsx"),
+    ["AboutPage", "buildOrganizationJsonLd", "buildFaqJsonLd", "FaqAccordion"],
+    "gioi-thieu",
+  );
+  hasAll(
+    read("components/layout/SiteFooter.tsx"),
+    ["/khu-vuc/chau-doc", "/khu-vuc/tinh-bien", "/khu-vuc/tri-ton", "/khu-vuc/long-xuyen", "/gioi-thieu"],
+    "SiteFooter",
+  );
+  assert.match(read("components/layout/SiteHeader.tsx"), /\/gioi-thieu/);
+});
