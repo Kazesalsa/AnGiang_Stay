@@ -210,7 +210,7 @@ export const ZONE_LABELS: Record<string, string> = {
 };
 export const UTM_LABELS: Record<string, string> = {
   organic_seo: "Organic SEO (Google / Blog)",
-  facebook: "Facebook Ads / Fanpage",
+  facebook: "Facebook Fanpage / Cộng đồng",
   tiktok: "TikTok Travel",
   direct: "Truy cập trực tiếp (Direct)",
   youtube: "YouTube Review",

@@ -55,6 +55,8 @@ public class AnalyticsService {
     private static final Map<String, String> UTM_ALIASES = Map.of(
         "organic_google",
         "organic_seo",
+        "organic_search",
+        "organic_seo",
         "social_facebook",
         "facebook",
         "social_tiktok",
