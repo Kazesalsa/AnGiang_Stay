@@ -200,58 +200,47 @@ export function MapClient({
 
   if (viewMode === "3d") {
     return (
-      <div className="min-h-screen flex flex-col bg-[#f4efeb]">
+      <div className="h-screen flex flex-col overflow-hidden bg-[#0d2019]">
         <SiteHeader solid />
-        <div className="pt-20 flex flex-col">
-          <div className="bg-[#122a21] text-white border-b border-white/10 px-4 sm:px-6 py-2.5 flex flex-wrap items-center justify-between gap-3">
-            <div className="flex flex-wrap items-center gap-3">
-              <h1 className="font-serif text-base sm:text-lg font-bold text-[#f0d870] inline-flex items-center gap-2">
-                <Mountain className="w-4 h-4 shrink-0" />
-                <span>Khám Phá Thất Sơn 3D</span>
-              </h1>
-              <div
-                role="tablist"
-                aria-label="Chế độ bản đồ"
-                className="inline-flex items-center rounded-full bg-white/10 p-1 text-xs"
-              >
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={false}
-                  onClick={() => setViewMode("gps")}
-                  className="px-3 py-1 rounded-full font-semibold text-white/85 hover:text-white inline-flex items-center gap-1.5 transition-colors cursor-pointer"
-                >
-                  <MapIcon className="w-3.5 h-3.5" />
-                  <span>Bản đồ GPS & Chỉ đường</span>
-                </button>
-                <button
-                  type="button"
-                  role="tab"
-                  aria-selected={true}
-                  onClick={() => setViewMode("3d")}
-                  className="px-3 py-1 rounded-full font-semibold bg-[#d4af37] text-[#122a21] inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <Compass className="w-3.5 h-3.5" />
-                  <span>Thất Sơn 3D</span>
-                </button>
-              </div>
-            </div>
-          </div>
-
-          <section
-            aria-label="Bản đồ tương tác 3D Bảy Núi Thất Sơn An Giang"
-            className="relative flex-1 w-full h-[calc(100vh-132px)] min-h-[540px] bg-[#0d2019]"
+        <section
+          aria-label="Bản đồ tương tác 3D Bảy Núi Thất Sơn An Giang"
+          className="relative flex-1 pt-20 w-full bg-[#0d2019]"
+        >
+          <iframe
+            src={THATSON_3D_URL}
+            title="Bản đồ 3D Khám phá Bảy Núi Thất Sơn — An Giang"
+            loading="lazy"
+            allow="fullscreen; accelerometer; gyroscope; autoplay"
+            allowFullScreen
+            className="w-full h-full border-0 block"
+          />
+          <div
+            role="tablist"
+            aria-label="Chế độ bản đồ"
+            className="absolute bottom-4 right-4 z-20 inline-flex items-center rounded-full bg-[#122a21]/90 backdrop-blur-md border border-white/15 p-0.5 shadow-lg text-[11px]"
           >
-            <iframe
-              src={THATSON_3D_URL}
-              title="Bản đồ 3D Khám phá Bảy Núi Thất Sơn — An Giang"
-              loading="lazy"
-              allow="fullscreen; accelerometer; gyroscope; autoplay"
-              allowFullScreen
-              className="w-full h-full border-0 block"
-            />
-          </section>
-        </div>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={false}
+              onClick={() => setViewMode("gps")}
+              className="px-2.5 py-1 rounded-full font-semibold text-white/85 hover:text-white inline-flex items-center gap-1 transition-colors cursor-pointer"
+            >
+              <MapIcon className="w-3 h-3" />
+              <span>GPS</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={true}
+              onClick={() => setViewMode("3d")}
+              className="px-2.5 py-1 rounded-full font-semibold bg-[#d4af37] text-[#122a21] inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Compass className="w-3 h-3" />
+              <span>3D</span>
+            </button>
+          </div>
+        </section>
       </div>
     );
   }
