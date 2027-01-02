@@ -467,6 +467,13 @@ export function AnalyticsSlot() {
   const funnelOption = useMemo<EChartsCoreOption>(() => {
     const steps = funnel?.funnelSteps ?? [],
       palette = ["#1c3d31", "#285746", "#3b755f", "#b6922e", "#d4af37"];
+    const funnelShort: Record<string, string> = {
+      "1. Xem trang": "1. Xem trang",
+      "2. Xem chi tiết Homestay": "2. Xem Homestay",
+      "3. Chọn phòng & Ưu đãi": "3. Chọn phòng",
+      "4. Bắt đầu đặt phòng": "4. Bắt đầu đặt",
+      "5. Xác nhận đặt phòng": "5. Xác nhận đơn",
+    };
     return {
       tooltip: {
         trigger: "item",
@@ -486,11 +493,11 @@ export function AnalyticsSlot() {
         {
           name: "Phễu chuyển đổi",
           type: "funnel",
-          left: "5%",
-          right: "5%",
+          left: "3%",
+          right: "3%",
           top: 10,
           bottom: 10,
-          minSize: "26%",
+          minSize: "52%",
           maxSize: "100%",
           sort: "none",
           gap: 4,
@@ -498,12 +505,15 @@ export function AnalyticsSlot() {
             show: true,
             position: "inside",
             color: "#ffffff",
-            fontSize: 12,
+            fontSize: 11,
+            lineHeight: 15,
             fontWeight: 600,
+            textShadowColor: "rgba(0,0,0,0.28)",
+            textShadowBlur: 2,
             formatter: (p: unknown) => {
               const st = steps[idxOf(p)];
               return st
-                ? `${st.label}: ${vi(st.uniqueSessions)} (${pct(st.conversionFromTopPct)})`
+                ? `${funnelShort[st.label] || st.label}\n${vi(st.uniqueSessions)} (${pct(st.conversionFromTopPct)})`
                 : "";
             },
           },
@@ -1487,7 +1497,7 @@ export function AnalyticsSlot() {
         </div>
         <DataTable
           dense
-          className="border border-black/10 rounded-xl"
+          className="overflow-x-auto border border-black/10 rounded-xl"
           rows={affiliates ?? []}
           empty="Chưa có dữ liệu Affiliate."
           columns={[

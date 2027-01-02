@@ -48,6 +48,7 @@ public class AnalyticsRepository {
         return "CASE " +
             base +
             " WHEN 'organic_google' THEN 'organic_seo'" +
+            " WHEN 'organic_search' THEN 'organic_seo'" +
             " WHEN 'social_facebook' THEN 'facebook'" +
             " WHEN 'social_tiktok' THEN 'tiktok'" +
             " ELSE " +
