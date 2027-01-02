@@ -6,7 +6,6 @@ import Link from "next/link";
 import clsx from "clsx";
 import {
   AlertCircle,
-  ArrowDown,
   ArrowRight,
   Compass,
   ExternalLink,
@@ -237,20 +236,11 @@ export function MapClient({
                 </button>
               </div>
             </div>
-            <div className="flex items-center gap-2">
-              <a
-                href="#thatson-3d-source"
-                className="px-3 py-1.5 rounded-full bg-white/10 hover:bg-white/20 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors"
-              >
-                <span>Thông tin nguồn</span>
-                <ArrowDown className="w-3.5 h-3.5" />
-              </a>
-            </div>
           </div>
 
           <section
             aria-label="Bản đồ tương tác 3D Bảy Núi Thất Sơn An Giang"
-            className="relative w-full h-[calc(100vh-132px)] min-h-[540px] bg-[#0d2019]"
+            className="relative flex-1 w-full h-[calc(100vh-132px)] min-h-[540px] bg-[#0d2019]"
           >
             <iframe
               src={THATSON_3D_URL}
@@ -260,70 +250,6 @@ export function MapClient({
               allowFullScreen
               className="w-full h-full border-0 block"
             />
-          </section>
-
-          <section
-            id="thatson-3d-source"
-            className="max-w-5xl mx-auto w-full px-4 sm:px-6 py-10 space-y-5"
-          >
-            <div className="bg-white rounded-2xl border border-black/5 shadow-sm p-6 sm:p-8 space-y-4">
-              <div className="flex flex-wrap items-center justify-between gap-3">
-                <h2 className="font-serif text-xl sm:text-2xl font-bold text-[#1c3d31]">
-                  Trải Nghiệm Tương Tác 3D Bảy Ngọn Núi Thất Sơn
-                </h2>
-                <a
-                  href={THATSON_3D_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className={ACTION_BTN}
-                >
-                  <span>Mở thatsonangiang.com ở tab mới</span>
-                  <ExternalLink className="w-3.5 h-3.5" />
-                </a>
-              </div>
-              <p className="text-sm text-[#4b5563] leading-relaxed">
-                Nội dung bản đồ 3D tương tác phía trên được nhúng trực tiếp từ website cộng đồng{" "}
-                <a
-                  href={THATSON_3D_URL}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="font-semibold text-[#1c3d31] underline hover:text-[#b88924]"
-                >
-                  thatsonangiang.com
-                </a>{" "}
-                nhằm giúp du khách hình dung trực quan toàn cảnh 7 ngọn núi nổi tiếng vùng Thất Sơn
-                (Núi Cấm, Núi Cô Tô, Núi Dài, Dài Năm Giếng, Núi Két, Núi Tượng, Núi Nước) trước khi
-                chọn nơi lưu trú.
-              </p>
-              <div className="flex flex-wrap items-center gap-2.5 pt-2">
-                <button
-                  type="button"
-                  onClick={() => setViewMode("gps")}
-                  className="ag-btn-forest px-4 py-2 text-xs inline-flex items-center gap-1.5 cursor-pointer"
-                >
-                  <MapIcon className="w-3.5 h-3.5" />
-                  <span>Quay lại Bản đồ GPS & Chỉ đường</span>
-                </button>
-                <Link
-                  href="/khu-vuc/tinh-bien"
-                  className="px-4 py-2 rounded-full bg-[#f4efeb] hover:bg-[#d4af37] text-[#1c3d31] text-xs font-semibold transition-colors"
-                >
-                  Homestay Tịnh Biên (Núi Cấm, Trà Sư) →
-                </Link>
-                <Link
-                  href="/khu-vuc/tri-ton"
-                  className="px-4 py-2 rounded-full bg-[#f4efeb] hover:bg-[#d4af37] text-[#1c3d31] text-xs font-semibold transition-colors"
-                >
-                  Homestay Tri Tôn (Hồ Tà Pạ, Núi Cô Tô) →
-                </Link>
-                <Link
-                  href="/khu-vuc/chau-doc"
-                  className="px-4 py-2 rounded-full bg-[#f4efeb] hover:bg-[#d4af37] text-[#1c3d31] text-xs font-semibold transition-colors"
-                >
-                  Homestay Châu Đốc (Núi Sam) →
-                </Link>
-              </div>
-            </div>
           </section>
         </div>
       </div>
