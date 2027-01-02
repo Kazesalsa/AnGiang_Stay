@@ -27,7 +27,7 @@ async function fetchPage<T>(path: string): Promise<T[]> {
   try {
     const res = await fetch(`${SERVER_API_BASE_URL}${path}`, {
       cache: "no-store",
-      signal: AbortSignal.timeout(2500),
+      signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) return cached ? (cached.items as T[]) : [];
     const data = (await res.json())?.data as PageResponse<T> | undefined;

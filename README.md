@@ -1,5 +1,8 @@
 # ThatSon Trails — Nền tảng TMĐT Đặt phòng Homestay & Trải nghiệm Du lịch Bản địa An Giang
 
+> 🌐 **Live Production (HTTPS):** https://thatsontrails.duckdns.org  
+> 📖 **Tài liệu triển khai SEO & IndexNow:** [docs/seo-guide.md](docs/seo-guide.md)
+
 Dự án cuối kỳ môn **Thương mại điện tử (`ECOM430984`)**.
 - **Mô hình:** O2O (Online-to-Offline) kết hợp Marketplace đa bên (B2B2C).
 - **03 Role hệ thống:** `CUSTOMER`, `HOST` *(tự vận hành Check-in/Check-out)*, `ADMIN`.

@@ -17,9 +17,9 @@ import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { FaqAccordion } from "@/components/seo/FaqAccordion";
 import { SafeImage } from "@/components/ui/SafeImage";
-import { SERVER_API_BASE_URL } from "@/lib/api";
 import { buildGoogleMapsUrl, formatVnd, jsonLd, toAbsoluteUrl } from "@/lib/format";
 import { getAttractionImage, getBlogImage, getExperienceImage, getHomestayImage } from "@/lib/media";
+import { fetchPublicApi } from "@/lib/server-fetch";
 import {
   ALL_ZONE_SEO_PROFILES,
   buildBreadcrumbJsonLd,
@@ -71,15 +71,8 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 }
 
 async function fetchJson<T>(path: string): Promise<T | null> {
-  try {
-    const res = await fetch(`${SERVER_API_BASE_URL}${path}`, {
-      next: { revalidate: 120 },
-      signal: AbortSignal.timeout(2500),
-    });
-    return res.ok ? (((await res.json())?.data as T | undefined) ?? null) : null;
-  } catch {
-    return null;
-  }
+  const res = await fetchPublicApi<T>(path, { revalidateSec: 120, timeoutMs: 8000 });
+  return res.data;
 }
 
 export default async function ZoneDestinationPage({ params }: Props) {

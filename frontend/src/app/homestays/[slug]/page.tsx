@@ -2,9 +2,10 @@ import type { Metadata } from "next";
 import { cache } from "react";
 import { notFound } from "next/navigation";
 import { HomestayDetailClient } from "@/components/homestay/HomestayDetailClient";
-import { buildQuery, SERVER_API_BASE_URL } from "@/lib/api";
+import { buildQuery } from "@/lib/api";
 import { addDays, jsonLd, toAbsoluteUrl, toIsoDate } from "@/lib/format";
 import { getHomestayAddress, getHomestayDescription, getHomestayImage } from "@/lib/media";
+import { fetchPublicApi, type PublicFetchResult } from "@/lib/server-fetch";
 import {
   buildBreadcrumbJsonLd,
   buildHomestayJsonLd,
@@ -34,38 +35,27 @@ function parseStayDates(
 }
 
 const fetchHomestay = cache(
-  async (
+  (
     slug: string,
     checkIn: string,
     checkOut: string,
     bypassCache: boolean,
-  ): Promise<HomestayDetail | null> => {
-    try {
-      const qs = buildQuery({ checkIn, checkOut });
-      const res = await fetch(
-        `${SERVER_API_BASE_URL}/api/v1/public/homestays/slug/${encodeURIComponent(slug)}${qs}`,
-        {
-          ...(bypassCache ? { cache: "no-store" } : { next: { revalidate: 60 } }),
-          signal: AbortSignal.timeout(5000),
-        },
-      );
-      return res.ok ? ((await res.json())?.data as HomestayDetail) || null : null;
-    } catch {
-      return null;
-    }
+  ): Promise<PublicFetchResult<HomestayDetail>> => {
+    const qs = buildQuery({ checkIn, checkOut });
+    return fetchPublicApi<HomestayDetail>(
+      `/api/v1/public/homestays/slug/${encodeURIComponent(slug)}${qs}`,
+      {
+        revalidateSec: bypassCache ? 0 : 120,
+        timeoutMs: 8000,
+        allowStale: !bypassCache,
+      },
+    );
   },
 );
 
-async function fetchJson<T>(path: string, revalidateSec?: number): Promise<T | null> {
-  try {
-    const res = await fetch(`${SERVER_API_BASE_URL}${path}`, {
-      ...(revalidateSec ? { next: { revalidate: revalidateSec } } : { cache: "no-store" }),
-      signal: AbortSignal.timeout(4000),
-    });
-    return res.ok ? (((await res.json())?.data as T | undefined) ?? null) : null;
-  } catch {
-    return null;
-  }
+async function fetchJson<T>(path: string, revalidateSec = 120): Promise<T | null> {
+  const res = await fetchPublicApi<T>(path, { revalidateSec, timeoutMs: 8000 });
+  return res.data;
 }
 
 export async function generateMetadata({
@@ -77,7 +67,7 @@ export async function generateMetadata({
 }): Promise<Metadata> {
   const [{ slug }, sp] = await Promise.all([params, searchParams]);
   const { checkIn, checkOut, hasExplicitDates } = parseStayDates(sp, toIsoDate(new Date()));
-  const hs = await fetchHomestay(slug, checkIn, checkOut, hasExplicitDates);
+  const { data: hs } = await fetchHomestay(slug, checkIn, checkOut, hasExplicitDates);
   if (!hs) return { title: "Không tìm thấy Homestay" };
   const prices = hs.roomTypes.map((rt) => rt.basePrice).filter((p) => Number.isFinite(p) && p > 0);
   const minPrice = prices.length ? Math.min(...prices) : Infinity;
@@ -134,8 +124,12 @@ export default async function HomestayDetailPage({
   const [{ slug }, sp] = await Promise.all([params, searchParams]);
   const todayIso = toIsoDate(new Date());
   const { checkIn, checkOut, hasExplicitDates } = parseStayDates(sp, todayIso);
-  const homestay = await fetchHomestay(slug, checkIn, checkOut, hasExplicitDates);
-  if (!homestay) notFound();
+  const hsRes = await fetchHomestay(slug, checkIn, checkOut, hasExplicitDates);
+  const homestay = hsRes.data;
+  if (!homestay) {
+    if (hsRes.notFound) notFound();
+    throw new Error(`Tạm thời không tải được Homestay "${slug}" từ máy chủ`);
+  }
 
   const zoneSeo = getZoneSeoByCode(homestay.zoneCode);
 

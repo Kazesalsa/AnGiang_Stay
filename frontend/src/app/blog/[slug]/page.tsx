@@ -6,9 +6,9 @@ import { ArrowLeft, ArrowRight, Compass, MapPin, Star, User } from "lucide-react
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { SafeImage } from "@/components/ui/SafeImage";
-import { SERVER_API_BASE_URL } from "@/lib/api";
 import { formatVnd, jsonLd, toAbsoluteUrl } from "@/lib/format";
 import { getBlogImage, getHomestayImage } from "@/lib/media";
+import { fetchPublicApi, type PublicFetchResult } from "@/lib/server-fetch";
 import {
   ALL_ZONE_SEO_PROFILES,
   buildBlogArticleJsonLd,
@@ -20,34 +20,30 @@ import { BlogHomestayLink, CampaignLinkCopy } from "./CampaignLinkCopy";
 
 type Props = { params: Promise<{ slug: string }> };
 
-const fetchBlog = cache(async (slug: string): Promise<BlogPost | null> => {
-  try {
-    const res = await fetch(
-      `${SERVER_API_BASE_URL}/api/v1/public/blogs/${encodeURIComponent(slug)}`,
-      { cache: "no-store", signal: AbortSignal.timeout(3000) },
-    );
-    return res.ok ? (((await res.json())?.data as BlogPost | undefined) ?? null) : null;
-  } catch {
-    return null;
-  }
-});
+const fetchBlog = cache(
+  (slug: string): Promise<PublicFetchResult<BlogPost>> =>
+    fetchPublicApi<BlogPost>(`/api/v1/public/blogs/${encodeURIComponent(slug)}`, {
+      revalidateSec: 120,
+      timeoutMs: 8000,
+    }),
+);
 
 async function fetchAllBlogs(): Promise<BlogPost[]> {
-  try {
-    const res = await fetch(`${SERVER_API_BASE_URL}/api/v1/public/blogs?page=0&size=12`, {
-      next: { revalidate: 120 },
-      signal: AbortSignal.timeout(2500),
-    });
-    if (!res.ok) return [];
-    const data = (await res.json())?.data as PageResponse<BlogPost> | undefined;
-    return data?.content ?? [];
-  } catch {
-    return [];
-  }
+  const res = await fetchPublicApi<PageResponse<BlogPost>>("/api/v1/public/blogs?page=0&size=20", {
+    revalidateSec: 120,
+    timeoutMs: 8000,
+  });
+  return res.data?.content ?? [];
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const post = await fetchBlog((await params).slug);
+  const slug = (await params).slug;
+  const blogRes = await fetchBlog(slug);
+  let post = blogRes.data;
+  if (!post && !blogRes.notFound) {
+    const all = await fetchAllBlogs();
+    post = all.find((b) => b.slug === slug) ?? null;
+  }
   if (!post) return { title: "Không tìm thấy bài viết" };
   const url = toAbsoluteUrl(`/blog/${post.slug}`); // canonical sạch: không gắn utm_*
   const ogImage = toAbsoluteUrl(getBlogImage(post.slug, post.title));
@@ -83,8 +79,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function BlogDetailPage({ params }: Props) {
   const slug = (await params).slug;
-  const [post, allBlogs] = await Promise.all([fetchBlog(slug), fetchAllBlogs()]);
-  if (!post) notFound();
+  const [blogRes, allBlogs] = await Promise.all([fetchBlog(slug), fetchAllBlogs()]);
+  const post =
+    blogRes.data ?? (!blogRes.notFound ? (allBlogs.find((b) => b.slug === slug) ?? null) : null);
+  if (!post) {
+    if (blogRes.notFound) notFound();
+    throw new Error(`Tạm thời không tải được bài viết "${slug}" từ máy chủ`);
+  }
 
   const relatedPosts = allBlogs.filter((b) => b.slug !== post.slug).slice(0, 3);
   const matchedZone = matchZoneForBlog(post);

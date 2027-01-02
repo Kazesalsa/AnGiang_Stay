@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
-import { SERVER_API_BASE_URL } from "@/lib/api";
 import { jsonLd, toAbsoluteUrl } from "@/lib/format";
 import { buildBreadcrumbJsonLd, buildMapAttractionsJsonLd } from "@/lib/seo";
+import { fetchPublicApi } from "@/lib/server-fetch";
 import type { Attraction, HomestaySummary, PageResponse } from "@/types/api";
 import { MapClient } from "./MapClient";
 
@@ -41,15 +41,8 @@ export const metadata: Metadata = {
 };
 
 async function fetchJson<T>(path: string): Promise<T | null> {
-  try {
-    const res = await fetch(`${SERVER_API_BASE_URL}${path}`, {
-      next: { revalidate: 120 },
-      signal: AbortSignal.timeout(2500),
-    });
-    return res.ok ? (((await res.json())?.data as T | undefined) ?? null) : null;
-  } catch {
-    return null;
-  }
+  const res = await fetchPublicApi<T>(path, { revalidateSec: 120, timeoutMs: 8000 });
+  return res.data;
 }
 
 export default async function InteractiveMapPage() {

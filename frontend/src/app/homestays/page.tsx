@@ -1,7 +1,8 @@
 import type { Metadata } from "next";
-import { buildQuery, SERVER_API_BASE_URL } from "@/lib/api";
+import { buildQuery } from "@/lib/api";
 import { addDays, jsonLd, toAbsoluteUrl, toIsoDate, ZONE_META } from "@/lib/format";
 import { ALL_AN_GIANG_BANNER, getHomestayImage } from "@/lib/media";
+import { fetchPublicApi } from "@/lib/server-fetch";
 import {
   buildBreadcrumbJsonLd,
   buildItemListJsonLd,
@@ -170,17 +171,13 @@ async function fetchInitialHomestays(
     size: 9,
   });
 
-  try {
-    const res = await fetch(`${SERVER_API_BASE_URL}/api/v1/public/homestays${qs}`, {
-      ...(isDefault ? { next: { revalidate: 120 } } : { cache: "no-store" }),
-      signal: AbortSignal.timeout(2500),
-    });
-    if (!res.ok) return { items: [], total: 0, ok: false };
-    const data = (await res.json())?.data as PageResponse<HomestaySummary> | undefined;
-    return { items: data?.content ?? [], total: data?.totalElements ?? 0, ok: true };
-  } catch {
-    return { items: [], total: 0, ok: false };
-  }
+  const res = await fetchPublicApi<PageResponse<HomestaySummary>>(`/api/v1/public/homestays${qs}`, {
+    revalidateSec: isDefault ? 120 : 0,
+    timeoutMs: 8000,
+    allowStale: isDefault,
+  });
+  if (!res.ok) return { items: [], total: 0, ok: false };
+  return { items: res.data?.content ?? [], total: res.data?.totalElements ?? 0, ok: true };
 }
 
 export default async function HomestaysPage({

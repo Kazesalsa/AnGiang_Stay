@@ -21,6 +21,18 @@ export const BRAND_ALTERNATE_NAMES = [
 export const BRAND_TAGLINE = "Đặt Phòng Homestay & Trải Nghiệm Du Lịch Bản Địa An Giang";
 export const BRAND_EMAIL = "support@thatsontrails.vn";
 export const BRAND_GITHUB_URL = "https://github.com/Kazesalsa/AnGiang_Stay";
+export const BRAND_SOCIAL_URLS = [
+  BRAND_GITHUB_URL,
+  "https://dev.to/thatsontrails",
+  "https://thatsontrails.hashnode.dev",
+  "https://hashnode.com/@thatsontrails",
+];
+export const ZONE_POSTAL_CODES: Record<ZoneCode, string> = {
+  CHAU_DOC: "881000",
+  TINH_BIEN: "882000",
+  TRI_TON: "882400",
+  LONG_XUYEN: "880000",
+};
 export const INDEXNOW_KEY = "7a9f4c2e8b1d4a6f9e3c5b7d2a8f1e4c";
 export const DEFAULT_OG_IMAGE_PATH = ALL_AN_GIANG_BANNER;
 export const DEFAULT_OG_IMAGE_SIZE = { width: 1440, height: 640 } as const;
@@ -486,7 +498,7 @@ export function buildOrganizationJsonLd() {
     alternateName: BRAND_ALTERNATE_NAMES,
     url: canonicalUrl("/"),
     email: BRAND_EMAIL,
-    sameAs: [BRAND_GITHUB_URL],
+    sameAs: BRAND_SOCIAL_URLS,
     logo: {
       "@type": "ImageObject",
       url: toAbsoluteUrl(DEFAULT_LOGO_PATH),
@@ -513,6 +525,7 @@ export function buildOrganizationJsonLd() {
       "@type": "PostalAddress",
       addressLocality: "Long Xuyên",
       addressRegion: "An Giang",
+      postalCode: "880000",
       addressCountry: "VN",
     },
     areaServed: [
@@ -643,6 +656,7 @@ export function buildHomestayJsonLd(homestay: HomestayDetail, reviews: Review[])
       streetAddress: getHomestayAddress(homestay, homestay.zoneName),
       addressLocality: zone.shortName,
       addressRegion: "An Giang",
+      postalCode: ZONE_POSTAL_CODES[homestay.zoneCode] || "880000",
       addressCountry: "VN",
     },
     geo:
@@ -721,7 +735,11 @@ export function buildBlogArticleJsonLd(post: BlogPost) {
     mainEntityOfPage: { "@type": "WebPage", "@id": url },
     datePublished: published,
     dateModified: published,
-    author: { "@type": "Person", name: post.authorName || BRAND_NAME },
+    author: {
+      "@type": "Person",
+      name: post.authorName || BRAND_NAME,
+      url: toAbsoluteUrl("/gioi-thieu"),
+    },
     publisher: {
       "@type": "Organization",
       "@id": organizationId(),

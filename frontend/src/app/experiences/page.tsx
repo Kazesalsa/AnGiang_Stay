@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
-import { buildQuery, SERVER_API_BASE_URL } from "@/lib/api";
+import { buildQuery } from "@/lib/api";
 import { jsonLd, toAbsoluteUrl, ZONE_META } from "@/lib/format";
+import { fetchPublicApi } from "@/lib/server-fetch";
 import { buildBreadcrumbJsonLd, buildExperiencesJsonLd } from "@/lib/seo";
 import type { Experience, Voucher, ZoneCode } from "@/types/api";
 import { ExperiencesClient } from "./ExperiencesClient";
@@ -68,15 +69,12 @@ export async function generateMetadata({
 }
 
 async function fetchJson<T>(path: string, isDefault = true): Promise<T | null> {
-  try {
-    const res = await fetch(`${SERVER_API_BASE_URL}${path}`, {
-      ...(isDefault ? { next: { revalidate: 120 } } : { cache: "no-store" }),
-      signal: AbortSignal.timeout(2500),
-    });
-    return res.ok ? (((await res.json())?.data as T | undefined) ?? null) : null;
-  } catch {
-    return null;
-  }
+  const res = await fetchPublicApi<T>(path, {
+    revalidateSec: isDefault ? 120 : 0,
+    timeoutMs: 8000,
+    allowStale: isDefault,
+  });
+  return res.data;
 }
 
 export default async function ExperiencesPage({
