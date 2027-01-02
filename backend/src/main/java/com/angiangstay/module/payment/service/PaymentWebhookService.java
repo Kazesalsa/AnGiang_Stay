@@ -95,6 +95,12 @@ public class PaymentWebhookService {
 
     @Transactional
     public PaymentLinkResponse createPaymentLink(CustomUserDetails u, Long bookingId) {
+        return createPaymentLink(u, bookingId, "127.0.0.1");
+    }
+
+    @Transactional
+    public PaymentLinkResponse createPaymentLink(CustomUserDetails u, Long bookingId, String clientIp) {
+        String safeIp = ClientIpResolver.sanitizeOrDefault(clientIp);
         PayOS payOS = requirePayOS();
         Booking b = findBooking(bookingId);
         ownershipChecker.assertCustomerOwnsBooking(u, b);
@@ -123,7 +129,7 @@ public class PaymentWebhookService {
                             existing.getTxId(),
                             BigDecimal.valueOf(info.getAmountPaid()),
                             false,
-                            "payos-sync"
+                            safeIp
                         );
                         Payment confirmed = paymentRepository.findById(existing.getId()).orElse(existing);
                         return toPaymentLinkResponse(confirmed, b, null);
@@ -156,6 +162,16 @@ public class PaymentWebhookService {
 
     @Transactional
     public PaymentLinkResponse syncPaymentFromPayOS(CustomUserDetails u, Long bookingId) {
+        return syncPaymentFromPayOS(u, bookingId, "127.0.0.1");
+    }
+
+    @Transactional
+    public PaymentLinkResponse syncPaymentFromPayOS(
+        CustomUserDetails u,
+        Long bookingId,
+        String clientIp
+    ) {
+        String safeIp = ClientIpResolver.sanitizeOrDefault(clientIp);
         PayOS payOS = requirePayOS();
         Booking b = findBooking(bookingId);
         ownershipChecker.assertCanAccessBooking(u, b);
@@ -187,7 +203,7 @@ public class PaymentWebhookService {
                         pending.getTxId(),
                         BigDecimal.valueOf(info.getAmountPaid()),
                         false,
-                        "payos-sync"
+                        safeIp
                     );
                     Payment confirmed = paymentRepository.findById(pending.getId()).orElse(pending);
                     return toPaymentLinkResponse(confirmed, b, null);

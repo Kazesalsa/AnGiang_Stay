@@ -20,17 +20,25 @@ public class PaymentController {
     @PostMapping("/api/v1/payments/create/{id}")
     public ApiResponse<PaymentLinkResponse> createPaymentLink(
         @AuthenticationPrincipal CustomUserDetails u,
-        @PathVariable Long id
+        @PathVariable Long id,
+        HttpServletRequest request
     ) {
-        return ApiResponse.ok("Tạo mã thanh toán PayOS thành công", service.createPaymentLink(u, id));
+        return ApiResponse.ok(
+            "Tạo mã thanh toán PayOS thành công",
+            service.createPaymentLink(u, id, ClientIpUtil.resolve(request))
+        );
     }
 
     @PostMapping("/api/v1/payments/sync/{id}")
     public ApiResponse<PaymentLinkResponse> syncPayment(
         @AuthenticationPrincipal CustomUserDetails u,
-        @PathVariable Long id
+        @PathVariable Long id,
+        HttpServletRequest request
     ) {
-        return ApiResponse.ok("Đã đồng bộ trạng thái từ PayOS", service.syncPaymentFromPayOS(u, id));
+        return ApiResponse.ok(
+            "Đã đồng bộ trạng thái từ PayOS",
+            service.syncPaymentFromPayOS(u, id, ClientIpUtil.resolve(request))
+        );
     }
 
     @PostMapping("/api/v1/webhooks/payos")

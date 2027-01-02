@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef } from "react";
 import type L from "leaflet";
+import "leaflet/dist/leaflet.css";
 import { esc, formatCompactVnd, type ZoneSummaryItem } from "./analytics-api";
 
 /** Bản đồ bong bóng 4 phân khu: kích thước theo GMV, màu theo công suất; bấm để lọc chéo. */
@@ -54,6 +55,7 @@ export function ZoneGeoMap({
 
   useEffect(() => {
     let cancelled = false;
+    let ro: ResizeObserver | null = null;
     import("leaflet").then(({ default: L }) => {
       if (cancelled || !box.current || map.current) return;
       const m = L.map(box.current, { center: [10.52, 105.16], zoom: 10, scrollWheelZoom: false });
@@ -64,9 +66,19 @@ export function ZoneGeoMap({
       map.current = m;
       layer.current = L.layerGroup().addTo(m);
       draw(L);
+      requestAnimationFrame(() => {
+        if (!cancelled) m.invalidateSize();
+      });
+      if (typeof ResizeObserver !== "undefined" && box.current) {
+        ro = new ResizeObserver(() => {
+          if (!cancelled) m.invalidateSize();
+        });
+        ro.observe(box.current);
+      }
     });
     return () => {
       cancelled = true;
+      ro?.disconnect();
       map.current?.remove();
       map.current = layer.current = null;
     };

@@ -479,14 +479,21 @@ export function AnalyticsSlot() {
         trigger: "item",
         ...TOOLTIP,
         formatter: (p: unknown) => {
-          const st = steps[idxOf(p)];
-          return st
-            ? tipHtml(st.label, [
-                `Số phiên: <b>${vi(st.uniqueSessions)}</b>`,
-                `Tỷ lệ từ bước đầu: <b>${pct(st.conversionFromTopPct)}</b>`,
-                `Tỷ lệ qua bước kế: <b>${pct(st.stepConversionPct)}</b>`,
-              ])
-            : "";
+          const idx = idxOf(p);
+          const st = steps[idx];
+          if (!st) return "";
+          const dropOff =
+            idx > 0 ? Math.max(0, Math.round((100 - safeNum(st.stepConversionPct)) * 100) / 100) : null;
+          return tipHtml(st.label, [
+            `Số phiên: <b>${vi(st.uniqueSessions)}</b>`,
+            `Tỷ lệ từ bước đầu: <b>${pct(st.conversionFromTopPct)}</b>`,
+            ...(idx > 0
+              ? [
+                  `Chuyển đổi từ bước trước: <b>${pct(st.stepConversionPct)}</b>`,
+                  `Tỷ lệ rời bỏ (Drop-off): <b style="color:#fca5a5">${pct(dropOff)}</b>`,
+                ]
+              : []),
+          ]);
         },
       },
       series: [
@@ -756,11 +763,15 @@ export function AnalyticsSlot() {
       sub: o && `Trả Chủ nhà: ${formatCompactVnd(safeNum(o.escrow.host85Total))}`,
     },
     {
-      label: "Tỷ lệ chuyển đổi",
+      label: filter.zoneCode ? "Tỷ lệ chuyển đổi (Toàn sàn)" : "Tỷ lệ chuyển đổi",
       icon: ShieldAlert,
       color: "text-amber-600",
       value: o && pct(o.funnelConversionRatePct),
-      sub: o && `${vi(o.totalSecurityAlerts)} cảnh báo vận hành`,
+      sub:
+        o &&
+        (filter.zoneCode
+          ? `Phễu toàn sàn · ${vi(o.totalSecurityAlerts)} cảnh báo`
+          : `${vi(o.totalSecurityAlerts)} cảnh báo vận hành`),
     },
   ];
   const sources = funnel?.trafficBySource ?? [],
@@ -1140,10 +1151,24 @@ export function AnalyticsSlot() {
         </div>
 
         <div className={`lg:col-span-5 ${CARD}`}>
-          <div className="flex items-center gap-2">
-            <Filter className="w-5 h-5 text-[#d4af37]" />
-            <h2 className="text-base font-bold text-[#1c3d31]">Phễu chuyển đổi đặt phòng</h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="flex items-center gap-2">
+              <Filter className="w-5 h-5 text-[#d4af37]" />
+              <h2 className="text-base font-bold text-[#1c3d31]">Phễu chuyển đổi đặt phòng</h2>
+            </div>
+            {filter.zoneCode && (
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-amber-100 text-amber-900 border border-amber-200">
+                Phạm vi: Toàn sàn
+              </span>
+            )}
           </div>
+          {filter.zoneCode && (
+            <div className="rounded-xl bg-amber-50/80 border border-amber-200/80 px-3 py-2 text-[11px] leading-relaxed text-amber-950">
+              Đang lọc phân khu{" "}
+              <b>{ZONE_LABELS[filter.zoneCode] || filter.zoneCode}</b>: Phễu hành vi vẫn hiển thị dữ
+              liệu <b>toàn sàn</b> để đảm bảo mẫu số phiên xem trang đồng nhất với các bước sau.
+            </div>
+          )}
           {funnelEmpty ? (
             <div className="h-[310px] rounded-xl bg-[#faf8f5] border border-dashed border-black/10 flex flex-col items-center justify-center gap-1.5 p-6 text-center text-xs text-[#6b7280]">
               <Filter className="w-6 h-6 text-[#9ca3af]" />
@@ -1187,9 +1212,16 @@ export function AnalyticsSlot() {
 
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         <div className={`lg:col-span-6 ${CARD}`}>
-          <h2 className="text-base font-bold text-[#1c3d31]">
-            Nguồn khách hàng (UTM) &amp; Cơ cấu dòng tiền
-          </h2>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h2 className="text-base font-bold text-[#1c3d31]">
+              Nguồn khách hàng (UTM) &amp; Cơ cấu dòng tiền
+            </h2>
+            {filter.zoneCode && (
+              <span className="px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-[#faf8f5] text-[#4b5563] border border-black/10">
+                UTM: Toàn sàn · Escrow: Theo phân khu
+              </span>
+            )}
+          </div>
           {funnel && sources.length === 0 ? (
             <div className="h-[250px] rounded-xl bg-[#faf8f5] border border-dashed border-black/10 flex items-center justify-center p-6 text-center text-xs text-[#6b7280]">
               Chưa phát sinh dữ liệu nguồn khách hàng trong khoảng thời gian đã chọn.
@@ -1368,26 +1400,47 @@ export function AnalyticsSlot() {
           <div className="pt-2 border-t border-black/5 space-y-2">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
               <div className="flex flex-wrap gap-1">
-                {(
-                  [
+                {(() => {
+                  const accListLen = security?.suspiciousAccounts?.length ?? 0;
+                  const accTotal = Number(
+                    security?.riskSummary?.find((r) => r.key === "ABNORMAL_CANCELLATION")?.value ??
+                      accListLen,
+                  );
+                  const sessListLen = security?.suspiciousSessions?.length ?? 0;
+                  const sessTotal = Number(
+                    security?.riskSummary?.find((r) => r.key === "CLICK_SPAM")?.value ??
+                      sessListLen,
+                  );
+                  const tabs = [
                     ["logs", `Nhật ký (${security?.recentLogs.length ?? 0})`],
-                    ["accounts", `Hủy nhiều (${security?.suspiciousAccounts?.length ?? 0})`],
-                    ["sessions", `Click ảo (${security?.suspiciousSessions?.length ?? 0})`],
-                  ] as const
-                ).map(([k, label]) => (
-                  <button
-                    key={k}
-                    type="button"
-                    onClick={() => setSecTableTab(k)}
-                    className={`px-2.5 py-1 rounded-lg font-semibold cursor-pointer transition-colors ${
-                      secTableTab === k
-                        ? "bg-[#1c3d31] text-white"
-                        : "bg-[#f4efeb] text-[#374151] hover:text-[#1c3d31]"
-                    }`}
-                  >
-                    {label}
-                  </button>
-                ))}
+                    [
+                      "accounts",
+                      accTotal > accListLen
+                        ? `Hủy nhiều (Top ${accListLen}/${accTotal})`
+                        : `Hủy nhiều (${accListLen})`,
+                    ],
+                    [
+                      "sessions",
+                      sessTotal > sessListLen
+                        ? `Click ảo (Top ${sessListLen}/${sessTotal})`
+                        : `Click ảo (${sessListLen})`,
+                    ],
+                  ] as const;
+                  return tabs.map(([k, label]) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setSecTableTab(k)}
+                      className={`px-2.5 py-1 rounded-lg font-semibold cursor-pointer transition-colors ${
+                        secTableTab === k
+                          ? "bg-[#1c3d31] text-white"
+                          : "bg-[#f4efeb] text-[#374151] hover:text-[#1c3d31]"
+                      }`}
+                    >
+                      {label}
+                    </button>
+                  ));
+                })()}
               </div>
               {secTableTab === "logs" && filter.securityEventType && (
                 <button
@@ -1404,7 +1457,7 @@ export function AnalyticsSlot() {
               <DataTable
                 dense
                 className="max-h-[175px] overflow-auto border border-black/10 rounded-xl"
-                rows={(security?.recentLogs ?? []).slice(0, 12)}
+                rows={security?.recentLogs ?? []}
                 empty="Chưa có bản ghi cảnh báo nào."
                 columns={[
                   {

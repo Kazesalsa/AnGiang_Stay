@@ -2,9 +2,11 @@ package com.angiangstay.module.booking.controller;
 
 import com.angiangstay.common.enums.BookingStatus;
 import com.angiangstay.common.response.*;
+import com.angiangstay.common.security.ClientIpResolver;
 import com.angiangstay.common.security.CustomUserDetails;
 import com.angiangstay.module.booking.dto.BookingDtos.*;
 import com.angiangstay.module.booking.service.BookingHoldService;
+import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
 import org.springframework.data.domain.Sort;
@@ -25,11 +27,12 @@ public class BookingController {
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<BookingResponse> createBooking(
         @AuthenticationPrincipal CustomUserDetails u,
-        @Valid @RequestBody CreateBookingRequest r
+        @Valid @RequestBody CreateBookingRequest r,
+        HttpServletRequest httpReq
     ) {
         return ApiResponse.ok(
             "Giữ chỗ thành công trong 15 phút, vui lòng thanh toán",
-            service.createBookingHold(u, r)
+            service.createBookingHold(u, r, ClientIpResolver.resolve(httpReq))
         );
     }
 
@@ -53,9 +56,13 @@ public class BookingController {
     @PostMapping("/api/v1/bookings/{id}/cancel")
     public ApiResponse<BookingResponse> cancelBooking(
         @AuthenticationPrincipal CustomUserDetails u,
-        @PathVariable Long id
+        @PathVariable Long id,
+        HttpServletRequest httpReq
     ) {
-        return ApiResponse.ok("Đã hủy đơn đặt phòng", service.cancelBooking(u, id));
+        return ApiResponse.ok(
+            "Đã hủy đơn đặt phòng",
+            service.cancelBooking(u, id, ClientIpResolver.resolve(httpReq))
+        );
     }
 
     @GetMapping("/api/v1/host/bookings")

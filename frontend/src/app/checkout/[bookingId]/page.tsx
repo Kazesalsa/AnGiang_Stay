@@ -19,7 +19,6 @@ import { BookingStatusBadge } from "@/components/ui/StatusBadge";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { formatDateVi, formatVnd, safeHttpsUrl } from "@/lib/format";
-import { trackEvent } from "@/lib/tracking";
 import type { Booking, PaymentLink } from "@/types/api";
 
 const Row = ({
@@ -73,11 +72,6 @@ export default function CheckoutPage() {
           setPayment(synced);
           if (synced.status === "PAID") {
             b = await api.bookings.detail(bookingId);
-            trackEvent("purchase", {
-              bookingId: b.id,
-              bookingCode: b.bookingCode,
-              totalAmount: b.totalAmount,
-            });
           } else {
             b = await api.bookings.detail(bookingId);
           }
@@ -91,11 +85,6 @@ export default function CheckoutPage() {
           setPayment(link);
           if (link.status === "PAID") {
             b = await api.bookings.detail(bookingId);
-            trackEvent("purchase", {
-              bookingId: b.id,
-              bookingCode: b.bookingCode,
-              totalAmount: b.totalAmount,
-            });
           }
         } catch (linkErr: unknown) {
           if (linkErr instanceof ApiError && linkErr.errorCode === "BOOKING_NOT_PAYABLE") {
@@ -151,11 +140,6 @@ export default function CheckoutPage() {
           const updated = await api.bookings.detail(bookingId);
           if (!active) return;
           setBooking(updated);
-          trackEvent("purchase", {
-            bookingId: updated.id,
-            bookingCode: updated.bookingCode,
-            totalAmount: updated.totalAmount,
-          });
         }
       } catch {
         /* tiếp tục chờ thanh toán tự động */

@@ -67,6 +67,15 @@ public class BookingHoldService {
 
     @Transactional
     public BookingResponse createBookingHold(CustomUserDetails currentUser, CreateBookingRequest req) {
+        return createBookingHold(currentUser, req, "127.0.0.1");
+    }
+
+    @Transactional
+    public BookingResponse createBookingHold(
+        CustomUserDetails currentUser,
+        CreateBookingRequest req,
+        String clientIp
+    ) {
         if (!req.checkOut().isAfter(req.checkIn())) throw new BusinessException(
             "INVALID_DATE_RANGE",
             "Ngày trả phòng phải sau ngày nhận phòng"
@@ -197,7 +206,7 @@ public class BookingHoldService {
                 "BOOKING_SPAM",
                 customer.getId(),
                 customer.getRole().name(),
-                "booking-hold",
+                ClientIpResolver.sanitizeOrDefault(clientIp),
                 "/api/v1/bookings",
                 "Tài khoản " + customer.getEmail() + " tạo từ 3 đơn giữ chỗ trở lên trong 10 phút"
             );
@@ -283,6 +292,12 @@ public class BookingHoldService {
 
     @Transactional
     public BookingResponse cancelBooking(CustomUserDetails u, Long id) {
+        return cancelBooking(u, id, "127.0.0.1");
+    }
+
+    @Transactional
+    public BookingResponse cancelBooking(CustomUserDetails u, Long id, String clientIp) {
+        String safeIp = ClientIpResolver.sanitizeOrDefault(clientIp);
         Booking b = findBooking(id);
         ownershipChecker.assertCustomerOwnsBooking(u, b);
         if (b.getStatus() == BookingStatus.PENDING_HOLD) {
@@ -307,7 +322,7 @@ public class BookingHoldService {
                     "ABNORMAL_CANCELLATION",
                     u.getId(),
                     u.getRole().name(),
-                    "booking-cancel",
+                    safeIp,
                     "/api/v1/bookings/" + b.getId() + "/cancel",
                     "Tài khoản " + b.getUser().getEmail() + " hủy từ 2 đơn trở lên trong 24 giờ"
                 );
@@ -335,7 +350,7 @@ public class BookingHoldService {
                 "ABNORMAL_CANCELLATION",
                 u.getId(),
                 u.getRole().name(),
-                "booking-cancel",
+                safeIp,
                 "/api/v1/bookings/" + b.getId() + "/cancel",
                 "Tài khoản " + b.getUser().getEmail() + " hủy từ 2 đơn trở lên trong 24 giờ"
             );

@@ -15,6 +15,8 @@ import java.time.LocalDate;
 import java.time.MonthDay;
 import java.time.temporal.ChronoUnit;
 import java.util.*;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.regex.Pattern;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -26,14 +28,18 @@ public class AnalyticsService {
 
     private static final Set<String> VALID_ZONES = Set.of("CHAU_DOC", "TINH_BIEN", "TRI_TON", "LONG_XUYEN");
     private static final Set<String> VALID_DEVICES = Set.of("DESKTOP", "MOBILE", "TABLET");
-    private static final Set<String> VALID_EVENTS = Set.of(
+    /** Chỉ chấp nhận sự kiện hành vi từ client public; booking_confirmed chỉ ghi từ luồng thanh toán phía server. */
+    private static final Set<String> VALID_CLIENT_EVENTS = Set.of(
         "page_view",
         "homestay_view",
         "select_room",
         "start_checkout",
-        "booking_confirmed",
         "voucher_copy",
         "blog_homestay_click"
+    );
+    private static final Set<String> SERVER_ONLY_CONVERSION_EVENTS = Set.of(
+        "purchase",
+        "booking_confirmed"
     );
     private static final List<String[]> FUNNEL_ORDER = List.of(
         new String[] { "page_view", "1. Xem trang" },
@@ -42,15 +48,13 @@ public class AnalyticsService {
         new String[] { "start_checkout", "4. Bắt đầu đặt phòng" },
         new String[] { "booking_confirmed", "5. Xác nhận đặt phòng" }
     );
-    private static final Map<String, String> EVENT_ALIASES = Map.of(
+    private static final Map<String, String> CLIENT_EVENT_ALIASES = Map.of(
         "product_view",
         "homestay_view",
         "add_to_cart",
         "select_room",
         "begin_checkout",
-        "start_checkout",
-        "purchase",
-        "booking_confirmed"
+        "start_checkout"
     );
     private static final Map<String, String> UTM_ALIASES = Map.of(
         "organic_google",
@@ -76,7 +80,11 @@ public class AnalyticsService {
     );
     private static final Pattern SESSION_RE = Pattern.compile("[A-Za-z0-9_.:-]{1,80}");
     private static final Pattern UTM_UNSAFE = Pattern.compile("[^A-Za-z0-9_.:-]");
+    private static final int SPAM_EVENT_THRESHOLD = 30;
+    private static final int SPAM_WINDOW_MINUTES = 5;
+    private static final long SPAM_COOLDOWN_MS = SPAM_WINDOW_MINUTES * 60_000L;
     private static final long[] ZERO = { 0, 0 };
+    private final ConcurrentHashMap<String, Long> spamAlertCooldown = new ConcurrentHashMap<>();
     private final AnalyticsRepository repo;
     private final SecurityLogService securityLogService;
 
@@ -125,7 +133,7 @@ public class AnalyticsService {
         long completed = ((Number) fin.get("completed_bookings")).longValue();
         long cancelled = ((Number) fin.get("cancelled_bookings")).longValue();
         long expired = ((Number) fin.get("expired_bookings")).longValue();
-        Map<String, long[]> funnel = repo.queryFunnelCounts(from, to, zone, utm, dev);
+        Map<String, long[]> funnel = repo.queryFunnelCounts(from, to, utm, dev);
         double funnelCr = pct(
             funnel.getOrDefault("booking_confirmed", ZERO)[1],
             funnel.getOrDefault("page_view", ZERO)[1]
@@ -228,7 +236,7 @@ public class AnalyticsService {
         String zone = normalize(zoneCode, VALID_ZONES),
             dev = normalize(deviceType, VALID_DEVICES);
         String utm = normalizeUtm(utmSource);
-        Map<String, long[]> counts = repo.queryFunnelCounts(from, to, zone, utm, dev);
+        Map<String, long[]> counts = repo.queryFunnelCounts(from, to, utm, dev);
         long top = counts.getOrDefault("page_view", ZERO)[1],
             prev = top;
         List<FunnelStepItem> steps = new ArrayList<>(FUNNEL_ORDER.size());
@@ -256,9 +264,9 @@ public class AnalyticsService {
             utm,
             dev,
             steps,
-            repo.queryTrafficBySource(from, to, zone, dev),
-            repo.queryDeviceBreakdown(from, to, zone, utm),
-            repo.queryTrafficByCampaign(from, to, zone, dev)
+            repo.queryTrafficBySource(from, to, dev),
+            repo.queryDeviceBreakdown(from, to, utm),
+            repo.queryTrafficByCampaign(from, to, dev)
         );
     }
 
@@ -290,7 +298,9 @@ public class AnalyticsService {
             .mapToLong(SecurityTypeSummary::alertCount)
             .sum();
         List<PaymentErrorDailyPoint> paymentErrorDaily = repo.queryPaymentErrorDaily(from, to);
+        long totalSuspiciousAccounts = repo.countSuspiciousAccounts(from, to);
         List<SuspiciousAccountItem> suspiciousAccounts = repo.querySuspiciousAccounts(from, to);
+        long totalSuspiciousSessions = repo.countSuspiciousSessions(from, to);
         List<SuspiciousSessionItem> suspiciousSessions = repo.querySuspiciousSessions(from, to);
 
         List<SecurityRiskIndicator> riskSummary = List.of(
@@ -311,20 +321,24 @@ public class AnalyticsService {
             new SecurityRiskIndicator(
                 "ABNORMAL_CANCELLATION",
                 "Tài khoản hủy nhiều",
-                String.valueOf(suspiciousAccounts.size()),
-                suspiciousAccounts.size() >= 3
+                String.valueOf(totalSuspiciousAccounts),
+                totalSuspiciousAccounts >= 3
                     ? "CRITICAL"
-                    : !suspiciousAccounts.isEmpty() ? "WARNING" : "NORMAL",
-                "≥ 2 đơn hủy trong kỳ"
+                    : totalSuspiciousAccounts > 0 ? "WARNING" : "NORMAL",
+                totalSuspiciousAccounts > suspiciousAccounts.size()
+                    ? "≥ 2 đơn hủy (bảng Top " + suspiciousAccounts.size() + ")"
+                    : "≥ 2 đơn hủy trong kỳ"
             ),
             new SecurityRiskIndicator(
                 "CLICK_SPAM",
                 "Nghi vấn click ảo",
-                String.valueOf(suspiciousSessions.size()),
-                suspiciousSessions.size() >= 5
+                String.valueOf(totalSuspiciousSessions),
+                totalSuspiciousSessions >= 5
                     ? "CRITICAL"
-                    : !suspiciousSessions.isEmpty() ? "WARNING" : "NORMAL",
-                "Phiên ≥ 20 sự kiện, 0 đơn"
+                    : totalSuspiciousSessions > 0 ? "WARNING" : "NORMAL",
+                totalSuspiciousSessions > suspiciousSessions.size()
+                    ? "≥ 20 sự kiện, 0 đơn (bảng Top " + suspiciousSessions.size() + ")"
+                    : "Phiên ≥ 20 sự kiện, 0 đơn"
             )
         );
 
@@ -386,8 +400,12 @@ public class AnalyticsService {
             "sessionId không hợp lệ (tối đa 80 ký tự: chữ, số, _ . : -)"
         );
         String raw = blank(req.eventName()) ? "page_view" : req.eventName().trim().toLowerCase(Locale.ROOT);
-        String eventName = EVENT_ALIASES.getOrDefault(raw, raw);
-        if (!VALID_EVENTS.contains(eventName)) throw new BusinessException(
+        if (SERVER_ONLY_CONVERSION_EVENTS.contains(raw)) throw new BusinessException(
+            "FORBIDDEN_CLIENT_CONVERSION_EVENT",
+            "Sự kiện xác nhận giao dịch (purchase/booking_confirmed) chỉ được ghi nhận từ hệ thống thanh toán phía máy chủ"
+        );
+        String eventName = CLIENT_EVENT_ALIASES.getOrDefault(raw, raw);
+        if (!VALID_CLIENT_EVENTS.contains(eventName)) throw new BusinessException(
             "INVALID_EVENT",
             "Tên sự kiện không hợp lệ"
         );
@@ -402,20 +420,6 @@ public class AnalyticsService {
             "INVALID_ID",
             "bookingId phải là số dương"
         );
-        if (
-            "booking_confirmed".equals(eventName) &&
-            req.bookingId() != null &&
-            repo.existsBookingConfirmedEvent(req.bookingId())
-        ) {
-            return new TrackingEventReceipt(
-                0L,
-                sessionId,
-                eventName,
-                sanitizeUtm(req.utmSource(), "direct").toLowerCase(Locale.ROOT),
-                device,
-                java.time.LocalDateTime.now()
-            );
-        }
         String source = sanitizeUtm(req.utmSource(), "direct").toLowerCase(Locale.ROOT);
         source = UTM_ALIASES.getOrDefault(source, source);
         TrackingEventReceipt receipt = repo.insertTrackingEvent(
@@ -428,18 +432,38 @@ public class AnalyticsService {
             device,
             false
         );
-        long recent = repo.countRecentSessionEvents(sessionId, 5);
-        if (recent == 30) {
+        long recent = repo.countRecentSessionEvents(sessionId, SPAM_WINDOW_MINUTES);
+        if (
+            recent >= SPAM_EVENT_THRESHOLD &&
+            acquireSpamCooldown(sessionId) &&
+            !repo.existsRecentBookingSpamLog(sessionId, SPAM_WINDOW_MINUTES)
+        ) {
             securityLogService.recordEvent(
                 "BOOKING_SPAM",
                 null,
                 null,
-                clientIp,
+                com.angiangstay.common.security.ClientIpResolver.sanitizeOrDefault(clientIp),
                 "/api/v1/public/tracking/events",
                 "Phiên " + sessionId + " phát sinh " + recent + " sự kiện trong 5 phút (nghi vấn click ảo)"
             );
         }
         return receipt;
+    }
+
+    private boolean acquireSpamCooldown(String sessionId) {
+        long now = System.currentTimeMillis();
+        if (spamAlertCooldown.size() > 2048) {
+            spamAlertCooldown.entrySet().removeIf(e -> now - e.getValue() >= SPAM_COOLDOWN_MS);
+        }
+        AtomicBoolean acquired = new AtomicBoolean(false);
+        spamAlertCooldown.compute(sessionId, (k, last) -> {
+            if (last == null || now - last >= SPAM_COOLDOWN_MS) {
+                acquired.set(true);
+                return now;
+            }
+            return last;
+        });
+        return acquired.get();
     }
 
     private static boolean blank(String s) {
