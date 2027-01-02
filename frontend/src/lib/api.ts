@@ -31,9 +31,12 @@ import type {
   ZoneCode,
 } from "@/types/api";
 
-// Production: cùng origin (nginx proxy /api). Dev: Spring Boot cục bộ.
+// Production: cùng origin (nginx hoặc Vercel rewrite proxy /api). Dev: Spring Boot cục bộ.
 const DEV_API = process.env.NODE_ENV === "production" ? "" : "http://localhost:8081";
-export const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL ?? DEV_API;
+export const API_BASE_URL =
+  process.env.NEXT_PUBLIC_API_PROXY === "1"
+    ? ""
+    : (process.env.NEXT_PUBLIC_API_URL ?? DEV_API);
 export const SERVER_API_BASE_URL = (
   process.env.INTERNAL_API_URL ||
   process.env.NEXT_PUBLIC_API_URL ||

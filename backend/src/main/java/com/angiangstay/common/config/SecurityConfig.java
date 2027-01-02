@@ -47,6 +47,9 @@ public class SecurityConfig {
     @Value("${app.frontend-url:http://localhost:3000}")
     private String frontendUrl;
 
+    @Value("${app.cors.extra-origins:}")
+    private String extraOrigins;
+
     @Bean
     public CorsConfigurationSource corsConfigurationSource() {
         List<String> origins = allowedOrigins();
@@ -140,10 +143,15 @@ public class SecurityConfig {
     }
 
     private List<String> allowedOrigins() {
-        return Arrays.stream(frontendUrl.split(","))
-            .map(String::trim)
-            .filter(s -> !s.isEmpty())
-            .toList();
+        List<String> list = new ArrayList<>();
+        for (String raw : List.of(frontendUrl, extraOrigins)) {
+            if (raw == null || raw.isBlank()) continue;
+            Arrays.stream(raw.split(","))
+                .map(String::trim)
+                .filter(s -> !s.isEmpty())
+                .forEach(list::add);
+        }
+        return list;
     }
 
     private OncePerRequestFilter originGuard() {
