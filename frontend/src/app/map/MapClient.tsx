@@ -7,10 +7,13 @@ import clsx from "clsx";
 import {
   AlertCircle,
   ArrowRight,
+  Compass,
   ExternalLink,
   Loader2,
   LocateFixed,
+  Map as MapIcon,
   MapPin,
+  Mountain,
   Search,
   Star,
   X,
@@ -40,6 +43,8 @@ const LeafletMap = dynamic(
 );
 
 type FilterType = "all" | "homestay" | "attraction";
+type MapViewMode = "gps" | "3d";
+const THATSON_3D_URL = "https://thatsonangiang.com/";
 const ZONE_CHIPS: [ZoneCode | "", string][] = [
   ["", "Tất cả An Giang"],
   ["CHAU_DOC", "Châu Đốc"],
@@ -68,6 +73,7 @@ export function MapClient({
 }) {
   const [homestays, setHomestays] = useState<HomestaySummary[]>(initialHomestays);
   const [attractions, setAttractions] = useState<Attraction[]>(initialAttractions);
+  const [viewMode, setViewMode] = useState<MapViewMode>("gps");
   const [zoneCode, setZoneCode] = useState<ZoneCode | "">("");
   const [filterType, setFilterType] = useState<FilterType>("all");
   const [search, setSearch] = useState("");
@@ -182,7 +188,7 @@ export function MapClient({
     return [getAttractionImage(selected.id, selected.title)];
   }, [selected, selectedHomestay]);
   const selectedImage = selectedGallery[0] || "";
-  const mapsUrl = selected ? buildGoogleMapsUrl(selected.lat, selected.lng) : "";
+  const mapsUrl = selected ? buildGoogleMapsUrl(selected.lat, selected.lng, selected.title) : "";
   const distanceFromUserKm =
     selected && userLocation
       ? haversineKm(userLocation.lat, userLocation.lng, selected.lat, selected.lng)
@@ -192,26 +198,101 @@ export function MapClient({
     setLightboxIndex(null);
   }, [selectedId]);
 
+  if (viewMode === "3d") {
+    return (
+      <div className="h-screen flex flex-col overflow-hidden bg-[#0d2019]">
+        <SiteHeader solid />
+        <section
+          aria-label="Bản đồ tương tác 3D Bảy Núi Thất Sơn An Giang"
+          className="relative flex-1 pt-20 w-full bg-[#0d2019]"
+        >
+          <iframe
+            src={THATSON_3D_URL}
+            title="Bản đồ 3D Khám phá Bảy Núi Thất Sơn — An Giang"
+            loading="lazy"
+            allow="fullscreen; accelerometer; gyroscope; autoplay"
+            allowFullScreen
+            className="w-full h-full border-0 block"
+          />
+          <div
+            role="tablist"
+            aria-label="Chế độ bản đồ"
+            className="absolute bottom-4 right-4 z-20 inline-flex items-center rounded-full bg-[#122a21]/90 backdrop-blur-md border border-white/15 p-0.5 shadow-lg text-[11px]"
+          >
+            <button
+              type="button"
+              role="tab"
+              aria-selected={false}
+              onClick={() => setViewMode("gps")}
+              className="px-2.5 py-1 rounded-full font-semibold text-white/85 hover:text-white inline-flex items-center gap-1 transition-colors cursor-pointer"
+            >
+              <MapIcon className="w-3 h-3" />
+              <span>GPS</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={true}
+              onClick={() => setViewMode("3d")}
+              className="px-2.5 py-1 rounded-full font-semibold bg-[#d4af37] text-[#122a21] inline-flex items-center gap-1 cursor-pointer"
+            >
+              <Compass className="w-3 h-3" />
+              <span>3D</span>
+            </button>
+          </div>
+        </section>
+      </div>
+    );
+  }
+
   return (
     <div className="h-screen flex flex-col overflow-hidden bg-white">
       <SiteHeader solid />
       <div className="flex-1 pt-20 flex flex-col lg:flex-row overflow-hidden">
         <aside className="w-full lg:w-[360px] shrink-0 bg-white border-r border-black/10 flex flex-col h-[42vh] lg:h-full overflow-hidden">
-          <div className="bg-[#1c3d31] text-white px-5 py-4 flex items-center justify-between gap-2">
-            <h1 className="font-serif text-lg font-bold text-[#f0d870]">Bản Đồ Du Lịch An Giang</h1>
-            <button
-              type="button"
-              onClick={handleLocateMe}
-              disabled={locating}
-              className="px-3 py-1.5 rounded-full bg-white/15 hover:bg-[#d4af37] hover:text-[#122a21] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 shrink-0"
+          <div className="bg-[#1c3d31] text-white px-5 py-3.5 space-y-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <h1 className="font-serif text-lg font-bold text-[#f0d870]">Bản Đồ Du Lịch An Giang</h1>
+              <button
+                type="button"
+                onClick={handleLocateMe}
+                disabled={locating}
+                className="px-3 py-1.5 rounded-full bg-white/15 hover:bg-[#d4af37] hover:text-[#122a21] text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-colors cursor-pointer disabled:opacity-60 shrink-0"
+              >
+                {locating ? (
+                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                ) : (
+                  <LocateFixed className="w-3.5 h-3.5" />
+                )}
+                <span>Vị trí của tôi</span>
+              </button>
+            </div>
+            <div
+              role="tablist"
+              aria-label="Chế độ bản đồ"
+              className="grid grid-cols-2 gap-1 rounded-xl bg-black/25 p-1 text-xs"
             >
-              {locating ? (
-                <Loader2 className="w-3.5 h-3.5 animate-spin" />
-              ) : (
-                <LocateFixed className="w-3.5 h-3.5" />
-              )}
-              <span>Vị trí của tôi</span>
-            </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={true}
+                onClick={() => setViewMode("gps")}
+                className="py-1.5 px-2 rounded-lg font-semibold bg-[#d4af37] text-[#122a21] inline-flex items-center justify-center gap-1.5 cursor-pointer"
+              >
+                <MapIcon className="w-3.5 h-3.5 shrink-0" />
+                <span>GPS & Chỉ đường</span>
+              </button>
+              <button
+                type="button"
+                role="tab"
+                aria-selected={false}
+                onClick={() => setViewMode("3d")}
+                className="py-1.5 px-2 rounded-lg font-semibold text-white/90 hover:bg-white/10 inline-flex items-center justify-center gap-1.5 transition-colors cursor-pointer"
+              >
+                <Mountain className="w-3.5 h-3.5 shrink-0" />
+                <span>Thất Sơn 3D</span>
+              </button>
+            </div>
           </div>
           {geoError && (
             <div

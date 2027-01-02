@@ -45,6 +45,7 @@ import { api } from "@/lib/api";
 import {
   addDays,
   buildGoogleMapsUrl,
+  findVerifiedAttractionMapsUrl,
   formatDateVi,
   formatVnd,
   toIsoDate,
@@ -257,7 +258,7 @@ export function HomestayDetailClient({
   );
   const address = getHomestayAddress(homestay, homestay.zoneName);
   const description = getHomestayDescription(homestay);
-  const googleMapsUrl = buildGoogleMapsUrl(homestay.lat, homestay.lng);
+  const googleMapsUrl = buildGoogleMapsUrl(homestay.lat, homestay.lng, homestay.name);
   const zoneName = ZONE_META[homestay.zoneCode]?.shortName || homestay.zoneName;
 
   useEffect(() => {
@@ -565,19 +566,45 @@ export function HomestayDetailClient({
                 icon={<Compass className="w-5 h-5 text-[#d4af37]" />}
               >
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                  {homestay.nearbyAttractions.map((at) => (
-                    <div
-                      key={at.id}
-                      className="p-4 rounded-xl bg-[#f4efeb]/70 border border-black/5 flex items-center justify-between gap-3"
-                    >
-                      <div className="font-semibold text-sm text-[#1c3d31]">{at.name}</div>
-                      {at.distanceKm != null && (
-                        <span className="px-2.5 py-1 rounded-full bg-white text-xs font-bold text-[#1c3d31] shrink-0 shadow-xs">
-                          ~{Number(at.distanceKm).toFixed(1)} km
-                        </span>
-                      )}
-                    </div>
-                  ))}
+                  {homestay.nearbyAttractions.map((at) => {
+                    const atMapsUrl = findVerifiedAttractionMapsUrl(at.name);
+                    const content = (
+                      <>
+                        <div className="font-semibold text-sm text-[#1c3d31] inline-flex items-center gap-1.5 min-w-0">
+                          <span className="truncate group-hover:text-[#d4af37] transition-colors">
+                            {at.name}
+                          </span>
+                          {atMapsUrl && (
+                            <ExternalLink className="w-3.5 h-3.5 text-[#1c3d31]/60 group-hover:text-[#d4af37] shrink-0 transition-colors" />
+                          )}
+                        </div>
+                        {at.distanceKm != null && (
+                          <span className="px-2.5 py-1 rounded-full bg-white text-xs font-bold text-[#1c3d31] shrink-0 shadow-xs">
+                            ~{Number(at.distanceKm).toFixed(1)} km
+                          </span>
+                        )}
+                      </>
+                    );
+                    return atMapsUrl ? (
+                      <a
+                        key={at.id}
+                        href={atMapsUrl}
+                        target="_blank"
+                        rel="noopener noreferrer"
+                        title={`Mở ${at.name} trên Google Maps`}
+                        className="group p-4 rounded-xl bg-[#f4efeb]/70 border border-black/5 hover:border-[#d4af37]/60 hover:bg-[#f4efeb] transition-colors flex items-center justify-between gap-3"
+                      >
+                        {content}
+                      </a>
+                    ) : (
+                      <div
+                        key={at.id}
+                        className="p-4 rounded-xl bg-[#f4efeb]/70 border border-black/5 flex items-center justify-between gap-3"
+                      >
+                        {content}
+                      </div>
+                    );
+                  })}
                 </div>
               </Card>
             )}

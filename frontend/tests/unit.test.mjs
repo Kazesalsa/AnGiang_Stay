@@ -438,3 +438,62 @@ test("SEO/CWV/A11y hardening: htmlLimitedBots, hydration dates, RSS in <head>, f
   assert.match(read("app/homestays/HomestaysClient.tsx"), /<h2 className="sr-only">/);
   assert.doesNotMatch(read("components/home/VoucherStrip.tsx"), /text-\[#d4af37\]/);
 });
+
+test("buildGoogleMapsUrl: 12 điểm tham quan dùng link /maps/place/ đã xác minh, 15 homestay fallback tọa độ", async () => {
+  const { buildGoogleMapsUrl, findVerifiedAttractionMapsUrl } = await import(
+    new URL("../src/lib/format.ts", import.meta.url)
+  );
+  const catalog = JSON.parse(
+    readFileSync(new URL("../../data-seed/catalog.json", import.meta.url), "utf8"),
+  );
+
+  const matchedUrls = new Set();
+  for (const [, , name, , lat, lng] of catalog.attractions) {
+    const url = buildGoogleMapsUrl(lat, lng, name);
+    assert.match(
+      url,
+      /^https:\/\/www\.google\.com\/maps\/place\//,
+      `Điểm tham quan "${name}" phải trả về URL /maps/place/ đã xác minh, nhận được: ${url}`,
+    );
+    assert.equal(findVerifiedAttractionMapsUrl(name), url);
+    matchedUrls.add(url);
+  }
+  assert.equal(matchedUrls.size, 12, "Phải có đúng 12 URL Google Maps riêng biệt cho 12 điểm tham quan");
+
+  // Khớp không phân biệt hoa thường / dấu tiếng Việt / dấu câu
+  assert.match(
+    buildGoogleMapsUrl(10.68, 105.08, "mieu ba chua xu - nui sam"),
+    /^https:\/\/www\.google\.com\/maps\/place\/Lady\+Temple/,
+  );
+  assert.match(
+    buildGoogleMapsUrl(10.58, 105.05, "RUNG TRAM TRA SU"),
+    /^https:\/\/www\.google\.com\/maps\/place\/Tra\+Su\+Cajuput\+Forest/,
+  );
+
+  // Tất cả 15 homestay và trường hợp không truyền label đều fallback về tọa độ
+  for (const hs of catalog.homestays) {
+    const expected = `https://www.google.com/maps/search/?api=1&query=${Number(hs.lat)},${Number(hs.lng)}`;
+    assert.equal(
+      buildGoogleMapsUrl(hs.lat, hs.lng, hs.name),
+      expected,
+      `Homestay "${hs.name}" không được khớp nhầm sang điểm tham quan`,
+    );
+    assert.equal(findVerifiedAttractionMapsUrl(hs.name), null);
+  }
+  assert.equal(
+    buildGoogleMapsUrl("10.678800", "105.080900"),
+    "https://www.google.com/maps/search/?api=1&query=10.6788,105.0809",
+  );
+
+  // Các caller truyền label đúng cách
+  assert.match(read("app/map/MapClient.tsx"), /buildGoogleMapsUrl\(selected\.lat,\s*selected\.lng,\s*selected\.title\)/);
+  assert.match(read("app/khu-vuc/[slug]/page.tsx"), /buildGoogleMapsUrl\(at\.lat,\s*at\.lng,\s*at\.name\)/);
+  hasAll(
+    read("components/homestay/HomestayDetailClient.tsx"),
+    [
+      "buildGoogleMapsUrl(homestay.lat, homestay.lng, homestay.name)",
+      "findVerifiedAttractionMapsUrl(at.name)",
+    ],
+    "HomestayDetailClient",
+  );
+});
