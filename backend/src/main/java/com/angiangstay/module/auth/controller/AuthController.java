@@ -38,11 +38,7 @@ public class AuthController {
         HttpServletRequest httpReq,
         HttpServletResponse res
     ) {
-        String ip = httpReq.getHeader("X-Real-IP");
-        if (ip == null || ip.isBlank()) {
-            String xff = httpReq.getHeader("X-Forwarded-For");
-            ip = xff != null && !xff.isBlank() ? xff.split(",")[0].trim() : httpReq.getRemoteAddr();
-        }
+        String ip = ClientIpResolver.resolve(httpReq);
         AuthResponse a = authService.login(req, ip);
         res.addHeader(HttpHeaders.SET_COOKIE, jwtService.buildAuthCookie(a.accessToken()).toString());
         return ApiResponse.ok("Đăng nhập thành công", a);

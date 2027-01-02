@@ -23,13 +23,10 @@ public class AnalyticsRepository {
     private static final String TE_FROM =
         """
         FROM tracking_events te
-        LEFT JOIN bookings b  ON b.id = te.booking_id
-        LEFT JOIN homestays h ON h.id = b.homestay_id
-        LEFT JOIN zones z     ON z.id = h.zone_id
+        LEFT JOIN bookings b ON b.id = te.booking_id
         WHERE te.is_demo = FALSE
           AND (b.id IS NULL OR b.is_demo = FALSE)
           AND DATE(te.event_time) BETWEEN :fromDate AND :toDate
-          AND (:zoneCode IS NULL OR z.code::TEXT = :zoneCode)
         """;
     private static final String TE_DEV = "  AND (:deviceType IS NULL OR te.device_type::TEXT = :deviceType)\n";
     private static final String TE_BUY_DEDUP =
@@ -250,10 +247,10 @@ public class AnalyticsRepository {
         );
     }
 
+    /** Phễu hành vi tính trên phạm vi toàn sàn (không lọc zoneCode để tránh mất phiên chưa có booking_id). */
     public Map<String, long[]> queryFunnelCounts(
         LocalDate from,
         LocalDate to,
-        String zone,
         String utm,
         String device
     ) {
@@ -266,7 +263,7 @@ public class AnalyticsRepository {
             " = :utmSource)\n" +
             TE_DEV +
             "GROUP BY te.event_name";
-        jdbc.query(sql, p(from, to, zone, utm, device), rs -> {
+        jdbc.query(sql, p(from, to, null, utm, device), rs -> {
             map.put(rs.getString("event_name"), new long[] {
                 rs.getLong("event_count"),
                 rs.getLong("unique_sessions"),
@@ -275,10 +272,10 @@ public class AnalyticsRepository {
         return map;
     }
 
+    /** Phân bổ nguồn UTM toàn sàn để tử số (purchases) và mẫu số (unique_sessions) đồng nhất phạm vi. */
     public List<TrafficAttributionItem> queryTrafficBySource(
         LocalDate from,
         LocalDate to,
-        String zone,
         String device
     ) {
         String teUtm = normUtm("te.utm_source");
@@ -303,12 +300,9 @@ public class AnalyticsRepository {
             "    COUNT(b.id) AS purchases,\n" +
             "    COALESCE(SUM(b.room_revenue + b.experience_revenue), 0) AS attributed_gmv\n" +
             "  FROM bookings b\n" +
-            "  JOIN homestays h ON h.id = b.homestay_id\n" +
-            "  JOIN zones z     ON z.id = h.zone_id\n" +
             "  LEFT JOIN te_buy tb ON tb.booking_id = b.id\n" +
             "  WHERE b.is_demo = FALSE AND b.status IN ('CONFIRMED', 'COMPLETED')\n" +
             "    AND DATE(b.created_at) BETWEEN :fromDate AND :toDate\n" +
-            "    AND (:zoneCode IS NULL OR z.code::TEXT = :zoneCode)\n" +
             "    AND (:deviceType IS NULL OR COALESCE(NULLIF(TRIM(b.device_type), ''), tb.device_type::TEXT) = :deviceType)\n" +
             "  GROUP BY " +
             bkUtm +
@@ -321,7 +315,7 @@ public class AnalyticsRepository {
             "FROM ev_src ev\n" +
             "FULL OUTER JOIN bk_src bk ON bk.utm_source = ev.utm_source\n" +
             "ORDER BY purchases DESC, attributed_gmv DESC, unique_sessions DESC";
-        return jdbc.query(sql, p(from, to, zone, null, device), (rs, i) -> {
+        return jdbc.query(sql, p(from, to, null, null, device), (rs, i) -> {
             long sessions = rs.getLong("unique_sessions"),
                 pv = rs.getLong("page_views"),
                 pur = rs.getLong("purchases");
@@ -336,11 +330,10 @@ public class AnalyticsRepository {
         });
     }
 
-    /** Phân rã theo utm_campaign (tách 2 CTE ev_camp / bk_camp để tránh fan-out và đếm trùng phiên). */
+    /** Phân rã theo utm_campaign toàn sàn (tách 2 CTE ev_camp / bk_camp để tránh fan-out và lệch mẫu số). */
     public List<CampaignAttributionItem> queryTrafficByCampaign(
         LocalDate from,
         LocalDate to,
-        String zone,
         String device
     ) {
         String teCamp = "COALESCE(NULLIF(TRIM(te.utm_campaign), ''), 'organic')";
@@ -364,12 +357,9 @@ public class AnalyticsRepository {
             " AS utm_campaign,\n" +
             "    COUNT(b.id) AS purchases\n" +
             "  FROM bookings b\n" +
-            "  JOIN homestays h ON h.id = b.homestay_id\n" +
-            "  JOIN zones z     ON z.id = h.zone_id\n" +
             "  LEFT JOIN te_buy tb ON tb.booking_id = b.id\n" +
             "  WHERE b.is_demo = FALSE AND b.status IN ('CONFIRMED', 'COMPLETED')\n" +
             "    AND DATE(b.created_at) BETWEEN :fromDate AND :toDate\n" +
-            "    AND (:zoneCode IS NULL OR z.code::TEXT = :zoneCode)\n" +
             "    AND (:deviceType IS NULL OR COALESCE(NULLIF(TRIM(b.device_type), ''), tb.device_type::TEXT) = :deviceType)\n" +
             "  GROUP BY " +
             bkCamp +
@@ -381,7 +371,7 @@ public class AnalyticsRepository {
             "FROM ev_camp ev\n" +
             "FULL OUTER JOIN bk_camp bk ON bk.utm_campaign = ev.utm_campaign\n" +
             "ORDER BY purchases DESC, unique_sessions DESC, page_views DESC, utm_campaign ASC";
-        return jdbc.query(sql, p(from, to, zone, null, device), (rs, i) -> {
+        return jdbc.query(sql, p(from, to, null, null, device), (rs, i) -> {
             long sessions = rs.getLong("unique_sessions"),
                 pv = rs.getLong("page_views"),
                 pur = rs.getLong("purchases");
@@ -398,7 +388,6 @@ public class AnalyticsRepository {
     public List<DeviceBreakdownItem> queryDeviceBreakdown(
         LocalDate from,
         LocalDate to,
-        String zone,
         String utm
     ) {
         String sql =
@@ -411,7 +400,7 @@ public class AnalyticsRepository {
             normUtm("te.utm_source") +
             " = :utmSource)\n" +
             "GROUP BY te.device_type ORDER BY unique_sessions DESC";
-        return jdbc.query(sql, p(from, to, zone, utm, null), (rs, i) ->
+        return jdbc.query(sql, p(from, to, null, utm, null), (rs, i) ->
             new DeviceBreakdownItem(
                 rs.getString("device_type"),
                 rs.getLong("event_count"),
@@ -496,12 +485,17 @@ public class AnalyticsRepository {
         );
     }
 
+    /** Thống nhất trục ngày giao dịch thanh toán và chỉ tính giao dịch đã chốt trạng thái (loại trừ PENDING đang giữ chỗ 15p). */
     public long[] queryPaymentErrorCounts(LocalDate from, LocalDate to) {
         Map<String, Object> row = jdbc.queryForMap(
             """
-            SELECT COUNT(*) FILTER (WHERE p.status = 'FAILED' OR p.hmac_verified = FALSE) AS failed_cnt, COUNT(*) AS total_cnt
+            SELECT COUNT(*) FILTER (WHERE p.status = 'FAILED' OR p.hmac_verified = FALSE) AS failed_cnt,
+                   COUNT(*) AS total_cnt
             FROM payments p JOIN bookings b ON b.id = p.booking_id
-            WHERE b.is_demo = FALSE AND b.check_in BETWEEN :fromDate AND :toDate """,
+            WHERE b.is_demo = FALSE
+              AND p.status IN ('PAID', 'REFUNDED', 'FAILED')
+              AND DATE(COALESCE(p.paid_at, p.webhook_timestamp, b.created_at)) BETWEEN :fromDate AND :toDate
+            """,
             p(from, to, null)
         );
         return new long[] {
@@ -518,6 +512,7 @@ public class AnalyticsRepository {
                    COUNT(*) AS total_cnt
             FROM payments p JOIN bookings b ON b.id = p.booking_id
             WHERE b.is_demo = FALSE
+              AND p.status IN ('PAID', 'REFUNDED', 'FAILED')
               AND DATE(COALESCE(p.paid_at, p.webhook_timestamp, b.created_at)) BETWEEN :fromDate AND :toDate
             GROUP BY 1 ORDER BY 1 ASC
             """,
@@ -533,6 +528,24 @@ public class AnalyticsRepository {
                 );
             }
         );
+    }
+
+    public long countSuspiciousAccounts(LocalDate from, LocalDate to) {
+        Long n = jdbc.queryForObject(
+            """
+            SELECT COUNT(*) FROM (
+                SELECT u.id
+                FROM bookings b JOIN users u ON u.id = b.user_id
+                WHERE b.is_demo = FALSE AND b.status = 'CANCELLED'
+                  AND DATE(COALESCE(b.cancelled_at, b.created_at)) BETWEEN :fromDate AND :toDate
+                GROUP BY u.id
+                HAVING COUNT(b.id) >= 2
+            ) t
+            """,
+            p(from, to, null),
+            Long.class
+        );
+        return n != null ? n : 0L;
     }
 
     public List<SuspiciousAccountItem> querySuspiciousAccounts(LocalDate from, LocalDate to) {
@@ -558,6 +571,23 @@ public class AnalyticsRepository {
                 );
             }
         );
+    }
+
+    public long countSuspiciousSessions(LocalDate from, LocalDate to) {
+        Long n = jdbc.queryForObject(
+            """
+            SELECT COUNT(*) FROM (
+                SELECT session_id
+                FROM tracking_events
+                WHERE is_demo = FALSE AND DATE(event_time) BETWEEN :fromDate AND :toDate
+                GROUP BY session_id
+                HAVING COUNT(*) >= 20 AND COUNT(*) FILTER (WHERE event_name = 'booking_confirmed') = 0
+            ) t
+            """,
+            p(from, to, null),
+            Long.class
+        );
+        return n != null ? n : 0L;
     }
 
     public List<SuspiciousSessionItem> querySuspiciousSessions(LocalDate from, LocalDate to) {
@@ -603,6 +633,25 @@ public class AnalyticsRepository {
             Long.class
         );
         return n != null ? n : 0L;
+    }
+
+    public boolean existsRecentBookingSpamLog(String sessionId, int minutes) {
+        Boolean exists = jdbc.queryForObject(
+            """
+            SELECT EXISTS (
+                SELECT 1 FROM security_logs
+                WHERE event_type = 'BOOKING_SPAM'
+                  AND target_resource = '/api/v1/public/tracking/events'
+                  AND created_at >= NOW() - (INTERVAL '1 minute' * :minutes)
+                  AND detail LIKE :prefix
+            )
+            """,
+            new MapSqlParameterSource()
+                .addValue("minutes", minutes)
+                .addValue("prefix", "Phiên " + sessionId + " %"),
+            Boolean.class
+        );
+        return Boolean.TRUE.equals(exists);
     }
 
     public boolean incrementAffiliateClick(String code) {

@@ -104,8 +104,7 @@ public class SecurityConfig {
                             uid = d.getId();
                             role = d.getRole().name();
                         }
-                        String ip = q.getHeader("X-Real-IP");
-                        if (ip == null || ip.isBlank()) ip = q.getRemoteAddr();
+                        String ip = ClientIpResolver.resolve(q);
                         securityLogService.recordEvent(
                             "UNAUTHORIZED_ACCESS",
                             uid,

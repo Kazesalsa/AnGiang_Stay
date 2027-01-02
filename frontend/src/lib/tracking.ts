@@ -15,7 +15,6 @@ export type FunnelEventType =
   | "product_view"
   | "add_to_cart"
   | "begin_checkout"
-  | "purchase"
   | "voucher_copy"
   | "blog_homestay_click";
 

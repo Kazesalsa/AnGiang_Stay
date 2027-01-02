@@ -19,7 +19,6 @@ import { BookingStatusBadge } from "@/components/ui/StatusBadge";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { formatDateVi, formatVnd, safeHttpsUrl } from "@/lib/format";
-import { trackEvent } from "@/lib/tracking";
 import type { Booking, PaymentLink } from "@/types/api";
 
 const Row = ({
@@ -108,11 +107,6 @@ export default function CheckoutPage() {
           const updated = await api.bookings.detail(bookingId);
           if (!active) return;
           setBooking(updated);
-          trackEvent("purchase", {
-            bookingId: updated.id,
-            bookingCode: updated.bookingCode,
-            totalAmount: updated.totalAmount,
-          });
         }
       } catch {
         /* tiếp tục chờ thanh toán tự động */

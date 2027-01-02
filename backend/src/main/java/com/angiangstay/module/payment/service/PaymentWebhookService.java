@@ -131,6 +131,15 @@ public class PaymentWebhookService {
 
     @Transactional
     public PaymentLinkResponse syncPaymentFromPayOS(CustomUserDetails u, Long bookingId) {
+        return syncPaymentFromPayOS(u, bookingId, "127.0.0.1");
+    }
+
+    @Transactional
+    public PaymentLinkResponse syncPaymentFromPayOS(
+        CustomUserDetails u,
+        Long bookingId,
+        String clientIp
+    ) {
         PayOS payOS = requirePayOS();
         Booking b = findBooking(bookingId);
         ownershipChecker.assertCanAccessBooking(u, b);
@@ -143,7 +152,12 @@ public class PaymentWebhookService {
             try {
                 PaymentLinkData info = payOS.getPaymentLinkInformation(Long.parseLong(latest.getTxId()));
                 if ("PAID".equalsIgnoreCase(info.getStatus())) {
-                    confirmPayment(latest.getTxId(), BigDecimal.valueOf(info.getAmountPaid()), false, "payos-sync");
+                    confirmPayment(
+                        latest.getTxId(),
+                        BigDecimal.valueOf(info.getAmountPaid()),
+                        false,
+                        ClientIpResolver.sanitizeOrDefault(clientIp)
+                    );
                     latest = paymentRepository.findById(latest.getId()).orElse(latest);
                 } else if (
                     "CANCELLED".equalsIgnoreCase(info.getStatus()) ||

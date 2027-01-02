@@ -1,6 +1,7 @@
 package com.angiangstay.module.payment.controller;
 
 import com.angiangstay.common.response.ApiResponse;
+import com.angiangstay.common.security.ClientIpResolver;
 import com.angiangstay.common.security.CustomUserDetails;
 import com.angiangstay.module.payment.service.PaymentWebhookService;
 import com.angiangstay.module.payment.service.PaymentWebhookService.PaymentLinkResponse;
@@ -27,18 +28,18 @@ public class PaymentController {
     @PostMapping("/api/v1/payments/sync/{id}")
     public ApiResponse<PaymentLinkResponse> syncPayment(
         @AuthenticationPrincipal CustomUserDetails u,
-        @PathVariable Long id
+        @PathVariable Long id,
+        HttpServletRequest request
     ) {
-        return ApiResponse.ok("Đã đồng bộ trạng thái từ PayOS", service.syncPaymentFromPayOS(u, id));
+        return ApiResponse.ok(
+            "Đã đồng bộ trạng thái từ PayOS",
+            service.syncPaymentFromPayOS(u, id, ClientIpResolver.resolve(request))
+        );
     }
 
     @PostMapping("/api/v1/webhooks/payos")
     public ApiResponse<String> payOSWebhook(@RequestBody JsonNode rawPayload, HttpServletRequest request) {
-        String ip = request.getHeader("X-Real-IP");
-        if (ip == null || ip.isBlank()) {
-            String xff = request.getHeader("X-Forwarded-For");
-            ip = xff != null && !xff.isBlank() ? xff.split(",")[0].trim() : request.getRemoteAddr();
-        }
+        String ip = ClientIpResolver.resolve(request);
         return ApiResponse.ok("Webhook PayOS đã được xử lý", service.processPayOSWebhook(rawPayload, ip));
     }
 }
