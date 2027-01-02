@@ -1,6 +1,7 @@
 package com.angiangstay.module.marketing.dto;
 
 import com.angiangstay.common.enums.*;
+import com.angiangstay.module.homestay.dto.HomestayDtos;
 import com.angiangstay.module.homestay.entity.Homestay;
 import com.angiangstay.module.marketing.entity.*;
 import jakarta.validation.constraints.*;
@@ -68,6 +69,10 @@ public interface MarketingDtos {
         @NotBlank(message = "Nội dung bài viết không được để trống")
         @Size(max = 50000, message = "Nội dung bài viết tối đa 50000 ký tự")
         String content,
+        @Size(max = 2048, message = "URL ảnh bìa tối đa 2048 ký tự")
+        @Pattern(regexp = HomestayDtos.URL_RE, message = HomestayDtos.URL_MSG)
+        String coverImageUrl,
+        Boolean isPublished,
         @Size(max = 50, message = "Tối đa 50 homestay gợi ý") List<Long> recommendedHomestayIds
     ) {}
 
@@ -77,6 +82,9 @@ public interface MarketingDtos {
         String title,
         String metaDesc,
         String content,
+        String coverImageUrl,
+        Boolean isPublished,
+        LocalDateTime updatedAt,
         String authorName,
         Integer viewCount,
         List<TaggedHomestayItem> recommendedHomestays
@@ -123,6 +131,9 @@ public interface MarketingDtos {
                 p.getTitle(),
                 p.getMetaDesc(),
                 p.getContent(),
+                p.getCoverImageUrl(),
+                Boolean.TRUE.equals(p.getIsPublished()),
+                p.getUpdatedAt(),
                 p.getAuthor().getFullName(),
                 p.getViewCount(),
                 tagged

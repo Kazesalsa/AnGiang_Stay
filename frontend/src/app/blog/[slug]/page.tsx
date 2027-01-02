@@ -3,7 +3,9 @@ import { cache } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowRight, Compass, MapPin, Star, User } from "lucide-react";
+import { BlogContentRenderer } from "@/components/blog/BlogContentRenderer";
 import { SiteFooter } from "@/components/layout/SiteFooter";
+import { safeImageUrl } from "@/components/portal/PortalKit";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { SafeImage } from "@/components/ui/SafeImage";
 import { formatVnd, jsonLd, toAbsoluteUrl } from "@/lib/format";
@@ -105,10 +107,7 @@ export default async function BlogDetailPage({ params }: Props) {
     ]),
   ];
 
-  const paragraphs = post.content
-    .split(/\n+/)
-    .map((p) => p.trim())
-    .filter(Boolean);
+  const coverSrc = safeImageUrl(post.coverImageUrl) || getBlogImage(post.slug, post.title);
 
   return (
     <>
@@ -122,7 +121,7 @@ export default async function BlogDetailPage({ params }: Props) {
       <SiteHeader />
       <section className="relative h-[44vh] min-h-[320px] flex items-end bg-[#122a21] overflow-hidden">
         <SafeImage
-          src={getBlogImage(post.slug, post.title)}
+          src={coverSrc}
           alt={post.title}
           priority
           fetchPriority="high"
@@ -162,11 +161,7 @@ export default async function BlogDetailPage({ params }: Props) {
             <p className="text-base font-medium text-[#1c3d31] bg-[#f4efeb] p-4 rounded-xl border border-[#1c3d31]/15">
               {post.metaDesc}
             </p>
-            <div className="space-y-4 text-sm sm:text-base text-[#2c2c2c] leading-relaxed">
-              {paragraphs.map((para, i) => (
-                <p key={i}>{para}</p>
-              ))}
-            </div>
+            <BlogContentRenderer content={post.content} />
           </article>
 
           {matchedZone ? (

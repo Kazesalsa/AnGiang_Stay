@@ -214,6 +214,11 @@ public class HomestayController {
         );
     }
 
+    @GetMapping("/api/v1/admin/homestays/{id}")
+    public ApiResponse<HomestayDetailResponse> adminHomestayDetail(@PathVariable Long id) {
+        return ApiResponse.ok(service.getAdminHomestayDetail(id));
+    }
+
     @PatchMapping("/api/v1/admin/homestays/{id}/approval")
     public ApiResponse<HomestaySummaryResponse> updateApproval(
         @PathVariable Long id,

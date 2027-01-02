@@ -1,27 +1,27 @@
 "use client";
 
-import React, { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import React, { Suspense, useCallback, useEffect, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import clsx from "clsx";
 import {
   BarChart3,
-  Check,
   CheckCircle2,
   ExternalLink,
+  Eye,
   Home,
   Lock,
   MapPin,
   Megaphone,
-  Search,
   Trash2,
   Unlock,
   Users,
   Wallet,
-  X,
   XCircle,
 } from "lucide-react";
+import { AdminBlogManager } from "@/components/portal/AdminBlogManager";
+import { AdminHomestayDetailModal } from "@/components/portal/AdminHomestayDetailModal";
 import { PortalShell } from "@/components/portal/PortalShell";
 
 const AnalyticsSlot = dynamic(
@@ -69,7 +69,6 @@ import type {
   ZoneCode,
 } from "@/types/api";
 
-const MAX_TAGS = 5;
 const TABS = [
   { id: "analytics", title: "Thống kê & Hiệu suất", nav: "Thống kê & Hiệu suất", icon: BarChart3 },
   { id: "homestays", title: "Duyệt Homestay", nav: "Duyệt Homestay", icon: Home },
@@ -234,6 +233,7 @@ function AdminPortalContent() {
   const [loading, setLoading] = useState(false);
   const [busy, setBusy] = useState<string | null>(null);
   const [confirmPayoutId, setConfirmPayoutId] = useState<number | null>(null);
+  const [inspectHomestayId, setInspectHomestayId] = useState<number | null>(null);
   const [voucherForm, setVoucherForm] = useState<Record<string, string>>({
     code: "",
     discountType: "PERCENT",
@@ -243,13 +243,6 @@ function AdminPortalContent() {
     validFrom: "2026-01-01",
     validTo: "2026-12-31",
   });
-  const [blogForm, setBlogForm] = useState({
-    title: "",
-    metaDesc: "",
-    content: "",
-    ids: [] as number[],
-  });
-  const [tagSearch, setTagSearch] = useState("");
 
   const loadBadges = useCallback(async () => {
     if (!isAdmin) return;
@@ -339,33 +332,6 @@ function AdminPortalContent() {
     return r.ok;
   };
 
-  const suggestedZone = useMemo(() => {
-    const text = `${blogForm.title} ${blogForm.metaDesc}`.toLowerCase();
-    return ZONE_OPTIONS.find((z) => z.keywords.some((kw) => text.includes(kw))) ?? null;
-  }, [blogForm.title, blogForm.metaDesc]);
-  const tagChoices = useMemo(() => {
-    const q = tagSearch.trim().toLowerCase();
-    const list = q
-      ? approved.filter(
-          (h) => h.name.toLowerCase().includes(q) || h.zoneName.toLowerCase().includes(q),
-        )
-      : approved;
-    return suggestedZone
-      ? [...list].sort(
-          (a, b) =>
-            Number(a.zoneCode !== suggestedZone.code) - Number(b.zoneCode !== suggestedZone.code),
-        )
-      : list;
-  }, [approved, tagSearch, suggestedZone]);
-  const toggleTag = (id: number) =>
-    setBlogForm((p) =>
-      p.ids.includes(id)
-        ? { ...p, ids: p.ids.filter((x) => x !== id) }
-        : p.ids.length >= MAX_TAGS
-          ? p
-          : { ...p, ids: [...p.ids, id] },
-    );
-
   const submitVoucher = async (e: React.FormEvent) => {
     e.preventDefault();
     const f = voucherForm;
@@ -387,29 +353,6 @@ function AdminPortalContent() {
       )
     )
       setVoucherForm((p) => ({ ...p, code: "" }));
-  };
-  const submitBlog = async (e: React.FormEvent) => {
-    e.preventDefault();
-    const n = blogForm.ids.length;
-    if (
-      await act(
-        "blog",
-        () =>
-          api.admin.createBlog({
-            title: blogForm.title.trim(),
-            metaDesc: blogForm.metaDesc.trim(),
-            content: blogForm.content.trim(),
-            recommendedHomestayIds: n > 0 ? blogForm.ids : undefined,
-          }),
-        n > 0
-          ? `Đã xuất bản bài cẩm nang mới kèm ${n} Homestay gợi ý.`
-          : "Đã xuất bản bài cẩm nang mới.",
-        "Đăng bài viết thất bại.",
-      )
-    ) {
-      setBlogForm({ title: "", metaDesc: "", content: "", ids: [] });
-      setTagSearch("");
-    }
   };
   const clear =
     (...keys: string[]) =>
@@ -655,25 +598,36 @@ function AdminPortalContent() {
                   className="p-4 sm:p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-4 hover:bg-[#faf8f5] transition-colors"
                 >
                   <div className="flex items-center gap-4 min-w-0">
-                    {safeImageUrl(h.thumbnailUrl) || getHomestayImage(h) ? (
-                      /* eslint-disable-next-line @next/next/no-img-element */
-                      <img
-                        src={safeImageUrl(h.thumbnailUrl) || getHomestayImage(h)}
-                        alt={h.name}
-                        loading="lazy"
-                        onError={handleImageFallback}
-                        className="w-16 h-16 rounded-xl object-cover shrink-0 border border-black/10"
-                      />
-                    ) : (
-                      <div className="w-16 h-16 rounded-xl shrink-0 border border-dashed border-black/15 bg-stone-100 flex items-center justify-center text-[10px] text-[#6b7280] text-center px-1">
-                        Chưa có ảnh
-                      </div>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => setInspectHomestayId(h.id)}
+                      className="shrink-0 cursor-pointer rounded-xl focus:outline-none focus:ring-2 focus:ring-[#d4af37]"
+                      aria-label={`Xem chi tiết ${h.name}`}
+                    >
+                      {safeImageUrl(h.thumbnailUrl) || getHomestayImage(h) ? (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img
+                          src={safeImageUrl(h.thumbnailUrl) || getHomestayImage(h)}
+                          alt={h.name}
+                          loading="lazy"
+                          onError={handleImageFallback}
+                          className="w-16 h-16 rounded-xl object-cover border border-black/10"
+                        />
+                      ) : (
+                        <div className="w-16 h-16 rounded-xl border border-dashed border-black/15 bg-stone-100 flex items-center justify-center text-[10px] text-[#6b7280] text-center px-1">
+                          Chưa có ảnh
+                        </div>
+                      )}
+                    </button>
                     <div className="min-w-0 space-y-1">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <span className="text-base font-bold text-[#1c3d31] truncate">
+                        <button
+                          type="button"
+                          onClick={() => setInspectHomestayId(h.id)}
+                          className="text-base font-bold text-[#1c3d31] hover:text-[#b88924] truncate cursor-pointer text-left"
+                        >
                           {h.name}
-                        </span>
+                        </button>
                         <ApprovalStatusBadge status={h.approvalStatus} />
                         {h.approvalStatus === "APPROVED" && (
                           <Link
@@ -695,6 +649,7 @@ function AdminPortalContent() {
                           Chủ nhà: <strong className="text-[#1c3d31]">{h.hostName}</strong>
                         </span>
                         <span>{h.totalActiveRooms} phòng</span>
+                        <span>{h.galleryUrls?.length || (h.thumbnailUrl ? 1 : 0)} ảnh</span>
                         {h.minBasePrice != null && h.minBasePrice > 0 && (
                           <span>
                             Từ{" "}
@@ -705,7 +660,14 @@ function AdminPortalContent() {
                       </div>
                     </div>
                   </div>
-                  <div className="flex items-center gap-2 shrink-0">
+                  <div className="flex items-center gap-2 shrink-0 flex-wrap">
+                    <button
+                      type="button"
+                      onClick={() => setInspectHomestayId(h.id)}
+                      className={`${BTN_OUTLINE} px-3.5 py-2 border-black/15 text-[#1c3d31] hover:bg-[#f4efeb]`}
+                    >
+                      <Eye className="w-3.5 h-3.5" /> Chi tiết
+                    </button>
                     {h.approvalStatus !== "APPROVED" && (
                       <button
                         type="button"
@@ -824,14 +786,9 @@ function AdminPortalContent() {
       );
     }
     if (loading) return <TableSkeleton rows={5} />;
-    const selected = blogForm.ids
-      .map((id) => approved.find((h) => h.id === id))
-      .filter((h): h is HomestaySummary => !!h);
-    const blogInput =
-      "w-full rounded-xl border border-black/15 px-3.5 py-2.5 focus:outline-none focus:border-[#1c3d31]";
     return (
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-        <div className={`lg:col-span-5 ${CARD}`}>
+        <div className={`lg:col-span-4 ${CARD}`}>
           <h2 className="text-base font-bold text-[#1c3d31]">Quản lý Mã ưu đãi</h2>
           <form onSubmit={submitVoucher} className="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
             {VOUCHER_FIELDS.map((f) => (
@@ -916,131 +873,9 @@ function AdminPortalContent() {
           </div>
         </div>
 
-        <form onSubmit={submitBlog} className={`lg:col-span-7 ${CARD}`}>
-          <h2 className="text-base font-bold text-[#1c3d31]">Đăng Bài Cẩm Nang Du Lịch</h2>
-          <Field label="Tiêu đề bài viết" className="text-xs">
-            <input
-              required
-              placeholder="VD: Kinh nghiệm đi Rừng Tràm Trà Sư mùa nước nổi..."
-              value={blogForm.title}
-              onChange={(e) => setBlogForm({ ...blogForm, title: e.target.value })}
-              className={`${blogInput} text-sm`}
-            />
-          </Field>
-          <Field label={`Mô tả tóm tắt (${blogForm.metaDesc.length}/300)`} className="text-xs">
-            <input
-              required
-              maxLength={300}
-              placeholder="Tóm tắt ngắn gọn nội dung chính của bài cẩm nang..."
-              value={blogForm.metaDesc}
-              onChange={(e) => setBlogForm({ ...blogForm, metaDesc: e.target.value })}
-              className={`${blogInput} text-xs`}
-            />
-          </Field>
-          <Field label="Nội dung chi tiết" className="text-xs">
-            <textarea
-              required
-              rows={6}
-              placeholder="Chia sẻ lịch trình, ẩm thực và kinh nghiệm khám phá An Giang..."
-              value={blogForm.content}
-              onChange={(e) => setBlogForm({ ...blogForm, content: e.target.value })}
-              className="w-full rounded-xl border border-black/15 p-3.5 text-sm focus:outline-none focus:border-[#1c3d31]"
-            />
-          </Field>
-          <div className="rounded-xl border border-black/10 bg-[#faf8f5] p-4 space-y-3">
-            <div className="flex items-center justify-between gap-2">
-              <span className="text-xs font-bold text-[#1c3d31] flex items-center gap-1.5">
-                <Home className="w-3.5 h-3.5 text-[#d4af37]" /> Gắn thẻ Homestay gợi ý trong bài
-                viết
-              </span>
-              <span className="text-xs font-semibold text-[#6b7280] tabular-nums">
-                Đã chọn {blogForm.ids.length}/{MAX_TAGS}
-              </span>
-            </div>
-            {selected.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
-                {selected.map((hs) => (
-                  <span
-                    key={hs.id}
-                    className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#1c3d31] text-[#f0d870] text-xs font-medium"
-                  >
-                    <span className="truncate max-w-[190px]">{hs.name}</span>
-                    <button
-                      type="button"
-                      onClick={() => toggleTag(hs.id)}
-                      aria-label={`Bỏ chọn ${hs.name}`}
-                      className="hover:text-white cursor-pointer"
-                    >
-                      <X className="w-3 h-3" />
-                    </button>
-                  </span>
-                ))}
-              </div>
-            )}
-            <div className="relative">
-              <Search className="w-3.5 h-3.5 text-[#6b7280] absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={tagSearch}
-                onChange={(e) => setTagSearch(e.target.value)}
-                placeholder="Tìm Homestay đã duyệt theo tên hoặc phân khu..."
-                className="w-full rounded-lg border border-black/15 bg-white pl-8 pr-3 py-1.5 text-xs focus:outline-none focus:border-[#1c3d31]"
-              />
-            </div>
-            <div className="max-h-48 overflow-y-auto divide-y divide-black/5 rounded-lg border border-black/10 bg-white">
-              {tagChoices.length === 0 ? (
-                <div className="p-4 text-center text-xs text-[#6b7280]">
-                  Không tìm thấy Homestay đã duyệt nào phù hợp.
-                </div>
-              ) : (
-                tagChoices.map((hs) => {
-                  const on = blogForm.ids.includes(hs.id);
-                  return (
-                    <button
-                      key={hs.id}
-                      type="button"
-                      onClick={() => toggleTag(hs.id)}
-                      disabled={!on && blogForm.ids.length >= MAX_TAGS}
-                      className={`w-full text-left px-3 py-2.5 flex items-center justify-between gap-2 text-xs transition-colors cursor-pointer disabled:opacity-45 disabled:cursor-not-allowed ${on ? "bg-[#1c3d31]/5" : "hover:bg-[#f4efeb]/70"}`}
-                    >
-                      <div className="min-w-0">
-                        <div className="font-semibold text-[#1c3d31] truncate flex items-center gap-1.5">
-                          <span className="truncate">{hs.name}</span>
-                          {hs.zoneCode === suggestedZone?.code && (
-                            <span className="shrink-0 px-1.5 py-0.5 rounded bg-[#d4af37]/20 text-[#8a6a0a] text-xs font-bold">
-                              Cùng khu vực
-                            </span>
-                          )}
-                        </div>
-                        <div className="text-xs text-[#6b7280] flex items-center gap-2 mt-0.5 tabular-nums">
-                          <span className="inline-flex items-center gap-0.5">
-                            <MapPin className="w-3 h-3 text-[#d4af37]" />
-                            {hs.zoneName}
-                          </span>
-                          {hs.minBasePrice != null && hs.minBasePrice > 0 && (
-                            <span>· Từ {formatVnd(hs.minBasePrice)}/đêm</span>
-                          )}
-                        </div>
-                      </div>
-                      <span
-                        className={`w-5 h-5 rounded-md border flex items-center justify-center shrink-0 ${on ? "bg-[#1c3d31] border-[#1c3d31] text-[#f0d870]" : "border-black/20 bg-white"}`}
-                      >
-                        {on && <Check className="w-3.5 h-3.5" />}
-                      </span>
-                    </button>
-                  );
-                })
-              )}
-            </div>
-          </div>
-          <button
-            type="submit"
-            disabled={busy === "blog"}
-            className="w-full ag-btn-forest py-2.5 text-xs cursor-pointer disabled:opacity-60"
-          >
-            {busy === "blog" ? "Đang xuất bản..." : "Xuất bản bài viết"}
-          </button>
-        </form>
+        <div className="lg:col-span-8">
+          <AdminBlogManager approved={approved} busy={busy} runAction={act} />
+        </div>
       </div>
     );
   };
@@ -1093,6 +928,22 @@ function AdminPortalContent() {
         loginHref="/login?redirect=/admin"
       />
       {renderBody()}
+      <AdminHomestayDetailModal
+        homestayId={inspectHomestayId}
+        busy={!!busy}
+        onClose={() => setInspectHomestayId(null)}
+        onApprove={async (id, status) => {
+          const ok = await act(
+            `hs-${id}`,
+            () => api.admin.updateApproval(id, status),
+            status === "APPROVED"
+              ? "Đã duyệt Homestay lên trang khách."
+              : "Đã từ chối hồ sơ Homestay.",
+            "Cập nhật trạng thái duyệt thất bại.",
+          );
+          if (ok) setInspectHomestayId(null);
+        }}
+      />
     </PortalShell>
   );
 }

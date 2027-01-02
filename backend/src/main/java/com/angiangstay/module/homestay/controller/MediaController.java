@@ -36,6 +36,19 @@ public class MediaController {
     )
     @ResponseStatus(HttpStatus.CREATED)
     public ApiResponse<Map<String, String>> uploadHomestayImage(@RequestPart("file") MultipartFile file) {
+        return storeImage(file, "homestays");
+    }
+
+    @PostMapping(
+        value = "/api/v1/admin/media/upload",
+        consumes = MediaType.MULTIPART_FORM_DATA_VALUE
+    )
+    @ResponseStatus(HttpStatus.CREATED)
+    public ApiResponse<Map<String, String>> uploadAdminBlogImage(@RequestPart("file") MultipartFile file) {
+        return storeImage(file, "blogs");
+    }
+
+    private ApiResponse<Map<String, String>> storeImage(MultipartFile file, String folder) {
         if (file == null || file.isEmpty()) {
             throw new BusinessException("EMPTY_FILE", "Vui lòng chọn tệp ảnh để tải lên");
         }
@@ -69,7 +82,7 @@ public class MediaController {
             );
         }
         String filename = UUID.randomUUID() + ext;
-        Path dir = Paths.get(uploadDir, "homestays").toAbsolutePath().normalize();
+        Path dir = Paths.get(uploadDir, folder).toAbsolutePath().normalize();
         Path target = dir.resolve(filename).normalize();
         if (!target.startsWith(dir)) {
             throw new BusinessException("INVALID_PATH", "Đường dẫn lưu tệp không hợp lệ");
@@ -84,7 +97,7 @@ public class MediaController {
                 "Không thể lưu ảnh trên máy chủ"
             );
         }
-        return ApiResponse.ok("Tải ảnh lên thành công", Map.of("url", "/uploads/homestays/" + filename));
+        return ApiResponse.ok("Tải ảnh lên thành công", Map.of("url", "/uploads/" + folder + "/" + filename));
     }
 
     private static boolean matchesMagicBytes(byte[] b, String ext) {

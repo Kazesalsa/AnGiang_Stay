@@ -3,6 +3,7 @@ package com.angiangstay.module.marketing.entity;
 import com.angiangstay.module.auth.entity.User;
 import com.angiangstay.module.homestay.entity.Homestay;
 import jakarta.persistence.*;
+import java.time.LocalDateTime;
 import java.util.HashSet;
 import java.util.Set;
 import lombok.*;
@@ -35,6 +36,17 @@ public class BlogPost {
 
     @Column(nullable = false, columnDefinition = "TEXT")
     private String content;
+
+    @Column(name = "cover_image_url", columnDefinition = "TEXT")
+    private String coverImageUrl;
+
+    @Builder.Default
+    @Column(name = "is_published", nullable = false)
+    private Boolean isPublished = true;
+
+    @Builder.Default
+    @Column(name = "updated_at", nullable = false)
+    private LocalDateTime updatedAt = LocalDateTime.now();
 
     @Builder.Default
     @Column(name = "view_count", nullable = false)

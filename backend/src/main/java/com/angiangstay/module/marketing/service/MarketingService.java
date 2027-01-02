@@ -90,12 +90,48 @@ public class MarketingService {
             throw new BusinessException("INVALID_KEYWORD", "Từ khóa tối đa 100 ký tự");
         }
         Page<BlogPost> page = kw.isEmpty()
-            ? blogPostRepository.findAll(pageable)
+            ? blogPostRepository.findByIsPublishedTrue(pageable)
             : blogPostRepository.searchPublicPosts(kw, pageable);
         Set<Homestay> tagged = new HashSet<>();
         page.getContent().forEach(p -> tagged.addAll(p.getRecommendedHomestays()));
         Map<Long, BigDecimal> minPrices = minPrices(tagged);
         return PageResponse.from(page.map(p -> BlogPostDetailResponse.from(p, true, minPrices)));
+    }
+
+    @Transactional(readOnly = true)
+    public PageResponse<BlogPostDetailResponse> listAdminBlogPosts(
+        String keyword,
+        Boolean published,
+        Pageable pageable
+    ) {
+        String kw = keyword == null ? "" : keyword.trim();
+        if (kw.length() > 100) {
+            throw new BusinessException("INVALID_KEYWORD", "Từ khóa tối đa 100 ký tự");
+        }
+        List<Boolean> states = published != null ? List.of(published) : List.of(Boolean.TRUE, Boolean.FALSE);
+        Page<BlogPost> page = blogPostRepository.searchAdminPosts(kw, states, pageable);
+        Set<Homestay> tagged = new HashSet<>();
+        page.getContent().forEach(p -> tagged.addAll(p.getRecommendedHomestays()));
+        Map<Long, BigDecimal> minPrices = minPrices(tagged);
+        return PageResponse.from(page.map(p -> BlogPostDetailResponse.from(p, false, minPrices)));
+    }
+
+    @Transactional(readOnly = true)
+    public BlogPostDetailResponse getAdminBlogPostById(Long id) {
+        BlogPost post = blogPostRepository
+            .findWithDetailsById(id)
+            .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy bài viết id=" + id));
+        return toResponse(post, false);
+    }
+
+    @Transactional
+    public BlogPostDetailResponse setBlogVisibility(Long id, boolean published) {
+        BlogPost post = blogPostRepository
+            .findWithDetailsById(id)
+            .orElseThrow(() -> new ResourceNotFoundException("Không tìm thấy bài viết id=" + id));
+        post.setIsPublished(published);
+        post.setUpdatedAt(now());
+        return toResponse(blogPostRepository.save(post), false);
     }
 
     @Transactional
@@ -203,6 +239,16 @@ public class MarketingService {
         );
         post.setMetaDesc(r.metaDesc().trim());
         post.setContent(r.content().trim());
+        if (r.coverImageUrl() != null) {
+            String cover = r.coverImageUrl().trim();
+            post.setCoverImageUrl(cover.isEmpty() ? null : cover);
+        }
+        if (r.isPublished() != null) {
+            post.setIsPublished(r.isPublished());
+        } else if (post.getIsPublished() == null) {
+            post.setIsPublished(true);
+        }
+        post.setUpdatedAt(now());
         if (r.recommendedHomestayIds() != null || currentSlug == null) {
             post.setRecommendedHomestays(resolveHomestays(r.recommendedHomestayIds()));
         }

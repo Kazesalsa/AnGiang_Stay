@@ -348,7 +348,6 @@ test("SEO Technical & Landing Pages: 4 khu vực, /gioi-thieu, feed.xml, manifes
       "max-image-preview",
       "application/rss+xml",
       "/feed.xml",
-      "BOT_UA_PATTERN",
       "verification",
       "/apple-touch-icon.png",
     ],

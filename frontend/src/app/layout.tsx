@@ -3,7 +3,6 @@ import { Be_Vietnam_Pro, Playfair_Display } from "next/font/google";
 import { AuthProvider } from "@/lib/auth-context";
 import { SITE_URL, toAbsoluteUrl } from "@/lib/format";
 import {
-  BOT_UA_PATTERN,
   BRAND_NAME,
   DEFAULT_OG_IMAGE_PATH,
   DEFAULT_OG_IMAGE_SIZE,
@@ -126,11 +125,6 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
           type="application/rss+xml"
           title="ThatSon Trails — Cẩm nang & Homestay An Giang (RSS)"
           href={toAbsoluteUrl("/feed.xml")}
-        />
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `(function(){try{if(location.pathname==="/"&&new URLSearchParams(location.search).get("intro")==="1"&&!navigator.webdriver&&!/(?:${BOT_UA_PATTERN})/i.test(navigator.userAgent)&&!(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches)){document.documentElement.classList.add("ag-intro-boot");setTimeout(function(){document.documentElement.classList.remove("ag-intro-boot");},4500);}}catch(e){}})();`,
-          }}
         />
       </head>
       <body
