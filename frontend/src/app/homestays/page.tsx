@@ -4,6 +4,7 @@ import { addDays, jsonLd, toAbsoluteUrl, toIsoDate, ZONE_META } from "@/lib/form
 import { ALL_AN_GIANG_BANNER, getHomestayImage } from "@/lib/media";
 import { fetchPublicApi } from "@/lib/server-fetch";
 import {
+  BRAND_NAME,
   buildBreadcrumbJsonLd,
   buildItemListJsonLd,
   DEFAULT_OG_IMAGE_SIZE,
@@ -96,6 +97,7 @@ export async function generateMetadata({
       openGraph: {
         type: "website",
         locale: "vi_VN",
+        siteName: BRAND_NAME,
         title: `${zoneSeo.title} | ThatSon Trails`,
         description: zoneSeo.description,
         url: toAbsoluteUrl(zonePath(filters.zoneCode)),
@@ -107,6 +109,12 @@ export async function generateMetadata({
             alt: zoneSeo.h1,
           },
         ],
+      },
+      twitter: {
+        card: "summary_large_image",
+        title: `${zoneSeo.title} | ThatSon Trails`,
+        description: zoneSeo.description,
+        images: [zoneImg],
       },
     };
   }
@@ -125,10 +133,11 @@ export async function generateMetadata({
       "ThatSon Trails",
     ],
     alternates: { canonical: PAGE_URL },
-    robots: hasFacetOrExtraParam ? { index: false, follow: true } : undefined,
+    ...(hasFacetOrExtraParam ? { robots: { index: false, follow: true } } : {}),
     openGraph: {
       type: "website",
       locale: "vi_VN",
+      siteName: BRAND_NAME,
       title: "Homestay Tại An Giang | ThatSon Trails",
       description:
         "Lọc nhanh homestay trống phòng theo ngày tại Châu Đốc, Tịnh Biên, Tri Tôn và Long Xuyên.",

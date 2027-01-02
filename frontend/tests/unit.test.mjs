@@ -383,3 +383,58 @@ test("SEO Technical & Landing Pages: 4 khu vực, /gioi-thieu, feed.xml, manifes
   );
   assert.match(read("components/layout/SiteHeader.tsx"), /\/gioi-thieu/);
 });
+
+test("SEO/CWV/A11y hardening: htmlLimitedBots, hydration dates, RSS in <head>, favicon.ico, 401 guard, error.tsx", () => {
+  const nextCfg = readFileSync(new URL("../next.config.ts", import.meta.url), "utf8");
+  hasAll(
+    nextCfg,
+    ["htmlLimitedBots:", "poweredByHeader: false", "minimumCacheTTL: 2592000"],
+    "next.config.ts",
+  );
+
+  // Valid multi-size public/favicon.ico
+  const icoPath = new URL("../public/favicon.ico", import.meta.url);
+  assert.ok(existsSync(icoPath), "Thiếu public/favicon.ico");
+  const icoBuf = readFileSync(icoPath);
+  assert.equal(icoBuf.readUInt16LE(0), 0, "ICO reserved header");
+  assert.equal(icoBuf.readUInt16LE(2), 1, "ICO type=1");
+  assert.ok(icoBuf.readUInt16LE(4) >= 3, "ICO cần ít nhất 3 kích thước (16/32/48)");
+
+  // RSS rendered directly in <head>, not lost by child alternates override
+  const layout = read("app/layout.tsx");
+  assert.match(layout, /<link[\s\S]*rel="alternate"[\s\S]*type="application\/rss\+xml"/);
+
+  // Conditional spread for robots so googlebot max-image-preview:large is preserved
+  for (const rel of ["app/homestays/page.tsx", "app/experiences/page.tsx"]) {
+    const s = read(rel);
+    assert.doesNotMatch(s, /robots\s*:\s*[^,\n]+\?\s*\{[^}]+\}\s*:\s*undefined/);
+    assert.match(s, /\.\.\.\([^)]+\?\s*\{\s*robots:/);
+  }
+
+  // Hydration-safe initialTodayIso propagation
+  assert.match(read("app/page.tsx"), /initialTodayIso=\{todayIso\}/);
+  assert.match(read("components/home/HomeClient.tsx"), /initialTodayIso/);
+  assert.match(read("components/homestay/HomestayDetailClient.tsx"), /initialTodayIso=\{todayIso\}/);
+  assert.match(read("components/homestay/BookingWidget.tsx"), /initialTodayIso/);
+
+  // Auth 401 guard without storing any token + bot tracking skip
+  const authCtx = read("lib/auth-context.tsx");
+  hasAll(authCtx, ["ag_has_session", "/account", "/host", "/admin", "/checkout", "/payment"], "auth-context");
+  assert.doesNotMatch(authCtx, /accessToken.*localStorage|localStorage.*accessToken/);
+  hasAll(read("lib/tracking.ts"), ["navigator.webdriver", "BOT_UA_PATTERN"], "tracking bot guard");
+
+  // Leaflet CSS moved out of globals.css into LeafletMap.tsx
+  assert.doesNotMatch(read("app/globals.css"), /leaflet\/dist\/leaflet\.css/);
+  assert.match(read("components/map/LeafletMap.tsx"), /leaflet\/dist\/leaflet\.css/);
+  assert.match(read("components/map/LeafletMap.tsx"), /role="region"/);
+
+  // ISO-8601 +07:00 helper, RSS address helper, Vietnamese error boundary
+  assert.match(read("lib/seo.ts"), /export function toVnIsoDateTime/);
+  assert.match(read("app/feed.xml/route.ts"), /getHomestayAddress/);
+  hasAll(read("app/error.tsx"), ['"use client"', "reset()"], "app/error.tsx");
+
+  // Accessibility fixes
+  assert.match(read("components/homestay/HomestayDetailClient.tsx"), /role="img"/);
+  assert.match(read("app/homestays/HomestaysClient.tsx"), /<h2 className="sr-only">/);
+  assert.doesNotMatch(read("components/home/VoucherStrip.tsx"), /text-\[#d4af37\]/);
+});

@@ -38,7 +38,7 @@ export function VoucherStrip({
   return (
     <section className="bg-white rounded-3xl p-6 sm:p-8 border border-[#1c3d31]/10 shadow-sm">
       <div className="flex items-center gap-2 mb-5">
-        <Tag className="w-5 h-5 text-[#d4af37]" />
+        <Tag className="w-5 h-5 text-[#7c5e08]" aria-hidden="true" />
         <Heading className="font-serif text-2xl font-bold text-[#1c3d31]">{title}</Heading>
       </div>
       <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -49,11 +49,11 @@ export function VoucherStrip({
           >
             <div>
               <div className="font-mono font-bold text-base text-[#1c3d31]">{v.code}</div>
-              <div className="text-xs font-semibold text-[#d4af37] mt-0.5">
+              <div className="text-xs font-semibold text-[#7c5e08] mt-0.5">
                 Giảm{" "}
                 {v.discountType === "PERCENT" ? `${v.discountValue}%` : formatVnd(v.discountValue)}
               </div>
-              <div className="text-xs text-[#6b7280] mt-0.5">Đơn từ {formatVnd(v.minOrder)}</div>
+              <div className="text-xs text-[#4b5563] mt-0.5">Đơn từ {formatVnd(v.minOrder)}</div>
             </div>
             <CopyButton
               text={v.code}

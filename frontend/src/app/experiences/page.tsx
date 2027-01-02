@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { buildQuery } from "@/lib/api";
 import { jsonLd, toAbsoluteUrl, ZONE_META } from "@/lib/format";
 import { fetchPublicApi } from "@/lib/server-fetch";
-import { buildBreadcrumbJsonLd, buildExperiencesJsonLd } from "@/lib/seo";
+import { BRAND_NAME, buildBreadcrumbJsonLd, buildExperiencesJsonLd } from "@/lib/seo";
 import type { Experience, Voucher, ZoneCode } from "@/types/api";
 import { ExperiencesClient } from "./ExperiencesClient";
 
@@ -48,10 +48,11 @@ export async function generateMetadata({
       "ThatSon Trails trải nghiệm bản địa",
     ],
     alternates: { canonical: PAGE_URL },
-    robots: isFiltered ? { index: false, follow: true } : undefined,
+    ...(isFiltered ? { robots: { index: false, follow: true } } : {}),
     openGraph: {
       type: "website",
       locale: "vi_VN",
+      siteName: BRAND_NAME,
       title: "Trải Nghiệm Du Lịch Bản Địa An Giang | ThatSon Trails",
       description:
         "Đặt kèm tour trải nghiệm cùng người bản địa tại Châu Đốc, Tịnh Biên, Tri Tôn và Long Xuyên.",

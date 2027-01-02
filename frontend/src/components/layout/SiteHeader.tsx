@@ -64,7 +64,7 @@ export function SiteHeader({ solid = false }: { solid?: boolean }) {
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-20 flex items-center justify-between gap-4">
         <Link href="/" aria-label="ThatSon Trails Trang chủ" className="shrink-0">
-          <BrandLogo variant={scrolled ? "dark" : "light"} layout="horizontal" />
+          <BrandLogo variant={scrolled ? "dark" : "light"} layout="horizontal" eager />
         </Link>
 
         <nav className="hidden lg:flex items-center gap-6" aria-label="Điều hướng chính">
@@ -112,10 +112,11 @@ export function SiteHeader({ solid = false }: { solid?: boolean }) {
                 type="button"
                 onClick={handleLogout}
                 title="Đăng xuất"
+                aria-label="Đăng xuất"
                 className={clsx(
                   "p-2 rounded-full transition-colors cursor-pointer",
                   tone(
-                    "text-[#6b7280] hover:bg-[#f4efeb] hover:text-[#1c3d31]",
+                    "text-[#4b5563] hover:bg-[#f4efeb] hover:text-[#1c3d31]",
                     "text-white/80 hover:bg-white/15 hover:text-white",
                   ),
                 )}

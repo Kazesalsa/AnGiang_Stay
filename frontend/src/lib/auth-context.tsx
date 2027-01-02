@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useCallback, useContext, useEffect, useState } from "react";
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from "react";
 import { usePathname } from "next/navigation";
 import { api, setStoredToken } from "@/lib/api";
 import { captureUtm, trackEvent } from "@/lib/tracking";
@@ -16,17 +16,51 @@ interface AuthContextValue {
   logout: () => Promise<void>;
 }
 
+const SESSION_HINT_KEY = "ag_has_session";
+const AUTH_ROUTE_PREFIXES = ["/account", "/host", "/admin", "/checkout", "/payment"];
+
+function isAuthRoute(pathname: string | null): boolean {
+  if (!pathname) return false;
+  return AUTH_ROUTE_PREFIXES.some(
+    (prefix) => pathname === prefix || pathname.startsWith(`${prefix}/`),
+  );
+}
+
+function readSessionHint(): boolean {
+  if (typeof window === "undefined") return false;
+  try {
+    return window.localStorage.getItem(SESSION_HINT_KEY) === "1";
+  } catch {
+    return false;
+  }
+}
+
+function writeSessionHint(active: boolean): void {
+  if (typeof window === "undefined") return;
+  try {
+    if (active) window.localStorage.setItem(SESSION_HINT_KEY, "1");
+    else window.localStorage.removeItem(SESSION_HINT_KEY);
+  } catch {
+    /* chế độ riêng tư / đầy bộ nhớ */
+  }
+}
+
 const AuthContext = createContext<AuthContextValue | null>(null);
 
 export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [loading, setLoading] = useState(true);
+  const checkedServerRef = useRef(false);
   const pathname = usePathname();
 
   const refreshUser = useCallback(async () => {
+    checkedServerRef.current = true;
     try {
-      setUser(await api.auth.me());
+      const me = await api.auth.me();
+      writeSessionHint(true);
+      setUser(me);
     } catch {
+      writeSessionHint(false);
       setUser(null);
     } finally {
       setLoading(false);
@@ -34,12 +68,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    refreshUser();
-  }, [refreshUser]);
+    if (checkedServerRef.current) return;
+    if (readSessionHint() || isAuthRoute(pathname)) {
+      setLoading(true);
+      void refreshUser();
+    } else {
+      setLoading(false);
+    }
+  }, [pathname, refreshUser]);
+
   useEffect(() => {
     if (!pathname) return;
     captureUtm();
-    trackEvent("page_view", { pathname, search: typeof window !== "undefined" ? window.location.search : "" });
+    trackEvent("page_view", {
+      pathname,
+      search: typeof window !== "undefined" ? window.location.search : "",
+    });
   }, [pathname]);
 
   useEffect(() => {
@@ -55,8 +99,11 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   const start = useCallback((res: Awaited<ReturnType<typeof api.auth.login>>) => {
+    checkedServerRef.current = true;
+    writeSessionHint(true);
     setStoredToken(res.accessToken);
     setUser(res.user);
+    setLoading(false);
     return res.user;
   }, []);
 
@@ -74,13 +121,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     } catch {
       /* vẫn xóa phiên cục bộ */
     } finally {
+      checkedServerRef.current = true;
+      writeSessionHint(false);
       setStoredToken(null);
       setUser(null);
+      setLoading(false);
     }
   }, []);
 
+  const effectiveLoading = loading || (!checkedServerRef.current && !user && isAuthRoute(pathname));
+
   return (
-    <AuthContext.Provider value={{ user, loading, refreshUser, login, register, logout }}>
+    <AuthContext.Provider
+      value={{ user, loading: effectiveLoading, refreshUser, login, register, logout }}
+    >
       {children}
     </AuthContext.Provider>
   );

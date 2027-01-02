@@ -7,9 +7,11 @@ import { addDays, jsonLd, toAbsoluteUrl, toIsoDate } from "@/lib/format";
 import { getHomestayAddress, getHomestayDescription, getHomestayImage } from "@/lib/media";
 import { fetchPublicApi, type PublicFetchResult } from "@/lib/server-fetch";
 import {
+  BRAND_NAME,
   buildBreadcrumbJsonLd,
   buildHomestayJsonLd,
   buildHomestayTitle,
+  getKnownImageSize,
   getZoneSeoByCode,
   matchBlogsForZone,
   truncateMetaDesc,
@@ -76,7 +78,9 @@ export async function generateMetadata({
     ? `${minPrice.toLocaleString("vi-VN")} ₫/đêm`
     : "ưu đãi";
   const url = toAbsoluteUrl(`/homestays/${hs.slug}`);
-  const ogImage = toAbsoluteUrl(getHomestayImage(hs));
+  const rawImage = getHomestayImage(hs);
+  const ogImage = toAbsoluteUrl(rawImage);
+  const ogImageSize = getKnownImageSize(rawImage);
   const zoneSeo = getZoneSeoByCode(hs.zoneCode);
   const description = truncateMetaDesc(
     getHomestayDescription(hs) ||
@@ -100,10 +104,11 @@ export async function generateMetadata({
     openGraph: {
       type: "website",
       locale: "vi_VN",
+      siteName: BRAND_NAME,
       title: `${hs.name} | ThatSon Trails`,
       description: ogDesc,
       url,
-      images: [{ url: ogImage, alt: hs.name }],
+      images: [{ url: ogImage, ...(ogImageSize ?? {}), alt: hs.name }],
     },
     twitter: {
       card: "summary_large_image",

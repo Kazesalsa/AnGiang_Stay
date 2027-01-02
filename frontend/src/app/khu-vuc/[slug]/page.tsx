@@ -22,6 +22,7 @@ import { getAttractionImage, getBlogImage, getExperienceImage, getHomestayImage 
 import { fetchPublicApi } from "@/lib/server-fetch";
 import {
   ALL_ZONE_SEO_PROFILES,
+  BRAND_NAME,
   buildBreadcrumbJsonLd,
   buildDestinationJsonLd,
   buildFaqJsonLd,
@@ -49,6 +50,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     openGraph: {
       type: "website",
       locale: "vi_VN",
+      siteName: BRAND_NAME,
       title: `${profile.title} | ThatSon Trails`,
       description: profile.description,
       url,
@@ -138,16 +140,18 @@ export default async function ZoneDestinationPage({ params }: Props) {
         />
         <div className="absolute inset-0 bg-gradient-to-t from-[#122a21] via-[#122a21]/65 to-black/35" />
         <div className="relative z-10 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full text-white space-y-4">
-          <nav aria-label="Breadcrumb" className="text-xs text-white/80 flex items-center gap-2 flex-wrap">
-            <Link href="/" className="hover:text-[#f0d870]">
+          <nav aria-label="Breadcrumb" className="text-xs text-white/85 flex items-center gap-1.5 flex-wrap">
+            <Link href="/" className="inline-flex items-center min-h-[28px] py-1 px-1 hover:text-[#f0d870]">
               Trang chủ
             </Link>
-            <span>/</span>
-            <Link href="/homestays" className="hover:text-[#f0d870]">
+            <span aria-hidden="true">/</span>
+            <Link href="/homestays" className="inline-flex items-center min-h-[28px] py-1 px-1 hover:text-[#f0d870]">
               Homestay An Giang
             </Link>
-            <span>/</span>
-            <span className="text-[#f0d870] font-semibold">{profile.shortName}</span>
+            <span aria-hidden="true">/</span>
+            <span className="inline-flex items-center min-h-[28px] py-1 px-1 text-[#f0d870] font-semibold">
+              {profile.shortName}
+            </span>
           </nav>
 
           <h1 className="font-serif text-3xl sm:text-5xl font-bold text-white max-w-4xl leading-tight">
@@ -205,50 +209,42 @@ export default async function ZoneDestinationPage({ params }: Props) {
                 Thông Tin Nhanh {profile.shortName}
               </h2>
               <dl className="space-y-3.5 text-sm">
-                <div className="flex items-start gap-2.5">
-                  <Calendar className="w-4 h-4 text-[#d4af37] shrink-0 mt-1" />
-                  <div>
-                    <dt className="text-xs font-bold uppercase tracking-wider text-[#6b7280]">
-                      Thời điểm đẹp nhất
-                    </dt>
-                    <dd className="text-[#2c2c2c] mt-0.5">{profile.bestTime}</dd>
-                  </div>
+                <div>
+                  <dt className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#4b5563]">
+                    <Calendar className="w-4 h-4 text-[#7c5e08] shrink-0" aria-hidden="true" />
+                    <span>Thời điểm đẹp nhất</span>
+                  </dt>
+                  <dd className="text-[#2c2c2c] mt-1 pl-6">{profile.bestTime}</dd>
                 </div>
-                <div className="flex items-start gap-2.5">
-                  <Wallet className="w-4 h-4 text-[#d4af37] shrink-0 mt-1" />
-                  <div>
-                    <dt className="text-xs font-bold uppercase tracking-wider text-[#6b7280]">
-                      Giá phòng tham khảo
-                    </dt>
-                    <dd className="font-semibold text-[#1c3d31] mt-0.5">{profile.typicalPrice}</dd>
-                  </div>
+                <div>
+                  <dt className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#4b5563]">
+                    <Wallet className="w-4 h-4 text-[#7c5e08] shrink-0" aria-hidden="true" />
+                    <span>Giá phòng tham khảo</span>
+                  </dt>
+                  <dd className="font-semibold text-[#1c3d31] mt-1 pl-6">{profile.typicalPrice}</dd>
                 </div>
-                <div className="flex items-start gap-2.5">
-                  <Users className="w-4 h-4 text-[#d4af37] shrink-0 mt-1" />
-                  <div>
-                    <dt className="text-xs font-bold uppercase tracking-wider text-[#6b7280]">
-                      Phù hợp cho
-                    </dt>
-                    <dd className="text-[#2c2c2c] mt-0.5">{profile.idealFor}</dd>
-                  </div>
+                <div>
+                  <dt className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#4b5563]">
+                    <Users className="w-4 h-4 text-[#7c5e08] shrink-0" aria-hidden="true" />
+                    <span>Phù hợp cho</span>
+                  </dt>
+                  <dd className="text-[#2c2c2c] mt-1 pl-6">{profile.idealFor}</dd>
                 </div>
-                <div className="flex items-start gap-2.5 pt-2 border-t border-black/5">
-                  <Utensils className="w-4 h-4 text-[#d4af37] shrink-0 mt-1" />
-                  <div>
-                    <dt className="text-xs font-bold uppercase tracking-wider text-[#6b7280]">
-                      Đặc sản nên thử
-                    </dt>
-                    <dd className="flex flex-wrap gap-1.5 mt-1.5">
-                      {profile.localSpecialties.map((dish) => (
-                        <span
-                          key={dish}
-                          className="px-2.5 py-1 rounded-full bg-[#f4efeb] text-xs font-medium text-[#1c3d31]"
-                        >
-                          {dish}
-                        </span>
-                      ))}
-                    </dd>
-                  </div>
+                <div className="pt-2 border-t border-black/5">
+                  <dt className="flex items-center gap-2 text-xs font-bold uppercase tracking-wider text-[#4b5563]">
+                    <Utensils className="w-4 h-4 text-[#7c5e08] shrink-0" aria-hidden="true" />
+                    <span>Đặc sản nên thử</span>
+                  </dt>
+                  <dd className="flex flex-wrap gap-1.5 mt-1.5 pl-6">
+                    {profile.localSpecialties.map((dish) => (
+                      <span
+                        key={dish}
+                        className="px-2.5 py-1 rounded-full bg-[#f4efeb] text-xs font-medium text-[#1c3d31]"
+                      >
+                        {dish}
+                      </span>
+                    ))}
+                  </dd>
                 </div>
               </dl>
             </aside>
@@ -261,7 +257,7 @@ export default async function ZoneDestinationPage({ params }: Props) {
                 <h2 className="font-serif text-2xl sm:text-3xl font-bold text-[#1c3d31]">
                   Homestay Chọn Lọc Tại {profile.shortName} ({homestays.length})
                 </h2>
-                <p className="text-sm text-[#6b7280] mt-1">
+                <p className="text-sm text-[#4b5563] mt-1">
                   Đặt phòng trực tiếp với lịch trống cập nhật real-time và thanh toán PayOS VietQR.
                 </p>
               </div>
@@ -281,7 +277,7 @@ export default async function ZoneDestinationPage({ params }: Props) {
               </div>
             ) : (
               <div className="bg-white rounded-2xl p-8 border border-black/5 text-center space-y-3">
-                <p className="text-sm text-[#6b7280]">
+                <p className="text-sm text-[#4b5563]">
                   Xem đầy đủ danh sách homestay trống phòng theo ngày tại {profile.name}.
                 </p>
                 <Link
@@ -326,7 +322,7 @@ export default async function ZoneDestinationPage({ params }: Props) {
                     <div className="p-5 flex-1 flex flex-col justify-between gap-3">
                       <h3 className="font-serif text-lg font-bold text-[#1c3d31]">{at.name}</h3>
                       <div className="flex items-center justify-between text-xs pt-2 border-t border-black/5">
-                        <span className="text-[#6b7280]">{profile.shortName}, An Giang</span>
+                        <span className="text-[#4b5563]">{profile.shortName}, An Giang</span>
                         <a
                           href={buildGoogleMapsUrl(at.lat, at.lng)}
                           target="_blank"
@@ -373,11 +369,11 @@ export default async function ZoneDestinationPage({ params }: Props) {
                       <h3 className="font-serif text-lg font-bold text-[#1c3d31] mb-1">
                         {exp.name}
                       </h3>
-                      <p className="text-xs text-[#6b7280] mb-4">Đối tác: {exp.partnerName}</p>
+                      <p className="text-xs text-[#4b5563] mb-4">Đối tác: {exp.partnerName}</p>
                       <div className="mt-auto pt-3 border-t border-black/5 flex items-center justify-between gap-2">
                         <span className="font-bold text-[#1c3d31]">
                           {formatVnd(exp.price)}
-                          <span className="text-xs font-normal text-[#6b7280]"> / khách</span>
+                          <span className="text-xs font-normal text-[#4b5563]"> / khách</span>
                         </span>
                         <Link
                           href={`/homestays?zoneCode=${profile.code}`}
@@ -427,7 +423,7 @@ export default async function ZoneDestinationPage({ params }: Props) {
                           {post.title}
                         </h3>
                       </Link>
-                      <p className="text-sm text-[#6b7280] line-clamp-3 mb-4">{post.metaDesc}</p>
+                      <p className="text-sm text-[#4b5563] line-clamp-3 mb-4">{post.metaDesc}</p>
                       <Link
                         href={`/blog/${post.slug}`}
                         className="mt-auto inline-flex items-center gap-1.5 text-xs font-semibold text-[#1c3d31] hover:text-[#d4af37]"
@@ -471,7 +467,7 @@ export default async function ZoneDestinationPage({ params }: Props) {
                     <h3 className="font-serif text-base font-bold text-[#1c3d31] group-hover:text-[#d4af37] transition-colors">
                       {z.name}
                     </h3>
-                    <p className="text-xs text-[#6b7280] mt-1 line-clamp-2">{z.typicalPrice}</p>
+                    <p className="text-xs text-[#4b5563] mt-1 line-clamp-2">{z.typicalPrice}</p>
                   </div>
                   <ArrowRight className="w-4 h-4 text-[#1c3d31] shrink-0" />
                 </Link>

@@ -54,7 +54,7 @@ export function DateFieldVi({
           onClick={openPicker}
           className={clsx(
             "flex items-center gap-1 text-xs font-bold uppercase tracking-wider cursor-pointer",
-            hero ? "text-[#6b7280]" : "text-[#1c3d31] mb-1",
+            hero ? "text-[#4b5563]" : "text-[#1c3d31] mb-1",
           )}
         >
           <Calendar className="w-3.5 h-3.5 text-[#1c3d31]" />
@@ -76,12 +76,12 @@ export function DateFieldVi({
           className={clsx(
             hero ? "text-sm font-semibold" : "truncate font-medium",
             "select-none",
-            formatted ? "text-[#1c3d31]" : "text-[#6b7280]",
+            formatted ? "text-[#1c3d31]" : "text-[#4b5563]",
           )}
         >
           {formatted || placeholder}
         </span>
-        {!hero && <Calendar className="w-3.5 h-3.5 text-[#6b7280] shrink-0 ml-2" />}
+        {!hero && <Calendar className="w-3.5 h-3.5 text-[#4b5563] shrink-0 ml-2" aria-hidden="true" />}
         <input
           ref={inputRef}
           id={id}

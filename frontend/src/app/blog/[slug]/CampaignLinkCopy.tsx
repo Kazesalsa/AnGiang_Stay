@@ -24,7 +24,7 @@ export function CampaignLinkCopy({ slug }: { slug: string }) {
       <h2 className="font-serif text-lg font-bold text-[#1c3d31]">Link chiến dịch</h2>
       <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
         {KEYS.map((k) => (
-          <label key={k} className="text-xs font-semibold text-[#6b7280] space-y-1">
+          <label key={k} className="text-xs font-semibold text-[#4b5563] space-y-1">
             utm_{k}
             <input
               value={utm[k]}
@@ -33,7 +33,7 @@ export function CampaignLinkCopy({ slug }: { slug: string }) {
             />
           </label>
         ))}
-        <label className="text-xs font-semibold text-[#6b7280] space-y-1">
+        <label className="text-xs font-semibold text-[#4b5563] space-y-1">
           ref (Affiliate)
           <input
             placeholder="VD: KOL_ANGIANG"

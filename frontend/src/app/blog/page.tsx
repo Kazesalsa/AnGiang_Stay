@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 import { jsonLd, toAbsoluteUrl } from "@/lib/format";
 import { getBlogImage } from "@/lib/media";
-import { buildBreadcrumbJsonLd, buildItemListJsonLd } from "@/lib/seo";
+import { BRAND_NAME, buildBreadcrumbJsonLd, buildItemListJsonLd } from "@/lib/seo";
 import { fetchPublicApi } from "@/lib/server-fetch";
 import type { BlogPost, PageResponse } from "@/types/api";
 import { BlogListClient } from "./BlogListClient";
@@ -28,6 +28,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "vi_VN",
+    siteName: BRAND_NAME,
     title: "Cẩm Nang Du Lịch An Giang | ThatSon Trails",
     description:
       "Tổng hợp bài viết kinh nghiệm du lịch Châu Đốc, Tịnh Biên, Tri Tôn và Long Xuyên.",

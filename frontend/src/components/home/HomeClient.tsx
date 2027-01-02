@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -17,7 +17,6 @@ import {
   X,
   ZoomIn,
 } from "lucide-react";
-import { ThatSonIntroOverlay } from "@/components/home/ThatSonIntroOverlay";
 import { VoucherStrip } from "@/components/home/VoucherStrip";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
@@ -27,6 +26,11 @@ import { FaqAccordion } from "@/components/seo/FaqAccordion";
 import { DateFieldVi } from "@/components/ui/DateFieldVi";
 import { Reveal } from "@/components/ui/Reveal";
 import { SafeImage } from "@/components/ui/SafeImage";
+
+const ThatSonIntroOverlay = dynamic(
+  () => import("@/components/home/ThatSonIntroOverlay").then((m) => m.ThatSonIntroOverlay),
+  { ssr: false },
+);
 
 const LeafletMap = dynamic(
   () => import("@/components/map/LeafletMap").then((m) => m.LeafletMap),
@@ -66,7 +70,7 @@ const WRAP = "max-w-7xl mx-auto px-4 sm:px-6 lg:px-8";
 const H2 = "font-serif text-3xl sm:text-4xl font-bold text-[#1c3d31]";
 const CTA =
   "inline-flex items-center gap-1.5 text-sm font-semibold text-[#1c3d31] hover:text-[#d4af37] transition-colors";
-const LBL = "flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-[#6b7280]";
+const LBL = "flex items-center gap-1 text-xs font-bold uppercase tracking-wider text-[#4b5563]";
 const FIELD =
   "w-full bg-transparent text-sm font-semibold text-[#1c3d31] mt-0.5 focus:outline-none";
 const GOLD_HOVER =
@@ -146,9 +150,9 @@ const SearchCell = ({
   </div>
 );
 
-function HeroSearch() {
+function HeroSearch({ initialTodayIso }: { initialTodayIso?: string }) {
   const router = useRouter();
-  const todayIso = useMemo(() => toIsoDate(new Date()), []);
+  const [todayIso] = useState(() => initialTodayIso || toIsoDate(new Date()));
   const defIn = useMemo(() => addDays(todayIso, 1), [todayIso]);
   const defOut = useMemo(() => addDays(todayIso, 3), [todayIso]);
   const [zoneCode, setZoneCode] = useState("");
@@ -263,12 +267,14 @@ function HeroSearch() {
   );
 }
 
-function Hero() {
+function Hero({ initialTodayIso }: { initialTodayIso?: string }) {
   const [slideIdx, setSlideIdx] = useState(0);
+  const [extraSlidesMounted, setExtraSlidesMounted] = useState(false);
   const [textVisible, setTextVisible] = useState(true);
   const total = HERO_SLIDES.length;
   const changeSlide = useCallback(
     (to: (cur: number) => number, delayMs: number) => {
+      setExtraSlidesMounted(true);
       setTextVisible(false);
       setTimeout(() => {
         setSlideIdx((cur) => (to(cur) + total) % total);
@@ -279,30 +285,36 @@ function Hero() {
   );
 
   useEffect(() => {
-    const timer = setInterval(() => changeSlide((cur) => cur + 1, 220), 6000);
-    return () => clearInterval(timer);
+    const idleTimer = window.setTimeout(() => setExtraSlidesMounted(true), 2500);
+    const timer = window.setInterval(() => changeSlide((cur) => cur + 1, 220), 6000);
+    return () => {
+      window.clearTimeout(idleTimer);
+      window.clearInterval(timer);
+    };
   }, [changeSlide]);
 
   const slide = HERO_SLIDES[slideIdx];
   return (
     <section className="relative min-h-[86vh] flex flex-col justify-center overflow-hidden bg-[#122a21] pt-24 pb-14">
-      {HERO_SLIDES.map((s, idx) => (
-        <div
-          key={s.titleGold}
-          aria-hidden={idx !== slideIdx}
-          className={`absolute inset-0 transition-opacity duration-1000 ease-in-out ${idx === slideIdx ? "opacity-100" : "opacity-0"}`}
-        >
-          <Photo
-            src={s.image}
-            alt={s.titleGold}
-            lazy={idx !== 0}
-            priority={idx === 0}
-            sizes="100vw"
-            className="object-cover scale-[1.02]"
-          />
-          <div className="absolute inset-0 bg-gradient-to-b from-[#0d1f18]/65 via-[#122a21]/38 to-[#122a21]/82" />
-        </div>
-      ))}
+      {HERO_SLIDES.map((s, idx) =>
+        idx === 0 || extraSlidesMounted ? (
+          <div
+            key={s.titleGold}
+            aria-hidden={idx !== slideIdx}
+            className={`absolute inset-0 transition-opacity duration-1000 ease-in-out ${idx === slideIdx ? "opacity-100" : "opacity-0"}`}
+          >
+            <Photo
+              src={s.image}
+              alt={s.titleGold}
+              lazy={idx !== 0}
+              priority={idx === 0}
+              sizes="100vw"
+              className="object-cover scale-[1.02]"
+            />
+            <div className="absolute inset-0 bg-gradient-to-b from-[#0d1f18]/65 via-[#122a21]/38 to-[#122a21]/82" />
+          </div>
+        ) : null,
+      )}
       <div className={`relative z-10 ${WRAP} w-full text-center`}>
         <div
           className={`transition-all duration-400 ease-out ${textVisible ? "opacity-100 translate-y-0" : "opacity-0 translate-y-3"}`}
@@ -315,16 +327,20 @@ function Hero() {
             {slide.subtitle}
           </p>
         </div>
-        <HeroSearch />
-        <div className="mt-8 flex items-center justify-center gap-2">
+        <HeroSearch initialTodayIso={initialTodayIso} />
+        <div className="mt-8 flex items-center justify-center gap-1">
           {HERO_SLIDES.map((_, idx) => (
             <button
               key={idx}
               type="button"
               aria-label={`Slide ${idx + 1}`}
               onClick={() => changeSlide(() => idx, 180)}
-              className={`h-2 rounded-full transition-all duration-300 cursor-pointer ${idx === slideIdx ? "w-7 bg-[#d4af37]" : "w-2 bg-white/40 hover:bg-white/70"}`}
-            />
+              className="min-w-[28px] min-h-[28px] inline-flex items-center justify-center cursor-pointer group/dot"
+            >
+              <span
+                className={`block h-2 rounded-full transition-all duration-300 ${idx === slideIdx ? "w-7 bg-[#d4af37]" : "w-2 bg-white/40 group-hover/dot:bg-white/70"}`}
+              />
+            </button>
           ))}
           {(
             [
@@ -387,13 +403,14 @@ function Filmstrip() {
                 key={`${f.location}-${i}`}
                 type="button"
                 onClick={() => setOpenIdx(i % total)}
-                aria-label={`Xem ảnh lớn: ${f.location} (${f.zoneLabel})`}
+                aria-label={`${f.location} ${f.zoneLabel} — Xem ảnh lớn`}
                 className="group relative w-64 sm:w-72 shrink-0 bg-[#1f1712] p-2 rounded-lg border border-[#3d2e24] hover:border-[#f0d870]/70 transition-all text-left cursor-pointer focus:outline-none focus:ring-2 focus:ring-[#f0d870]"
               >
                 <div className="relative h-40 sm:h-44 rounded overflow-hidden bg-black">
                   <Photo
                     src={f.src}
                     alt={f.alt}
+                    sizes="288px"
                     className="w-full h-full object-cover group-hover:scale-105 transition-transform duration-500"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-black/75 via-black/10 to-transparent" />
@@ -491,7 +508,13 @@ export interface HomeInitialData {
   blogs: BlogPost[];
 }
 
-export function HomeClient({ initialData }: { initialData?: HomeInitialData }) {
+export function HomeClient({
+  initialData,
+  initialTodayIso,
+}: {
+  initialData?: HomeInitialData;
+  initialTodayIso?: string;
+}) {
   const { user } = useAuth();
   const [homestays, setHomestays] = useState<HomestaySummary[]>(initialData?.homestays ?? []);
   const [attractions, setAttractions] = useState<Attraction[]>(initialData?.attractions ?? []);
@@ -499,13 +522,17 @@ export function HomeClient({ initialData }: { initialData?: HomeInitialData }) {
   const [vouchers, setVouchers] = useState<Voucher[]>(initialData?.vouchers ?? []);
   const [blogs, setBlogs] = useState<BlogPost[]>(initialData?.blogs ?? []);
   const [showIntro, setShowIntro] = useState(false);
+  const [mapMounted, setMapMounted] = useState(false);
+  const mapSentinelRef = useRef<HTMLDivElement | null>(null);
   const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
 
   useIsoLayoutEffect(() => {
     const clearBoot = () => document.documentElement.classList.remove("ag-intro-boot");
     try {
-      // Không chặn LCP trên thiết bị bật giảm chuyển động, công cụ tìm kiếm hoặc trình duyệt đo Lighthouse
+      // Chỉ bật intro khi có ?intro=1 (không chặn LCP cho CrUX, Chrome DevTools Lighthouse hay bot)
+      const wantsIntro = new URLSearchParams(window.location.search).get("intro") === "1";
       if (
+        !wantsIntro ||
         window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
         navigator.webdriver ||
         new RegExp(BOT_UA_PATTERN, "i").test(navigator.userAgent)
@@ -513,11 +540,6 @@ export function HomeClient({ initialData }: { initialData?: HomeInitialData }) {
         clearBoot();
         return;
       }
-      if (window.sessionStorage.getItem("thatson_intro_seen_v1")) {
-        clearBoot();
-        return;
-      }
-      window.sessionStorage.setItem("thatson_intro_seen_v1", "1");
       setShowIntro(true);
       const raf = window.requestAnimationFrame(clearBoot);
       return () => {
@@ -528,6 +550,26 @@ export function HomeClient({ initialData }: { initialData?: HomeInitialData }) {
       clearBoot();
     }
   }, []);
+
+  useEffect(() => {
+    if (mapMounted) return;
+    const node = mapSentinelRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") {
+      setMapMounted(true);
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setMapMounted(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: "300px" },
+    );
+    io.observe(node);
+    return () => io.disconnect();
+  }, [mapMounted]);
 
   useEffect(() => {
     if (
@@ -591,14 +633,14 @@ export function HomeClient({ initialData }: { initialData?: HomeInitialData }) {
 
   return (
     <>
-      <ThatSonIntroOverlay open={showIntro} onFinish={() => setShowIntro(false)} />
+      {showIntro && <ThatSonIntroOverlay open={showIntro} onFinish={() => setShowIntro(false)} />}
       <SiteHeader />
-      <Hero />
+      <Hero initialTodayIso={initialTodayIso} />
 
       <Band tone="bg-white">
         <Reveal className="text-center max-w-2xl mx-auto mb-12">
           <h2 className={H2}>04 Phân Khu Du Lịch An Giang</h2>
-          <p className="mt-3 text-sm sm:text-base text-[#6b7280]">
+          <p className="mt-3 text-sm sm:text-base text-[#4b5563]">
             Từ hành hương Núi Sam, rừng tràm Trà Sư đến cánh đồng thốt nốt Tri Tôn và chợ nổi Long
             Xuyên.
           </p>
@@ -615,6 +657,7 @@ export function HomeClient({ initialData }: { initialData?: HomeInitialData }) {
                   <Photo
                     src={ZONE_IMAGES[code]}
                     alt={meta.label}
+                    sizes="(max-width: 640px) 100vw, (max-width: 1024px) 50vw, 25vw"
                     className="w-full h-full object-cover transition-transform duration-500 ease-out group-hover:scale-105"
                   />
                   <div className="absolute inset-0 bg-gradient-to-t from-[#122a21]/90 via-[#122a21]/25 to-transparent" />
@@ -667,8 +710,17 @@ export function HomeClient({ initialData }: { initialData?: HomeInitialData }) {
             </Link>
           </div>
         </Reveal>
-        <div className="rounded-2xl overflow-hidden border-2 border-white/15 shadow-2xl">
-          <LeafletMap markers={mapMarkers} className="w-full h-[420px]" />
+        <div
+          ref={mapSentinelRef}
+          className="rounded-2xl overflow-hidden border-2 border-white/15 shadow-2xl"
+        >
+          {mapMounted ? (
+            <LeafletMap markers={mapMarkers} className="w-full h-[420px]" />
+          ) : (
+            <div className="w-full h-[420px] bg-[#122a21] flex items-center justify-center text-sm text-white/80">
+              Bản đồ GPS An Giang sẽ tự động hiển thị khi cuộn tới...
+            </div>
+          )}
         </div>
       </Band>
 
@@ -705,7 +757,7 @@ export function HomeClient({ initialData }: { initialData?: HomeInitialData }) {
                         <div className="mt-auto pt-3 border-t border-black/5 flex items-center justify-between">
                           <span className="font-bold text-[#1c3d31]">
                             {formatVnd(exp.price)}
-                            <span className="text-xs font-normal text-[#6b7280]"> / khách</span>
+                            <span className="text-xs font-normal text-[#4b5563]"> / khách</span>
                           </span>
                           <Link
                             href={`/homestays?zoneCode=${exp.zoneCode}`}
@@ -748,7 +800,7 @@ export function HomeClient({ initialData }: { initialData?: HomeInitialData }) {
                         {post.title}
                       </h3>
                     </Link>
-                    <p className="text-sm text-[#6b7280] line-clamp-3 mb-4 leading-relaxed">
+                    <p className="text-sm text-[#4b5563] line-clamp-3 mb-4 leading-relaxed">
                       {post.metaDesc}
                     </p>
                     <Link href={`/blog/${post.slug}`} className={`mt-auto ${CTA}`}>

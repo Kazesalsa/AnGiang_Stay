@@ -234,9 +234,10 @@ export function MapClient({
           )}
           <div className="p-4 space-y-3 border-b border-black/5">
             <div className="relative">
-              <Search className="w-4 h-4 text-[#6b7280] absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-[#4b5563] absolute left-3.5 top-1/2 -translate-y-1/2" aria-hidden="true" />
               <input
                 type="text"
+                aria-label="Tìm homestay hoặc điểm tham quan trên bản đồ"
                 placeholder="Tìm homestay, Miếu Bà, Trà Sư..."
                 value={search}
                 onChange={(e) => setSearch(e.target.value)}
@@ -273,14 +274,14 @@ export function MapClient({
                     "px-2.5 py-1 rounded-full text-xs font-semibold transition-colors cursor-pointer",
                     zoneCode === code
                       ? "bg-[#d4af37] text-[#122a21]"
-                      : "bg-[#f4efeb] text-[#6b7280] hover:text-[#1c3d31]",
+                      : "bg-[#f4efeb] text-[#4b5563] hover:text-[#1c3d31]",
                   )}
                 >
                   {label}
                 </button>
               ))}
             </div>
-            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#6b7280] pt-1">
+            <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[#4b5563] pt-1">
               {LEGEND.map(([color, text]) => (
                 <span key={text} className="inline-flex items-center gap-1.5">
                   <span className={`w-3 h-3 rounded-full inline-block ${color}`} />
@@ -326,13 +327,13 @@ export function MapClient({
                         {m.title}
                       </span>
                       {m.rating ? (
-                        <span className="inline-flex items-center gap-0.5 text-xs font-bold text-[#d4af37] shrink-0">
-                          <Star className="w-3 h-3 fill-[#d4af37]" />
+                        <span className="inline-flex items-center gap-0.5 text-xs font-bold text-[#7c5e08] shrink-0">
+                          <Star className="w-3 h-3 fill-[#d4af37] text-[#d4af37]" aria-hidden="true" />
                           {m.rating.toFixed(1)}
                         </span>
                       ) : null}
                     </div>
-                    <div className="text-xs text-[#6b7280] truncate">{m.subtitle}</div>
+                    <div className="text-xs text-[#4b5563] truncate">{m.subtitle}</div>
                     {m.priceText && (
                       <div className="text-xs font-bold text-[#1c3d31] mt-1">{m.priceText}</div>
                     )}
@@ -385,7 +386,7 @@ export function MapClient({
               selected && "hidden sm:block",
             )}
           >
-            <span className="text-[#d4af37] font-bold">{markers.length}</span> địa điểm trên bản đồ
+            <span className="text-[#7c5e08] font-bold">{markers.length}</span> địa điểm trên bản đồ
           </div>
           {selected && (
             <div className="absolute inset-x-3 bottom-3 sm:left-auto sm:right-5 sm:bottom-6 z-[400] sm:w-[330px] max-h-[48vh] overflow-y-auto bg-white rounded-2xl shadow-2xl border border-black/10">
@@ -429,8 +430,8 @@ export function MapClient({
                 </span>
               </div>
               <div className="p-4 space-y-2">
-                <h3 className="font-serif text-base font-bold text-[#1c3d31]">{selected.title}</h3>
-                <p className="text-xs text-[#6b7280] flex items-center gap-1">
+                <h2 className="font-serif text-base font-bold text-[#1c3d31]">{selected.title}</h2>
+                <p className="text-xs text-[#4b5563] flex items-center gap-1">
                   <MapPin className="w-3.5 h-3.5 text-[#1c3d31] shrink-0" />
                   <span>{selected.subtitle}</span>
                 </p>

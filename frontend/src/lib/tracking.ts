@@ -1,6 +1,14 @@
 "use client";
 
 import { API_BASE_URL } from "@/lib/api";
+import { BOT_UA_PATTERN } from "@/lib/seo";
+
+const BOT_UA_RE = new RegExp(`(?:${BOT_UA_PATTERN})`, "i");
+
+function isAutomatedClient(): boolean {
+  if (typeof navigator === "undefined") return false;
+  return Boolean(navigator.webdriver) || BOT_UA_RE.test(navigator.userAgent || "");
+}
 
 export type FunnelEventType =
   | "page_view"
@@ -60,7 +68,7 @@ function sessionId(): string {
 }
 
 function recordAffiliateClickOnce(code: string) {
-  if (typeof window === "undefined" || !code) return;
+  if (typeof window === "undefined" || !code || isAutomatedClient()) return;
   const key = `ag_aff_clicked_${code.toUpperCase()}`;
   if (store("session", key)) return;
   store("session", key, "1");
@@ -148,7 +156,7 @@ export function getBookingAttribution() {
 }
 
 export function trackEvent(eventType: FunnelEventType, metadata?: Record<string, unknown>) {
-  if (typeof window === "undefined") return null;
+  if (typeof window === "undefined" || isAutomatedClient()) return null;
   const utm = captureUtm();
   const rawBookingId = metadata?.bookingId ?? metadata?.booking_id;
   const bookingId =

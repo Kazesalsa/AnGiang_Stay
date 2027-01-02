@@ -60,9 +60,8 @@ export const toIsoDate = (d: Date): string =>
 
 export function addDays(isoDate: string, days: number): string {
   const [y, m, d] = isoDate.split("-").map(Number);
-  const dt = new Date(y, m - 1, d);
-  dt.setDate(dt.getDate() + days);
-  return toIsoDate(dt);
+  const dt = new Date(Date.UTC(y, m - 1, d + days));
+  return `${dt.getUTCFullYear()}-${String(dt.getUTCMonth() + 1).padStart(2, "0")}-${String(dt.getUTCDate()).padStart(2, "0")}`;
 }
 
 /** Sao chép vào clipboard (Clipboard API → fallback textarea + execCommand). Trả về false nếu cả hai thất bại. */

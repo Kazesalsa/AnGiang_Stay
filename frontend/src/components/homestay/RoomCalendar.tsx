@@ -24,6 +24,7 @@ const LEGEND = [
 export function RoomCalendar({
   roomId,
   roomLabel,
+  Heading = "h3",
   checkIn,
   checkOut,
   onSelectDate,
@@ -35,6 +36,7 @@ export function RoomCalendar({
 }: {
   roomId: number | null;
   roomLabel?: string;
+  Heading?: "h2" | "h3" | "h4";
   checkIn?: string;
   checkOut?: string;
   onSelectDate?: (isoDate: string) => void;
@@ -68,17 +70,17 @@ export function RoomCalendar({
 
   if (!roomId)
     return (
-      <div className="p-5 rounded-2xl bg-[#f4efeb] text-sm text-[#6b7280]">Chưa chọn phòng.</div>
+      <div className="p-5 rounded-2xl bg-[#f4efeb] text-sm text-[#4b5563]">Chưa chọn phòng.</div>
     );
 
   return (
     <div className="bg-white rounded-2xl border border-black/5 p-5 shadow-sm">
       <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
         <div className="flex items-center gap-2">
-          <CalendarDays className="w-5 h-5 text-[#1c3d31]" />
-          <h4 className="font-serif text-base font-bold text-[#1c3d31]">
+          <CalendarDays className="w-5 h-5 text-[#1c3d31]" aria-hidden="true" />
+          <Heading className="font-serif text-base font-bold text-[#1c3d31]">
             Lịch phòng {roomLabel || `#${roomId}`}
-          </h4>
+          </Heading>
         </div>
         <button
           type="button"
@@ -99,7 +101,7 @@ export function RoomCalendar({
         ))}
       </div>
       {days.length === 0 ? (
-        <p className="text-sm text-[#6b7280] py-4 text-center">Chưa tải được lịch phòng.</p>
+        <p className="text-sm text-[#4b5563] py-4 text-center">Chưa tải được lịch phòng.</p>
       ) : (
         <div className="grid grid-cols-4 sm:grid-cols-7 gap-2">
           {days.map((day) => {

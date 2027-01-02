@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { HomeClient, type HomeInitialData } from "@/components/home/HomeClient";
-import { jsonLd, toAbsoluteUrl } from "@/lib/format";
+import { jsonLd, toAbsoluteUrl, toIsoDate } from "@/lib/format";
 import { getHomestayImage } from "@/lib/media";
 import { fetchPublicApi } from "@/lib/server-fetch";
 import {
@@ -24,6 +24,7 @@ async function fetchJson<T>(path: string): Promise<T | null> {
 }
 
 export default async function HomePage() {
+  const todayIso = toIsoDate(new Date());
   const [homestaysRes, attractionsRes, experiencesRes, vouchersRes, blogsRes] = await Promise.all([
     fetchJson<{ content: HomestaySummary[] }>("/api/v1/public/homestays?page=0&size=6"),
     fetchJson<Attraction[]>("/api/v1/public/attractions"),
@@ -67,7 +68,7 @@ export default async function HomePage() {
           dangerouslySetInnerHTML={{ __html: jsonLd(data) }}
         />
       ))}
-      <HomeClient initialData={initialData} />
+      <HomeClient initialData={initialData} initialTodayIso={todayIso} />
     </>
   );
 }

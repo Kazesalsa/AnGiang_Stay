@@ -60,22 +60,13 @@ export const metadata: Metadata = {
   category: "travel",
   icons: {
     icon: [
+      { url: "/favicon.ico", sizes: "any" },
       { url: "/icon.svg", type: "image/svg+xml" },
       { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
       { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
     ],
-    shortcut: "/icon.svg",
+    shortcut: "/favicon.ico",
     apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
-  },
-  alternates: {
-    types: {
-      "application/rss+xml": [
-        {
-          url: toAbsoluteUrl("/feed.xml"),
-          title: "ThatSon Trails — Cẩm nang & Homestay An Giang (RSS)",
-        },
-      ],
-    },
   },
   openGraph: {
     type: "website",
@@ -130,9 +121,15 @@ export default function RootLayout({ children }: Readonly<{ children: React.Reac
       className={`${playfair.variable} ${beVietnam.variable}`}
     >
       <head>
+        <link
+          rel="alternate"
+          type="application/rss+xml"
+          title="ThatSon Trails — Cẩm nang & Homestay An Giang (RSS)"
+          href={toAbsoluteUrl("/feed.xml")}
+        />
         <script
           dangerouslySetInnerHTML={{
-            __html: `(function(){try{if(location.pathname==="/"&&!navigator.webdriver&&!/(?:${BOT_UA_PATTERN})/i.test(navigator.userAgent)&&!(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches)&&!sessionStorage.getItem("thatson_intro_seen_v1")){document.documentElement.classList.add("ag-intro-boot");setTimeout(function(){document.documentElement.classList.remove("ag-intro-boot");},4500);}}catch(e){}})();`,
+            __html: `(function(){try{if(location.pathname==="/"&&new URLSearchParams(location.search).get("intro")==="1"&&!navigator.webdriver&&!/(?:${BOT_UA_PATTERN})/i.test(navigator.userAgent)&&!(window.matchMedia&&window.matchMedia("(prefers-reduced-motion: reduce)").matches)){document.documentElement.classList.add("ag-intro-boot");setTimeout(function(){document.documentElement.classList.remove("ag-intro-boot");},4500);}}catch(e){}})();`,
           }}
         />
       </head>

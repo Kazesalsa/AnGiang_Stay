@@ -2,6 +2,7 @@
 
 import React, { useEffect, useRef, useState } from "react";
 import type L from "leaflet";
+import "leaflet/dist/leaflet.css";
 import { safeMediaUrl } from "@/lib/media";
 
 export interface MapMarkerItem {
@@ -192,7 +193,12 @@ export function LeafletMap({
 
   return (
     <div className={`relative z-0 isolate overflow-hidden ${className}`}>
-      <div ref={containerRef} className="w-full h-full" aria-label="Bản đồ tương tác An Giang" />
+      <div
+        ref={containerRef}
+        role="region"
+        className="w-full h-full"
+        aria-label="Bản đồ tương tác An Giang"
+      />
       {tileError && (
         <div
           role="status"

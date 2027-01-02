@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { jsonLd, toAbsoluteUrl } from "@/lib/format";
-import { buildBreadcrumbJsonLd, buildMapAttractionsJsonLd } from "@/lib/seo";
+import { BRAND_NAME, buildBreadcrumbJsonLd, buildMapAttractionsJsonLd } from "@/lib/seo";
 import { fetchPublicApi } from "@/lib/server-fetch";
 import type { Attraction, HomestaySummary, PageResponse } from "@/types/api";
 import { MapClient } from "./MapClient";
@@ -25,6 +25,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "vi_VN",
+    siteName: BRAND_NAME,
     title: "Bản Đồ Du Lịch & Homestay An Giang | ThatSon Trails",
     description:
       "Tra cứu vị trí homestay, khoảng cách tới Miếu Bà Chúa Xứ, Rừng Tràm Trà Sư, Hồ Tà Pạ và định vị GPS.",
