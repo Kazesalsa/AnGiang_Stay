@@ -3,6 +3,7 @@ import { cache } from "react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowRight, Compass, MapPin, Star, User } from "lucide-react";
+import { BlogContentRenderer } from "@/components/blog/BlogContentRenderer";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { SafeImage } from "@/components/ui/SafeImage";
@@ -49,7 +50,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
   if (!post) return { title: "Không tìm thấy bài viết" };
   const url = toAbsoluteUrl(`/blog/${post.slug}`); // canonical sạch: không gắn utm_*
-  const rawImage = getBlogImage(post.slug, post.title);
+  const rawImage = getBlogImage(post.slug, post.title, post.coverImageUrl);
   const ogImage = toAbsoluteUrl(rawImage);
   const ogImageSize = getKnownImageSize(rawImage);
   const zone = matchZoneForBlog(post);
@@ -105,10 +106,7 @@ export default async function BlogDetailPage({ params }: Props) {
     ]),
   ];
 
-  const paragraphs = post.content
-    .split(/\n+/)
-    .map((p) => p.trim())
-    .filter(Boolean);
+  const coverSrc = getBlogImage(post.slug, post.title, post.coverImageUrl);
 
   return (
     <>
@@ -122,7 +120,7 @@ export default async function BlogDetailPage({ params }: Props) {
       <SiteHeader />
       <section className="relative h-[44vh] min-h-[320px] flex items-end bg-[#122a21] overflow-hidden">
         <SafeImage
-          src={getBlogImage(post.slug, post.title)}
+          src={coverSrc}
           alt={post.title}
           priority
           fetchPriority="high"
@@ -162,11 +160,7 @@ export default async function BlogDetailPage({ params }: Props) {
             <p className="text-base font-medium text-[#1c3d31] bg-[#f4efeb] p-4 rounded-xl border border-[#1c3d31]/15">
               {post.metaDesc}
             </p>
-            <div className="space-y-4 text-sm sm:text-base text-[#2c2c2c] leading-relaxed">
-              {paragraphs.map((para, i) => (
-                <p key={i}>{para}</p>
-              ))}
-            </div>
+            <BlogContentRenderer content={post.content} />
           </article>
 
           {matchedZone ? (
@@ -293,7 +287,7 @@ export default async function BlogDetailPage({ params }: Props) {
                       className="block relative aspect-[16/10] bg-[#1c3d31]/10 overflow-hidden"
                     >
                       <SafeImage
-                        src={getBlogImage(item.slug, item.title)}
+                        src={getBlogImage(item.slug, item.title, item.coverImageUrl)}
                         alt={item.title}
                         sizes="(max-width: 768px) 100vw, 33vw"
                         className="object-cover group-hover:scale-105 transition-transform duration-500"

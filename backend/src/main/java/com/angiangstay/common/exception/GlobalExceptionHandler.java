@@ -1,8 +1,8 @@
 package com.angiangstay.common.exception;
 
 import com.angiangstay.common.response.ApiResponse;
-import com.angiangstay.common.security.ClientIpResolver;
 import com.angiangstay.common.security.CustomUserDetails;
+import com.angiangstay.common.util.ClientIpUtil;
 import com.angiangstay.module.analytics.service.SecurityLogService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
@@ -54,12 +54,11 @@ public class GlobalExceptionHandler {
             uid = d.getId();
             role = d.getRole().name();
         }
-        String ip = ClientIpResolver.resolve(req);
         securityLogService.recordEvent(
             "UNAUTHORIZED_ACCESS",
             uid,
             role,
-            ip,
+            ClientIpUtil.resolve(req),
             req.getRequestURI(),
             ex.getMessage()
         );

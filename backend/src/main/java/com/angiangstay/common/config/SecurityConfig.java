@@ -2,6 +2,7 @@ package com.angiangstay.common.config;
 
 import com.angiangstay.common.response.ApiResponse;
 import com.angiangstay.common.security.*;
+import com.angiangstay.common.util.ClientIpUtil;
 import com.angiangstay.module.analytics.service.SecurityLogService;
 import com.angiangstay.module.auth.entity.User;
 import com.angiangstay.module.auth.repository.UserRepository;
@@ -104,12 +105,11 @@ public class SecurityConfig {
                             uid = d.getId();
                             role = d.getRole().name();
                         }
-                        String ip = ClientIpResolver.resolve(q);
                         securityLogService.recordEvent(
                             "UNAUTHORIZED_ACCESS",
                             uid,
                             role,
-                            ip,
+                            ClientIpUtil.resolve(q),
                             q.getRequestURI(),
                             "Truy cập trái quyền (403) tới " + q.getMethod() + " " + q.getRequestURI()
                         );

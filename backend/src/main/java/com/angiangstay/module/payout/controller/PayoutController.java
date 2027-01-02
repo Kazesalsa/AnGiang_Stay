@@ -7,7 +7,6 @@ import com.angiangstay.common.security.CustomUserDetails;
 import com.angiangstay.module.payout.dto.PayoutResponse;
 import com.angiangstay.module.payout.service.EscrowSettlementService;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
 import org.springframework.web.bind.annotation.*;
@@ -18,13 +17,7 @@ public class PayoutController {
 
     private final EscrowSettlementService escrow;
 
-    private static PageRequest newestFirst(int page, int size, Integer limit) {
-        return PageRequest.of(
-            Math.max(0, page),
-            Math.max(1, Math.min(limit != null ? limit : size, 100)),
-            Sort.by(Sort.Direction.DESC, "id")
-        );
-    }
+    private static final Sort NEWEST = Sort.by(Sort.Direction.DESC, "id");
 
     /** Only the authenticated host's own payouts, newest first. */
     @GetMapping("/api/v1/host/payouts")
@@ -33,7 +26,7 @@ public class PayoutController {
         @RequestParam(defaultValue = "0") int page,
         @RequestParam(defaultValue = "20") int size
     ) {
-        return ApiResponse.ok(escrow.listHostPayouts(user.getId(), newestFirst(page, size, null)));
+        return ApiResponse.ok(escrow.listHostPayouts(user.getId(), PageResponse.pageable(page, size, NEWEST)));
     }
 
     @GetMapping("/api/v1/host/payouts/summary")
@@ -51,7 +44,13 @@ public class PayoutController {
         @RequestParam(defaultValue = "20") int size,
         @RequestParam(required = false) Integer limit
     ) {
-        return ApiResponse.ok(escrow.listAdminPayouts(status, q, newestFirst(page, size, limit)));
+        return ApiResponse.ok(
+            escrow.listAdminPayouts(
+                status,
+                q,
+                PageResponse.pageable(page, limit != null ? limit : size, NEWEST)
+            )
+        );
     }
 
     @PatchMapping("/api/v1/admin/payouts/{payoutId}/release")

@@ -12,7 +12,6 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
@@ -203,15 +202,19 @@ public class HomestayController {
         @RequestParam(defaultValue = "20") int size,
         @RequestParam(required = false) Integer limit
     ) {
-        int pageSize = Math.max(1, Math.min(limit != null ? limit : size, 100));
         return ApiResponse.ok(
             service.listAdminHomestays(
                 status,
                 zoneCode,
                 q,
-                PageRequest.of(Math.max(0, page), pageSize, Sort.by(Sort.Direction.DESC, "id"))
+                PageResponse.pageable(page, limit != null ? limit : size, Sort.by(Sort.Direction.DESC, "id"))
             )
         );
+    }
+
+    @GetMapping("/api/v1/admin/homestays/{id}")
+    public ApiResponse<HomestayDetailResponse> adminHomestayDetail(@PathVariable Long id) {
+        return ApiResponse.ok(service.getAdminHomestayDetail(id));
     }
 
     @PatchMapping("/api/v1/admin/homestays/{id}/approval")

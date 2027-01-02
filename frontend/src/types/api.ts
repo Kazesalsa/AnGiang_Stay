@@ -302,6 +302,9 @@ export interface BlogPost {
   title: string;
   metaDesc: string;
   content: string;
+  coverImageUrl?: string | null;
+  isPublished?: boolean;
+  updatedAt?: string;
   authorName: string;
   viewCount: number;
   createdAt?: string;

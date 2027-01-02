@@ -70,7 +70,6 @@ if (typeof window !== "undefined") {
     /* ignore */
   }
 }
-export const getStoredToken = () => memoryToken;
 export const setStoredToken = (token: string | null) => {
   memoryToken = token;
 };
@@ -267,10 +266,16 @@ export const api = {
   admin: {
     homestays: (q?: { status?: ApprovalStatus; zoneCode?: ZoneCode; q?: string } & Page) =>
       get<PageResponse<HomestaySummary>>("/api/v1/admin/homestays", q),
+    homestayDetail: (id: number) => get<HomestayDetail>(`/api/v1/admin/homestays/${id}`),
     updateApproval: (id: number, status: ApprovalStatus) =>
       send<HomestaySummary>("PATCH", `/api/v1/admin/homestays/${id}/approval`, undefined, {
         status,
       }),
+    uploadImage: (file: File) => {
+      const fd = new FormData();
+      fd.append("file", file);
+      return request<{ url: string }>("/api/v1/admin/media/upload", { method: "POST", body: fd });
+    },
     payouts: (q?: { status?: PayoutStatus; q?: string } & Page) =>
       get<PageResponse<Payout>>("/api/v1/admin/payouts", q),
     releasePayout: (id: number) => send<Payout>("PATCH", `/api/v1/admin/payouts/${id}/release`),
@@ -285,13 +290,33 @@ export const api = {
       validTo: string;
     }) => post<Voucher>("/api/v1/admin/vouchers", b),
     deleteVoucher: (id: number) => del(`/api/v1/admin/vouchers/${id}`),
+    blogs: (q?: { keyword?: string; published?: boolean } & Page) =>
+      get<PageResponse<BlogPost>>("/api/v1/admin/blogs", q),
+    blogDetail: (id: number) => get<BlogPost>(`/api/v1/admin/blogs/${id}`),
     createBlog: (b: {
       title: string;
       slug?: string;
       metaDesc: string;
       content: string;
+      coverImageUrl?: string;
+      isPublished?: boolean;
       recommendedHomestayIds?: number[];
     }) => post<BlogPost>("/api/v1/admin/blogs", b),
+    updateBlog: (
+      id: number,
+      b: {
+        title: string;
+        slug?: string;
+        metaDesc: string;
+        content: string;
+        coverImageUrl?: string;
+        isPublished?: boolean;
+        recommendedHomestayIds?: number[];
+      },
+    ) => send<BlogPost>("PUT", `/api/v1/admin/blogs/${id}`, b),
+    setBlogVisibility: (id: number, published: boolean) =>
+      send<BlogPost>("PATCH", `/api/v1/admin/blogs/${id}/visibility`, undefined, { published }),
+    deleteBlog: (id: number) => del(`/api/v1/admin/blogs/${id}`),
     users: (q?: { role?: Role; locked?: boolean; q?: string } & Page) =>
       get<PageResponse<UserProfile>>("/api/v1/admin/users", q),
     lockUser: (id: number, locked: boolean) =>

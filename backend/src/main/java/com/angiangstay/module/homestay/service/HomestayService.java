@@ -414,6 +414,11 @@ public class HomestayService {
         return PageResponse.from(page.map(this::summary));
     }
 
+    @Transactional(readOnly = true)
+    public HomestayDetailResponse getAdminHomestayDetail(Long homestayId) {
+        return detail(findHomestay(homestayId), null, null, false);
+    }
+
     @Transactional
     public HomestaySummaryResponse updateApprovalStatus(Long homestayId, ApprovalStatus status) {
         Homestay h = findHomestay(homestayId);

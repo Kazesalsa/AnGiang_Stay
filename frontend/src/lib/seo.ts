@@ -747,7 +747,7 @@ export function buildHomestayJsonLd(homestay: HomestayDetail, reviews: Review[])
 
 export function buildBlogArticleJsonLd(post: BlogPost) {
   const url = toAbsoluteUrl(`/blog/${post.slug}`);
-  const imageUrl = toAbsoluteUrl(getBlogImage(post.slug, post.title));
+  const imageUrl = toAbsoluteUrl(getBlogImage(post.slug, post.title, post.coverImageUrl));
   const published = toVnIsoDateTime(post.createdAt, "2026-01-01T00:00:00+07:00")!;
   const wordCount = post.content.trim().split(/\s+/).filter(Boolean).length;
   const matchedZone = matchZoneForBlog(post);

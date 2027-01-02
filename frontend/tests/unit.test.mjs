@@ -123,14 +123,11 @@ test("Form Homestay auto-fill Lat/Lng + xem trước ảnh; Panel phòng CRUD đ
   );
 });
 
-test("safeImageUrl chặn URL nguy hiểm; tooltip escape XSS; không dùng HTML thô", () => {
-  const re = read("components/portal/PortalKit.tsx").match(
-    /safeImageUrl[\s\S]*?(\/\^\(https\?[^\n]*?\/i)\.test/,
-  )?.[1];
-  assert.ok(re);
-  const rx = new RegExp(re.slice(1, re.lastIndexOf("/")), "i");
+test("safeImageUrl chặn URL nguy hiểm; tooltip escape XSS; không dùng HTML thô", async () => {
+  assert.match(read("components/portal/PortalKit.tsx"), /safeImageUrl[\s\S]*safeMediaUrl/);
+  const { safeMediaUrl } = await import(new URL("../src/lib/media.ts", import.meta.url));
   for (const ok of ["https://a.vn/x.jpg", "http://a.vn/x.jpg", "/images/a.jpg"])
-    assert.ok(rx.test(ok), ok);
+    assert.ok(safeMediaUrl(ok), ok);
   for (const bad of [
     "javascript:alert(1)",
     "data:image/png;base64,AA",
@@ -138,13 +135,14 @@ test("safeImageUrl chặn URL nguy hiểm; tooltip escape XSS; không dùng HTML
     "/\\evil.com",
     "vbscript:x",
   ])
-    assert.ok(!rx.test(bad), bad);
+    assert.equal(safeMediaUrl(bad), null, bad);
   assert.match(read("components/analytics/ZoneGeoMap.tsx"), /esc\(z\.zoneName\)/);
   assert.match(read("components/analytics/AnalyticsSlot.tsx"), /esc\(title\)/);
   for (const f of [
     "app/host/page.tsx",
     "app/admin/page.tsx",
     "components/analytics/AnalyticsSlot.tsx",
+    "components/blog/BlogContentRenderer.tsx",
   ]) {
     assert.doesNotMatch(read(f), /dangerouslySetInnerHTML|innerHTML/);
   }
@@ -348,7 +346,6 @@ test("SEO Technical & Landing Pages: 4 khu vực, /gioi-thieu, feed.xml, manifes
       "max-image-preview",
       "application/rss+xml",
       "/feed.xml",
-      "BOT_UA_PATTERN",
       "verification",
       "/apple-touch-icon.png",
     ],

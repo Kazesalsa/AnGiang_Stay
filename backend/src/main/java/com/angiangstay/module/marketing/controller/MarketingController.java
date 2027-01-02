@@ -8,7 +8,6 @@ import com.angiangstay.module.marketing.service.MarketingService;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -32,12 +31,12 @@ public class MarketingController {
         @RequestParam(defaultValue = "0") int page,
         @RequestParam(defaultValue = "10") int size
     ) {
-        var pageable = PageRequest.of(
-            Math.max(0, page),
-            Math.max(1, Math.min(size, 50)),
-            Sort.by(Sort.Direction.DESC, "id")
+        return ApiResponse.ok(
+            service.listPublicBlogPosts(
+                keyword,
+                PageResponse.pageable(page, Math.min(size, 50), Sort.by(Sort.Direction.DESC, "id"))
+            )
         );
-        return ApiResponse.ok(service.listPublicBlogPosts(keyword, pageable));
     }
 
     @GetMapping("/public/blogs/{slug}")
@@ -68,6 +67,38 @@ public class MarketingController {
     public ApiResponse<Void> deleteVoucher(@PathVariable Long id) {
         service.deleteVoucher(id);
         return ApiResponse.ok("Đã xóa Voucher", null);
+    }
+
+    @GetMapping("/admin/blogs")
+    public ApiResponse<PageResponse<BlogPostDetailResponse>> listAdminBlogPosts(
+        @RequestParam(required = false) String keyword,
+        @RequestParam(required = false) Boolean published,
+        @RequestParam(defaultValue = "0") int page,
+        @RequestParam(defaultValue = "20") int size
+    ) {
+        return ApiResponse.ok(
+            service.listAdminBlogPosts(
+                keyword,
+                published,
+                PageResponse.pageable(page, Math.min(size, 50), Sort.by(Sort.Direction.DESC, "id"))
+            )
+        );
+    }
+
+    @GetMapping("/admin/blogs/{id}")
+    public ApiResponse<BlogPostDetailResponse> getAdminBlogPost(@PathVariable Long id) {
+        return ApiResponse.ok(service.getAdminBlogPostById(id));
+    }
+
+    @PatchMapping("/admin/blogs/{id}/visibility")
+    public ApiResponse<BlogPostDetailResponse> updateBlogVisibility(
+        @PathVariable Long id,
+        @RequestParam boolean published
+    ) {
+        return ApiResponse.ok(
+            published ? "Đã hiển thị bài viết công khai" : "Đã ẩn bài viết",
+            service.setBlogVisibility(id, published)
+        );
     }
 
     @PostMapping("/admin/blogs")

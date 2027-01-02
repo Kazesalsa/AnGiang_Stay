@@ -79,7 +79,7 @@ export function BlogListClient({ initialBlogs = [] }: { initialBlogs?: BlogPost[
                       className="block aspect-[16/10] overflow-hidden relative bg-[#1c3d31]/10"
                     >
                       <SafeImage
-                        src={getBlogImage(post.slug, post.title)}
+                        src={getBlogImage(post.slug, post.title, post.coverImageUrl)}
                         alt={post.title}
                         sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
                         className="object-cover transition-transform duration-500 group-hover:scale-105"

@@ -1,7 +1,7 @@
 package com.angiangstay.module.analytics.controller;
 
 import com.angiangstay.common.response.ApiResponse;
-import com.angiangstay.common.security.ClientIpResolver;
+import com.angiangstay.common.util.ClientIpUtil;
 import com.angiangstay.module.analytics.dto.AnalyticsDtos.TrackingEventReceipt;
 import com.angiangstay.module.analytics.dto.AnalyticsDtos.TrackingEventRequest;
 import com.angiangstay.module.analytics.service.AnalyticsService;
@@ -24,9 +24,11 @@ public class TrackingController {
         @Valid @RequestBody TrackingEventRequest request,
         HttpServletRequest httpReq
     ) {
-        String ip = ClientIpResolver.resolve(httpReq);
         return ResponseEntity.ok(
-            ApiResponse.ok("Đã ghi nhận sự kiện hành vi", analyticsService.recordTrackingEvent(request, ip))
+            ApiResponse.ok(
+                "Đã ghi nhận sự kiện hành vi",
+                analyticsService.recordTrackingEvent(request, ClientIpUtil.resolve(httpReq))
+            )
         );
     }
 }

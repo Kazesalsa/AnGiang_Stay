@@ -321,7 +321,13 @@ export const getAttractionImage = (id: number | string | null | undefined, title
 export const getExperienceImage = (id: number | string | null | undefined, nameHint?: string) =>
   pickByIdOrKeyword(EXP, id, `${nameHint ?? ""} ${id ?? ""}`, EXP_RULES);
 
-export function getBlogImage(slug: string | null | undefined, titleHint?: string): string {
+export function getBlogImage(
+  slug: string | null | undefined,
+  titleHint?: string,
+  coverImageUrl?: string | null,
+): string {
+  const custom = safeMediaUrl(coverImageUrl);
+  if (custom) return custom;
   if (!slug) return DEFAULT_FALLBACK_IMAGE;
   const text = `${slug.trim()} ${titleHint ?? ""}`.toLowerCase();
   return (

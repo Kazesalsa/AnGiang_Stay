@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -27,11 +27,6 @@ import { DateFieldVi } from "@/components/ui/DateFieldVi";
 import { Reveal } from "@/components/ui/Reveal";
 import { SafeImage } from "@/components/ui/SafeImage";
 
-const ThatSonIntroOverlay = dynamic(
-  () => import("@/components/home/ThatSonIntroOverlay").then((m) => m.ThatSonIntroOverlay),
-  { ssr: false },
-);
-
 const LeafletMap = dynamic(
   () => import("@/components/map/LeafletMap").then((m) => m.LeafletMap),
   {
@@ -46,7 +41,7 @@ const LeafletMap = dynamic(
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { addDays, formatVnd, toIsoDate, ZONE_META } from "@/lib/format";
-import { BOT_UA_PATTERN, HOME_FAQS, zonePath } from "@/lib/seo";
+import { HOME_FAQS, zonePath } from "@/lib/seo";
 import {
   GALLERY_STRIP_IMAGES,
   getBlogImage,
@@ -521,35 +516,8 @@ export function HomeClient({
   const [experiences, setExperiences] = useState<Experience[]>(initialData?.experiences ?? []);
   const [vouchers, setVouchers] = useState<Voucher[]>(initialData?.vouchers ?? []);
   const [blogs, setBlogs] = useState<BlogPost[]>(initialData?.blogs ?? []);
-  const [showIntro, setShowIntro] = useState(false);
   const [mapMounted, setMapMounted] = useState(false);
   const mapSentinelRef = useRef<HTMLDivElement | null>(null);
-  const useIsoLayoutEffect = typeof window !== "undefined" ? useLayoutEffect : useEffect;
-
-  useIsoLayoutEffect(() => {
-    const clearBoot = () => document.documentElement.classList.remove("ag-intro-boot");
-    try {
-      // Chỉ bật intro khi có ?intro=1 (không chặn LCP cho CrUX, Chrome DevTools Lighthouse hay bot)
-      const wantsIntro = new URLSearchParams(window.location.search).get("intro") === "1";
-      if (
-        !wantsIntro ||
-        window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
-        navigator.webdriver ||
-        new RegExp(BOT_UA_PATTERN, "i").test(navigator.userAgent)
-      ) {
-        clearBoot();
-        return;
-      }
-      setShowIntro(true);
-      const raf = window.requestAnimationFrame(clearBoot);
-      return () => {
-        window.cancelAnimationFrame(raf);
-        clearBoot();
-      };
-    } catch {
-      clearBoot();
-    }
-  }, []);
 
   useEffect(() => {
     if (mapMounted) return;
@@ -633,7 +601,6 @@ export function HomeClient({
 
   return (
     <>
-      {showIntro && <ThatSonIntroOverlay open={showIntro} onFinish={() => setShowIntro(false)} />}
       <SiteHeader />
       <Hero initialTodayIso={initialTodayIso} />
 
@@ -789,7 +756,7 @@ export function HomeClient({
                     className="block aspect-[16/10] overflow-hidden relative bg-[#f4efeb]"
                   >
                     <Photo
-                      src={getBlogImage(post.slug, post.title)}
+                      src={getBlogImage(post.slug, post.title, post.coverImageUrl)}
                       alt={post.title}
                       className={IMG_ZOOM}
                     />

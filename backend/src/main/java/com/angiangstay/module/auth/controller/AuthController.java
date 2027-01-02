@@ -3,6 +3,7 @@ package com.angiangstay.module.auth.controller;
 import com.angiangstay.common.enums.Role;
 import com.angiangstay.common.response.*;
 import com.angiangstay.common.security.*;
+import com.angiangstay.common.util.ClientIpUtil;
 import com.angiangstay.module.auth.dto.AuthDtos.*;
 import com.angiangstay.module.auth.service.AuthService;
 import jakarta.servlet.http.HttpServletRequest;
@@ -38,8 +39,7 @@ public class AuthController {
         HttpServletRequest httpReq,
         HttpServletResponse res
     ) {
-        String ip = ClientIpResolver.resolve(httpReq);
-        AuthResponse a = authService.login(req, ip);
+        AuthResponse a = authService.login(req, ClientIpUtil.resolve(httpReq));
         res.addHeader(HttpHeaders.SET_COOKIE, jwtService.buildAuthCookie(a.accessToken()).toString());
         return ApiResponse.ok("Đăng nhập thành công", a);
     }

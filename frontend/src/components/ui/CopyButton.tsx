@@ -15,7 +15,7 @@ interface CopyButtonProps {
 }
 
 /** Ô thông báo lỗi + input chỉ-đọc để người dùng copy thủ công khi clipboard bị chặn. */
-export function ManualCopyBox({ text }: { text: string }) {
+function ManualCopyBox({ text }: { text: string }) {
   return (
     <div
       role="alert"
