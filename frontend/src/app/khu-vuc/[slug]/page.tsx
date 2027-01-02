@@ -335,7 +335,7 @@ export default async function ZoneDestinationPage({ params }: Props) {
                       <div className="flex items-center justify-between text-xs pt-2 border-t border-black/5">
                         <span className="text-[#6b7280]">{profile.shortName}, An Giang</span>
                         <a
-                          href={buildGoogleMapsUrl(at.lat, at.lng)}
+                          href={buildGoogleMapsUrl(at.lat, at.lng, at.name)}
                           target="_blank"
                           rel="noopener noreferrer"
                           className="inline-flex items-center gap-1 font-semibold text-[#1c3d31] hover:text-[#d4af37]"

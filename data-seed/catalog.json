@@ -6,18 +6,18 @@
     [4, "LONG_XUYEN", "Long Xuyên — Cù Lao Ông Hổ", "10.386000", "105.435000"]
   ],
   "attractions": [
-    [1, 1, "Miếu Bà Chúa Xứ Núi Sam", "Tâm linh", "10.680500", "105.083700"],
-    [2, 1, "Chùa Tây An Cổ Tự", "Tâm linh", "10.681200", "105.084600"],
-    [3, 1, "Làng Chăm Châu Giang", "Văn hóa", "10.713800", "105.129200"],
-    [4, 2, "Rừng Tràm Trà Sư", "Sinh thái", "10.577200", "105.048800"],
-    [5, 2, "Khu Du Lịch Núi Cấm (Thiên Cấm Sơn)", "Sinh thái", "10.495600", "105.001400"],
-    [6, 2, "Chợ Cửa Khẩu Tịnh Biên", "Văn hóa", "10.606200", "104.948400"],
-    [7, 3, "Hồ Tà Pạ & Chùa Tà Pạ", "Sinh thái", "10.415800", "104.993600"],
-    [8, 3, "Cánh Đồng Thốt Nốt Tri Tôn", "Văn hóa", "10.431000", "104.985200"],
-    [9, 3, "Khu Di Tích Đồi Tức Dụp", "Lịch sử", "10.391400", "104.950200"],
-    [10, 4, "Chợ Nổi Long Xuyên", "Văn hóa", "10.376500", "105.442800"],
-    [11, 4, "Khu Lưu Niệm Bác Tôn — Cù Lao Ông Hổ", "Lịch sử", "10.405200", "105.448600"],
-    [12, 4, "Bảo Tàng Tỉnh An Giang", "Văn hóa", "10.383400", "105.437500"]
+    [1, 1, "Miếu Bà Chúa Xứ Núi Sam", "Tâm linh", "10.682339", "105.080300"],
+    [2, 1, "Chùa Tây An Cổ Tự", "Tâm linh", "10.681280", "105.081070"],
+    [3, 1, "Làng Chăm Châu Giang", "Văn hóa", "10.710409", "105.128615"],
+    [4, 2, "Rừng Tràm Trà Sư", "Sinh thái", "10.585052", "105.057932"],
+    [5, 2, "Khu Du Lịch Núi Cấm (Thiên Cấm Sơn)", "Sinh thái", "10.495326", "105.025228"],
+    [6, 2, "Chợ Cửa Khẩu Tịnh Biên", "Văn hóa", "10.605970", "104.944647"],
+    [7, 3, "Hồ Tà Pạ & Chùa Tà Pạ", "Sinh thái", "10.413548", "104.989514"],
+    [8, 3, "Cánh Đồng Thốt Nốt Tri Tôn", "Văn hóa", "10.401942", "104.950541"],
+    [9, 3, "Khu Di Tích Đồi Tức Dụp", "Lịch sử", "10.376387", "104.957504"],
+    [10, 4, "Chợ Nổi Long Xuyên", "Văn hóa", "10.382845", "105.445345"],
+    [11, 4, "Khu Lưu Niệm Bác Tôn — Cù Lao Ông Hổ", "Lịch sử", "10.406049", "105.446070"],
+    [12, 4, "Bảo Tàng Tỉnh An Giang", "Văn hóa", "10.389365", "105.435050"]
   ],
   "experiences": [
     [1, 1, "Tham quan làng Chăm Châu Giang & tìm hiểu nghề dệt thổ cẩm (nửa ngày)", 280000, "HTX Văn Hóa Chăm Châu Giang"],

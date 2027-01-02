@@ -189,7 +189,7 @@ export function MapClient({
     return [getAttractionImage(selected.id, selected.title)];
   }, [selected, selectedHomestay]);
   const selectedImage = selectedGallery[0] || "";
-  const mapsUrl = selected ? buildGoogleMapsUrl(selected.lat, selected.lng) : "";
+  const mapsUrl = selected ? buildGoogleMapsUrl(selected.lat, selected.lng, selected.title) : "";
   const distanceFromUserKm =
     selected && userLocation
       ? haversineKm(userLocation.lat, userLocation.lng, selected.lat, selected.lng)
