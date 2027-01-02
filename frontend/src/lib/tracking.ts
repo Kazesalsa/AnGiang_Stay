@@ -115,11 +115,13 @@ export function captureUtm(): UtmAttribution {
   const r = document.referrer;
   const inferred = /google/.test(r)
     ? "organic_google"
-    : /facebook|fb\./.test(r)
-      ? "social_facebook"
-      : /tiktok/.test(r)
-        ? "social_tiktok"
-        : "direct";
+    : /bing|duckduckgo|coccoc|yahoo/.test(r)
+      ? "organic_search"
+      : /facebook|fb\./.test(r)
+        ? "social_facebook"
+        : /tiktok/.test(r)
+          ? "social_tiktok"
+          : "direct";
   const fallback: UtmAttribution = {
     utm_source: inferred,
     utm_medium: inferred === "direct" ? "none" : "referral",

@@ -298,41 +298,57 @@ export function MapClient({
 
           <div className="flex-1 overflow-y-auto divide-y divide-black/5">
             {markers.map((m) => (
-              <button
+              <div
                 key={m.id}
-                type="button"
-                onClick={() => setSelectedId(m.id)}
                 className={clsx(
-                  "w-full text-left px-4 py-3 flex items-start gap-3 hover:bg-[#f4efeb]/70 transition-colors cursor-pointer",
+                  "flex items-center gap-2 pr-3 hover:bg-[#f4efeb]/70 transition-colors",
                   selectedId === m.id && "bg-[#f4efeb] border-l-4 border-[#d4af37]",
                 )}
               >
-                <span
-                  className={clsx(
-                    "w-9 h-9 rounded-xl shrink-0 flex items-center justify-center text-xs font-bold mt-0.5",
-                    m.type === "homestay"
-                      ? "bg-[#d4af37] text-[#122a21]"
-                      : "bg-[#1c3d31] text-white",
-                  )}
+                <button
+                  type="button"
+                  onClick={() => setSelectedId(m.id)}
+                  className="flex-1 min-w-0 text-left px-4 py-3 flex items-start gap-3 cursor-pointer"
                 >
-                  <MapPin className="w-4 h-4" />
-                </span>
-                <div className="min-w-0 flex-1">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-semibold text-sm text-[#1c3d31] truncate">{m.title}</span>
-                    {m.rating ? (
-                      <span className="inline-flex items-center gap-0.5 text-xs font-bold text-[#d4af37] shrink-0">
-                        <Star className="w-3 h-3 fill-[#d4af37]" />
-                        {m.rating.toFixed(1)}
+                  <span
+                    className={clsx(
+                      "w-9 h-9 rounded-xl shrink-0 flex items-center justify-center text-xs font-bold mt-0.5",
+                      m.type === "homestay"
+                        ? "bg-[#d4af37] text-[#122a21]"
+                        : "bg-[#1c3d31] text-white",
+                    )}
+                  >
+                    <MapPin className="w-4 h-4" />
+                  </span>
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-semibold text-sm text-[#1c3d31] truncate">
+                        {m.title}
                       </span>
-                    ) : null}
+                      {m.rating ? (
+                        <span className="inline-flex items-center gap-0.5 text-xs font-bold text-[#d4af37] shrink-0">
+                          <Star className="w-3 h-3 fill-[#d4af37]" />
+                          {m.rating.toFixed(1)}
+                        </span>
+                      ) : null}
+                    </div>
+                    <div className="text-xs text-[#6b7280] truncate">{m.subtitle}</div>
+                    {m.priceText && (
+                      <div className="text-xs font-bold text-[#1c3d31] mt-1">{m.priceText}</div>
+                    )}
                   </div>
-                  <div className="text-xs text-[#6b7280] truncate">{m.subtitle}</div>
-                  {m.priceText && (
-                    <div className="text-xs font-bold text-[#1c3d31] mt-1">{m.priceText}</div>
-                  )}
-                </div>
-              </button>
+                </button>
+                {m.href && (
+                  <Link
+                    href={m.href}
+                    aria-label={`Xem chi tiết ${m.title}`}
+                    title={`Xem chi tiết ${m.title}`}
+                    className="shrink-0 p-2 rounded-lg text-[#1c3d31] hover:bg-[#1c3d31] hover:text-[#f0d870] transition-colors"
+                  >
+                    <ArrowRight className="w-4 h-4" />
+                  </Link>
+                )}
+              </div>
             ))}
           </div>
         </aside>

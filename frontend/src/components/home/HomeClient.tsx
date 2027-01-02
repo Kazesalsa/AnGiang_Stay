@@ -23,6 +23,7 @@ import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { HomestayCard } from "@/components/homestay/HomestayCard";
 import type { MapMarkerItem } from "@/components/map/LeafletMap";
+import { FaqAccordion } from "@/components/seo/FaqAccordion";
 import { DateFieldVi } from "@/components/ui/DateFieldVi";
 import { Reveal } from "@/components/ui/Reveal";
 import { SafeImage } from "@/components/ui/SafeImage";
@@ -41,6 +42,7 @@ const LeafletMap = dynamic(
 import { api } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
 import { addDays, formatVnd, toIsoDate, ZONE_META } from "@/lib/format";
+import { BOT_UA_PATTERN, HOME_FAQS, zonePath } from "@/lib/seo";
 import {
   GALLERY_STRIP_IMAGES,
   getBlogImage,
@@ -502,11 +504,11 @@ export function HomeClient({ initialData }: { initialData?: HomeInitialData }) {
   useIsoLayoutEffect(() => {
     const clearBoot = () => document.documentElement.classList.remove("ag-intro-boot");
     try {
-      // Không chặn LCP trên thiết bị bật giảm chuyển động hoặc trình duyệt tự động đo Lighthouse
+      // Không chặn LCP trên thiết bị bật giảm chuyển động, công cụ tìm kiếm hoặc trình duyệt đo Lighthouse
       if (
         window.matchMedia("(prefers-reduced-motion: reduce)").matches ||
         navigator.webdriver ||
-        /Lighthouse|HeadlessChrome/i.test(navigator.userAgent)
+        new RegExp(BOT_UA_PATTERN, "i").test(navigator.userAgent)
       ) {
         clearBoot();
         return;
@@ -607,7 +609,7 @@ export function HomeClient({ initialData }: { initialData?: HomeInitialData }) {
             return (
               <Reveal key={code} index={idx}>
                 <Link
-                  href={`/homestays?zoneCode=${code}`}
+                  href={zonePath(code)}
                   className="group relative block aspect-[3/4] rounded-[20px] overflow-hidden shadow-[0_8px_28px_rgba(18,42,33,0.12)]"
                 >
                   <Photo
@@ -759,6 +761,21 @@ export function HomeClient({ initialData }: { initialData?: HomeInitialData }) {
           </div>
         </Band>
       )}
+
+      <Band tone="bg-[#f4efeb]">
+        <div className="max-w-4xl mx-auto space-y-6">
+          <FaqAccordion
+            title="Câu Hỏi Thường Gặp Về Đặt Phòng Homestay An Giang"
+            subtitle="Thông tin nhanh về hệ thống ThatSon Trails (Thất Sơn Trails / AnGiangStay — An Giang Stay), lịch trống phòng real-time, thanh toán PayOS VietQR và trải nghiệm bản địa."
+            items={HOME_FAQS}
+          />
+          <div className="text-center pt-2">
+            <Link href="/gioi-thieu" className={CTA}>
+              Xem chi tiết về ThatSon Trails & toàn bộ hỏi đáp <ArrowRight className="w-4 h-4" />
+            </Link>
+          </div>
+        </div>
+      </Band>
 
       <section className="bg-[#1c3d31] py-12 sm:py-14 text-white relative overflow-hidden">
         <div className={`${WRAP} grid grid-cols-1 lg:grid-cols-12 gap-8 lg:gap-10 items-center`}>

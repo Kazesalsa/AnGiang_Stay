@@ -2,9 +2,8 @@
 
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import clsx from "clsx";
-import { ArrowRight, Loader2, Search } from "lucide-react";
+import { ArrowRight, Loader2, MapPin, Search } from "lucide-react";
 import { VoucherStrip } from "@/components/home/VoucherStrip";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
@@ -13,9 +12,9 @@ import { SafeImage } from "@/components/ui/SafeImage";
 import { api } from "@/lib/api";
 import { formatVnd, ZONE_META } from "@/lib/format";
 import { getExperienceImage } from "@/lib/media";
+import { ALL_ZONE_SEO_PROFILES, zonePath } from "@/lib/seo";
 import type { Experience, Voucher, ZoneCode } from "@/types/api";
 
-const VALID_ZONES = new Set<string>(Object.keys(ZONE_META));
 const ZONES: [ZoneCode | "", string][] = [
   ["", "Tất cả An Giang"],
   ...(Object.keys(ZONE_META) as ZoneCode[]).map((code): [ZoneCode, string] => [
@@ -27,24 +26,37 @@ type ExpSort = "" | "price_asc" | "price_desc";
 
 export function ExperiencesClient({
   initialItems = [],
+  initialLoaded = false,
   initialVouchers = [],
+  initialZoneCode = "",
 }: {
   initialItems?: Experience[];
+  initialLoaded?: boolean;
   initialVouchers?: Voucher[];
+  initialZoneCode?: ZoneCode | "";
 }) {
-  const searchParams = useSearchParams();
-  const [zoneCode, setZoneCode] = useState<ZoneCode | "">(() => {
-    const raw = (searchParams.get("zoneCode") || searchParams.get("zone") || "").toUpperCase();
-    return VALID_ZONES.has(raw) ? (raw as ZoneCode) : "";
-  });
+  const [zoneCode, setZoneCode] = useState<ZoneCode | "">(initialZoneCode);
   const [keyword, setKeyword] = useState("");
   const [debouncedKeyword, setDebouncedKeyword] = useState("");
   const [sort, setSort] = useState<ExpSort>("");
   const [items, setItems] = useState<Experience[]>(initialItems);
   const [vouchers, setVouchers] = useState<Voucher[]>(initialVouchers);
-  const hasInitial = initialItems.length > 0;
+  const hasInitial = initialLoaded || initialItems.length > 0;
   const [loading, setLoading] = useState(!hasInitial);
-  const skippedFirstRef = useRef(false);
+  const skipNextFetchRef = useRef(hasInitial);
+  const prevInitialZoneRef = useRef(initialZoneCode);
+
+  // Đồng bộ lại state khi điều hướng qua Link/Back/Forward sang /experiences khác
+  useEffect(() => {
+    if (prevInitialZoneRef.current === initialZoneCode) return;
+    prevInitialZoneRef.current = initialZoneCode;
+    skipNextFetchRef.current = hasInitial;
+    setZoneCode(initialZoneCode);
+    setKeyword("");
+    setDebouncedKeyword("");
+    setItems(initialItems);
+    setLoading(!hasInitial);
+  }, [initialZoneCode, initialItems, hasInitial]);
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedKeyword(keyword.trim()), 300);
@@ -64,11 +76,10 @@ export function ExperiencesClient({
   }, [initialVouchers.length]);
 
   useEffect(() => {
-    if (!skippedFirstRef.current && hasInitial && !zoneCode && !debouncedKeyword) {
-      skippedFirstRef.current = true;
+    if (skipNextFetchRef.current && zoneCode === initialZoneCode && !debouncedKeyword) {
+      skipNextFetchRef.current = false;
       return;
     }
-    skippedFirstRef.current = true;
     let active = true;
     setLoading(true);
     api.public
@@ -79,7 +90,7 @@ export function ExperiencesClient({
     return () => {
       active = false;
     };
-  }, [zoneCode, debouncedKeyword, hasInitial]);
+  }, [zoneCode, debouncedKeyword, initialZoneCode]);
 
   const sortedItems = useMemo(() => {
     if (!sort) return items;
@@ -93,11 +104,13 @@ export function ExperiencesClient({
       <SiteHeader />
       <section className="bg-[#1c3d31] pt-32 pb-12 px-4 text-center text-white">
         <h1 className="font-serif text-3xl sm:text-5xl font-bold text-white">
-          Trải Nghiệm Du Lịch Cùng Người Bản Địa
+          {zoneCode
+            ? `Trải Nghiệm Bản Địa Tại ${ZONE_META[zoneCode].shortName}`
+            : "Trải Nghiệm Du Lịch Cùng Người Bản Địa"}
         </h1>
         <p className="mt-3 text-sm sm:text-base text-white/80 max-w-2xl mx-auto">
-          Chèo xuồng rừng tràm, săn mây Thiên Cấm Sơn, thưởng thức ẩm thực Khmer và chợ nổi Long
-          Xuyên.
+          Chèo xuồng rừng tràm Trà Sư, săn mây Thiên Cấm Sơn, dệt thổ cẩm Làng Chăm, thưởng thức
+          gà đốt Ô Thum và chợ nổi Long Xuyên.
         </p>
       </section>
 
@@ -170,14 +183,18 @@ export function ExperiencesClient({
                         sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
                         className="object-cover transition-transform duration-500 group-hover:scale-105"
                       />
-                      <span className="absolute top-3.5 left-3.5 px-3 py-1 rounded-full bg-[#d4af37] text-[#122a21] text-xs font-bold">
+                      <Link
+                        href={zonePath(exp.zoneCode)}
+                        className="absolute top-3.5 left-3.5 px-3 py-1 rounded-full bg-[#d4af37] text-[#122a21] text-xs font-bold hover:bg-[#f0d870] transition-colors"
+                      >
                         {ZONE_META[exp.zoneCode]?.shortName || exp.zoneName}
-                      </span>
+                      </Link>
                     </div>
                     <div className="p-5 flex-1 flex flex-col">
-                      <h2 className="font-serif text-lg font-bold text-[#1c3d31] mb-4">
+                      <h2 className="font-serif text-lg font-bold text-[#1c3d31] mb-1">
                         {exp.name}
                       </h2>
+                      <p className="text-xs text-[#6b7280] mb-4">Đối tác: {exp.partnerName}</p>
                       <div className="mt-auto pt-3.5 border-t border-black/5 flex items-center justify-between gap-2">
                         <span className="text-base font-bold text-[#1c3d31]">
                           {formatVnd(exp.price)}
@@ -196,7 +213,32 @@ export function ExperiencesClient({
               ))}
             </div>
           )}
+
           <VoucherStrip vouchers={vouchers} title="Voucher Ưu Đãi Đang Mở" />
+
+          <section
+            aria-label="Cẩm nang 4 phân khu An Giang"
+            className="pt-8 border-t border-black/10 space-y-4"
+          >
+            <h2 className="font-serif text-2xl font-bold text-[#1c3d31]">
+              Xem Homestay & Lịch Trình Theo Phân Khu
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+              {ALL_ZONE_SEO_PROFILES.map((z) => (
+                <Link
+                  key={z.slug}
+                  href={`/khu-vuc/${z.slug}`}
+                  className="bg-white rounded-2xl p-4 border border-black/5 shadow-xs hover:border-[#1c3d31]/30 transition-all flex items-center justify-between gap-2"
+                >
+                  <span className="inline-flex items-center gap-2 text-sm font-bold text-[#1c3d31]">
+                    <MapPin className="w-4 h-4 text-[#d4af37] shrink-0" />
+                    {z.name}
+                  </span>
+                  <ArrowRight className="w-4 h-4 text-[#1c3d31] shrink-0" />
+                </Link>
+              ))}
+            </div>
+          </section>
         </div>
       </main>
       <SiteFooter />

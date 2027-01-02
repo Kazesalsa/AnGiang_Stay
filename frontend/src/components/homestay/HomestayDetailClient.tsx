@@ -3,9 +3,9 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { useSearchParams } from "next/navigation";
 import clsx from "clsx";
 import {
+  ArrowRight,
   BedDouble,
   CheckCircle2,
   Compass,
@@ -20,6 +20,7 @@ import {
   ZoomIn,
 } from "lucide-react";
 import { BookingWidget } from "@/components/homestay/BookingWidget";
+import { HomestayCard } from "@/components/homestay/HomestayCard";
 import { RoomCalendar } from "@/components/homestay/RoomCalendar";
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
@@ -50,12 +51,14 @@ import {
   ZONE_META,
 } from "@/lib/format";
 import {
+  getBlogImage,
   getHomestayAddress,
   getHomestayDescription,
   getHomestayGallery,
 } from "@/lib/media";
+import { zonePath } from "@/lib/seo";
 import { trackEvent } from "@/lib/tracking";
-import type { HomestayDetail, Review } from "@/types/api";
+import type { BlogPost, HomestayDetail, HomestaySummary, Review } from "@/types/api";
 
 const REVIEWS_PER_PAGE = 5;
 const COPY_BTN =
@@ -96,15 +99,31 @@ function Card({
   );
 }
 
-/** Đánh giá: 5/trang, mới nhất trước, cuộn về đầu mục khi chuyển trang. */
-function ReviewsSection({ homestay }: { homestay: HomestayDetail }) {
+/** Đánh giá: 5/trang, mới nhất trước, cuộn về đầu mục khi chuyển trang (SSR trang 1 khớp JSON-LD). */
+function ReviewsSection({
+  homestay,
+  initialReviews = [],
+}: {
+  homestay: HomestayDetail;
+  initialReviews?: Review[];
+}) {
   const [page, setPage] = useState(1);
-  const [reviews, setReviews] = useState<Review[]>([]);
+  const [reviews, setReviews] = useState<Review[]>(initialReviews);
   const [total, setTotal] = useState(homestay.reviewCount);
   const sectionRef = useRef<HTMLElement>(null);
   const mounted = useRef(false);
+  const skippedInitialRef = useRef(false);
 
   useEffect(() => {
+    if (
+      !skippedInitialRef.current &&
+      page === 1 &&
+      (initialReviews.length > 0 || homestay.reviewCount === 0)
+    ) {
+      skippedInitialRef.current = true;
+      return;
+    }
+    skippedInitialRef.current = true;
     let active = true;
     api.public
       .homestayReviews(homestay.id, page - 1, REVIEWS_PER_PAGE)
@@ -118,7 +137,7 @@ function ReviewsSection({ homestay }: { homestay: HomestayDetail }) {
     return () => {
       active = false;
     };
-  }, [homestay.id, page]);
+  }, [homestay.id, homestay.reviewCount, initialReviews.length, page]);
 
   const changePage = useCallback((next: number) => {
     setPage(next);
@@ -191,14 +210,32 @@ function ReviewsSection({ homestay }: { homestay: HomestayDetail }) {
   );
 }
 
-export function HomestayDetailClient({ initialHomestay }: { initialHomestay: HomestayDetail }) {
-  const searchParams = useSearchParams();
-  const todayIso = useMemo(() => toIsoDate(new Date()), []);
+export function HomestayDetailClient({
+  initialHomestay,
+  initialReviews = [],
+  initialTodayIso,
+  initialCheckIn,
+  initialCheckOut,
+  relatedHomestays = [],
+  relatedBlogs = [],
+}: {
+  initialHomestay: HomestayDetail;
+  initialReviews?: Review[];
+  initialTodayIso?: string;
+  initialCheckIn?: string;
+  initialCheckOut?: string;
+  relatedHomestays?: HomestaySummary[];
+  relatedBlogs?: BlogPost[];
+}) {
+  const [todayIso] = useState(() => initialTodayIso || toIsoDate(new Date()));
+  const defaultCheckIn = initialCheckIn || addDays(todayIso, 1);
+  const defaultCheckOut = initialCheckOut || addDays(defaultCheckIn, 2);
   const [homestay, setHomestay] = useState<HomestayDetail>(initialHomestay);
-  const [checkIn, setCheckIn] = useState(searchParams.get("checkIn") || addDays(todayIso, 1));
-  const [checkOut, setCheckOut] = useState(searchParams.get("checkOut") || addDays(todayIso, 3));
+  const [checkIn, setCheckIn] = useState(defaultCheckIn);
+  const [checkOut, setCheckOut] = useState(defaultCheckOut);
   const [panelVisible, setPanelVisible] = useState(true);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const skippedInitialFetchRef = useRef(false);
 
   const rooms = useMemo(
     () => homestay.roomTypes.flatMap((rt) => rt.rooms.map((room) => ({ room, rt }))),
@@ -229,6 +266,15 @@ export function HomestayDetailClient({ initialHomestay }: { initialHomestay: Hom
   }, [homestay.id, homestay.slug, homestay.zoneCode]);
 
   useEffect(() => {
+    if (
+      !skippedInitialFetchRef.current &&
+      checkIn === defaultCheckIn &&
+      checkOut === defaultCheckOut
+    ) {
+      skippedInitialFetchRef.current = true;
+      return;
+    }
+    skippedInitialFetchRef.current = true;
     let active = true;
     api.public
       .homestayBySlug(homestay.slug, { checkIn, checkOut })
@@ -237,7 +283,7 @@ export function HomestayDetailClient({ initialHomestay }: { initialHomestay: Hom
     return () => {
       active = false;
     };
-  }, [homestay.slug, checkIn, checkOut]);
+  }, [homestay.slug, checkIn, checkOut, defaultCheckIn, defaultCheckOut]);
 
   // Thanh CTA di động chỉ hiện khi khung đặt phòng đã cuộn ra khỏi màn hình
   useEffect(() => {
@@ -314,7 +360,7 @@ export function HomestayDetailClient({ initialHomestay }: { initialHomestay: Hom
               </Link>
               <span>/</span>
               <Link
-                href={`/homestays?zoneCode=${homestay.zoneCode}`}
+                href={zonePath(homestay.zoneCode)}
                 className="hover:text-[#f0d870]"
               >
                 {zoneName}
@@ -549,7 +595,7 @@ export function HomestayDetailClient({ initialHomestay }: { initialHomestay: Hom
               </div>
             </Card>
 
-            <ReviewsSection homestay={homestay} />
+            <ReviewsSection homestay={homestay} initialReviews={initialReviews} />
           </div>
 
           {/* Khung đặt phòng: <1024px nằm ngay sau hero; desktop dính bên phải và luôn vừa khung nhìn */}
@@ -570,6 +616,83 @@ export function HomestayDetailClient({ initialHomestay }: { initialHomestay: Hom
             />
           </aside>
         </div>
+
+        {(relatedHomestays.length > 0 || relatedBlogs.length > 0) && (
+          <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 mt-14 pt-10 border-t border-black/10 space-y-12">
+            {relatedHomestays.length > 0 && (
+              <section className="space-y-5">
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                  <div>
+                    <h2 className="font-serif text-2xl sm:text-3xl font-bold text-[#1c3d31]">
+                      Homestay Tương Tự Tại {zoneName}
+                    </h2>
+                    <p className="text-sm text-[#6b7280] mt-1">
+                      Gợi ý thêm chỗ nghỉ cùng khu vực {homestay.zoneName} trên ThatSon Trails.
+                    </p>
+                  </div>
+                  <Link
+                    href={zonePath(homestay.zoneCode)}
+                    className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#1c3d31] hover:text-[#d4af37]"
+                  >
+                    Cẩm nang & phòng tại {zoneName} <ArrowRight className="w-4 h-4" />
+                  </Link>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+                  {relatedHomestays.map((item) => (
+                    <HomestayCard key={item.id} homestay={item} />
+                  ))}
+                </div>
+              </section>
+            )}
+
+            {relatedBlogs.length > 0 && (
+              <section className="space-y-5">
+                <div className="flex flex-wrap items-end justify-between gap-3">
+                  <h2 className="font-serif text-2xl font-bold text-[#1c3d31]">
+                    Cẩm Nang Du Lịch {zoneName} & An Giang
+                  </h2>
+                  <Link
+                    href="/blog"
+                    className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#1c3d31] hover:text-[#d4af37]"
+                  >
+                    Tất cả cẩm nang <ArrowRight className="w-4 h-4" />
+                  </Link>
+                </div>
+                <div className="grid grid-cols-1 md:grid-cols-3 gap-5">
+                  {relatedBlogs.map((post) => (
+                    <article key={post.id} className="ag-card overflow-hidden flex flex-col group">
+                      <Link
+                        href={`/blog/${post.slug}`}
+                        className="block relative aspect-[16/10] bg-[#1c3d31]/10 overflow-hidden"
+                      >
+                        <SafeImage
+                          src={getBlogImage(post.slug, post.title)}
+                          alt={post.title}
+                          sizes="(max-width: 768px) 100vw, 33vw"
+                          className="object-cover group-hover:scale-105 transition-transform duration-500"
+                        />
+                      </Link>
+                      <div className="p-4 flex-1 flex flex-col">
+                        <Link href={`/blog/${post.slug}`}>
+                          <h3 className="font-serif text-base font-bold text-[#1c3d31] group-hover:text-[#d4af37] transition-colors line-clamp-2 mb-2">
+                            {post.title}
+                          </h3>
+                        </Link>
+                        <p className="text-xs text-[#6b7280] line-clamp-2 mb-3">{post.metaDesc}</p>
+                        <Link
+                          href={`/blog/${post.slug}`}
+                          className="mt-auto inline-flex items-center gap-1 text-xs font-semibold text-[#1c3d31] hover:text-[#d4af37]"
+                        >
+                          Đọc bài viết <ArrowRight className="w-3.5 h-3.5" />
+                        </Link>
+                      </div>
+                    </article>
+                  ))}
+                </div>
+              </section>
+            )}
+          </div>
+        )}
       </main>
 
       {/* Thanh CTA cố định cho màn hình < 1024px: luôn đặt phòng được mà không cần cuộn qua đánh giá */}
