@@ -36,6 +36,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "vi_VN",
+    siteName: BRAND_NAME,
     title: "Giới Thiệu ThatSon Trails (AnGiangStay) | Đặt Phòng Homestay An Giang",
     description:
       "Kết nối 15+ homestay bản địa, 15 trải nghiệm địa phương và 12 danh thắng tại Châu Đốc, Tịnh Biên, Tri Tôn và Long Xuyên.",
@@ -140,13 +141,15 @@ export default function AboutPage() {
         <div className="relative z-10 max-w-4xl mx-auto text-center space-y-4">
           <nav
             aria-label="Breadcrumb"
-            className="text-xs text-white/80 flex items-center justify-center gap-2"
+            className="text-xs text-white/85 flex items-center justify-center gap-1.5"
           >
-            <Link href="/" className="hover:text-[#f0d870]">
+            <Link href="/" className="inline-flex items-center min-h-[28px] py-1 px-1 hover:text-[#f0d870]">
               Trang chủ
             </Link>
-            <span>/</span>
-            <span className="text-[#f0d870] font-semibold">Giới thiệu & Hỏi đáp</span>
+            <span aria-hidden="true">/</span>
+            <span className="inline-flex items-center min-h-[28px] py-1 px-1 text-[#f0d870] font-semibold">
+              Giới thiệu & Hỏi đáp
+            </span>
           </nav>
           <h1 className="font-serif text-3xl sm:text-5xl font-bold text-white leading-tight">
             Về ThatSon Trails <span className="italic text-[#f0d870]">(AnGiangStay)</span>
@@ -182,7 +185,7 @@ export default function AboutPage() {
               <h2 className="font-serif text-2xl sm:text-3xl font-bold text-[#1c3d31]">
                 04 Phân Khu Du Lịch Trọng Điểm Trên ThatSon Trails
               </h2>
-              <p className="text-sm text-[#6b7280]">
+              <p className="text-sm text-[#4b5563]">
                 Chọn phân khu để xem danh sách homestay, điểm tham quan, đặc sản và kinh nghiệm du
                 lịch chi tiết.
               </p>

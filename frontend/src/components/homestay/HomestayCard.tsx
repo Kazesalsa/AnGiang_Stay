@@ -63,19 +63,19 @@ export function HomestayCard({
       </div>
 
       <div className="p-5 flex-1 flex flex-col">
-        <div className="flex items-center justify-between gap-2 text-xs text-[#6b7280] mb-2">
+        <div className="flex items-center justify-between gap-2 text-xs text-[#4b5563] mb-2">
           <span className="inline-flex items-center gap-1 truncate" title={address}>
-            <MapPin className="w-3.5 h-3.5 text-[#1c3d31] shrink-0" />
+            <MapPin className="w-3.5 h-3.5 text-[#1c3d31] shrink-0" aria-hidden="true" />
             <span className="truncate">{address}</span>
           </span>
           {homestay.reviewCount > 0 ? (
             <span className="inline-flex items-center gap-1 font-semibold text-[#1c3d31] shrink-0">
-              <Star className="w-3.5 h-3.5 fill-[#d4af37] text-[#d4af37]" />
+              <Star className="w-3.5 h-3.5 fill-[#d4af37] text-[#d4af37]" aria-hidden="true" />
               {Number(homestay.avgRating || 0).toFixed(1)}
-              <span className="text-[#6b7280] font-normal">({homestay.reviewCount})</span>
+              <span className="text-[#4b5563] font-normal">({homestay.reviewCount})</span>
             </span>
           ) : (
-            <span className="text-xs text-[#6b7280] shrink-0">Chưa có ĐG</span>
+            <span className="text-xs text-[#4b5563] shrink-0">Chưa có ĐG</span>
           )}
         </div>
         <Link href={href} className="group/title">
@@ -83,14 +83,14 @@ export function HomestayCard({
             {homestay.name}
           </h3>
         </Link>
-        <div className="flex items-center gap-1.5 text-xs text-[#6b7280] mb-4">
-          <Users className="w-3.5 h-3.5" />
+        <div className="flex items-center gap-1.5 text-xs text-[#4b5563] mb-4">
+          <Users className="w-3.5 h-3.5" aria-hidden="true" />
           <span>Tối đa {homestay.maxGuests || 4} khách</span>
         </div>
         <div className="mt-auto pt-3.5 border-t border-black/5 flex items-center justify-between gap-2">
           <span className="text-base font-bold text-[#1c3d31]">
             {formatVnd(homestay.minBasePrice)}
-            <span className="text-xs font-normal text-[#6b7280]"> / đêm</span>
+            <span className="text-xs font-normal text-[#4b5563]"> / đêm</span>
           </span>
           <Link
             href={href}

@@ -45,9 +45,10 @@ export function BlogListClient({ initialBlogs = [] }: { initialBlogs?: BlogPost[
           Cẩm Nang Khám Phá An Giang
         </h1>
         <div className="mt-6 max-w-md mx-auto relative">
-          <Search className="w-4 h-4 text-[#6b7280] absolute left-4 top-1/2 -translate-y-1/2" />
+          <Search className="w-4 h-4 text-[#4b5563] absolute left-4 top-1/2 -translate-y-1/2" aria-hidden="true" />
           <input
             type="text"
+            aria-label="Tìm kiếm bài viết cẩm nang du lịch"
             placeholder="Tìm bài viết về Trà Sư, Núi Sam, Tà Pạ..."
             value={keyword}
             onChange={(e) => setKeyword(e.target.value)}
@@ -90,7 +91,7 @@ export function BlogListClient({ initialBlogs = [] }: { initialBlogs?: BlogPost[
                           {post.title}
                         </h2>
                       </Link>
-                      <p className="text-sm text-[#6b7280] leading-relaxed line-clamp-3 mb-5">
+                      <p className="text-sm text-[#4b5563] leading-relaxed line-clamp-3 mb-5">
                         {post.metaDesc}
                       </p>
                       <Link

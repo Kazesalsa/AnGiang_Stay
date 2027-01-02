@@ -24,6 +24,7 @@ interface BookingWidgetProps {
   homestay: HomestayDetail;
   selectedRoomId: number | null;
   onSelectRoom: (roomId: number) => void;
+  initialTodayIso?: string;
   checkIn: string;
   checkOut: string;
   onChangeDates: (checkIn: string, checkOut: string) => void;
@@ -70,7 +71,7 @@ function Collapsible({
 }
 
 const Row = ({ label, value, className }: { label: string; value: string; className?: string }) => (
-  <div className={clsx("flex justify-between text-xs text-[#6b7280]", className)}>
+  <div className={clsx("flex justify-between text-xs text-[#4b5563]", className)}>
     <span>{label}</span>
     <span className={clsx("font-medium", !className && "text-[#2c2c2c]")}>{value}</span>
   </div>
@@ -100,12 +101,14 @@ export function BookingWidget({
   homestay,
   selectedRoomId,
   onSelectRoom,
+  initialTodayIso,
   checkIn,
   checkOut,
   onChangeDates,
 }: BookingWidgetProps) {
   const router = useRouter();
   const { user } = useAuth();
+  const [todayIso] = useState(() => initialTodayIso || toIsoDate(new Date()));
   const allRooms = useMemo(
     () =>
       homestay.roomTypes.flatMap((rt) =>
@@ -260,7 +263,6 @@ export function BookingWidget({
     }
   };
 
-  const todayIso = toIsoDate(new Date());
   const gross = (preview?.roomRevenue || 0) + (preview?.experienceRevenue || 0);
   const applied = preview?.voucherCode && preview.voucherDiscount > 0 ? preview : null;
   const [roomBusy, setRoomBusy] = useState(false);
@@ -292,7 +294,7 @@ export function BookingWidget({
       <div className="p-5 pb-4 space-y-3.5 overflow-y-auto min-h-0">
         <div className="pb-3 border-b border-black/5 text-2xl font-serif font-bold text-[#1c3d31]">
           {formatVnd(selectedRoom?.basePrice)}
-          <span className="text-sm font-sans font-normal text-[#6b7280]"> / đêm</span>
+          <span className="text-sm font-sans font-normal text-[#4b5563]"> / đêm</span>
         </div>
 
         <div>
@@ -379,7 +381,7 @@ export function BookingWidget({
                 >
                   <div className="min-w-0">
                     <div className="font-semibold text-[#1c3d31] truncate">{exp.name}</div>
-                    <div className="text-[#6b7280]">{formatVnd(exp.price)} / khách</div>
+                    <div className="text-[#4b5563]">{formatVnd(exp.price)} / khách</div>
                   </div>
                   <div className="flex items-center gap-1.5 shrink-0">
                     <button
@@ -458,7 +460,7 @@ export function BookingWidget({
                         ? "bg-[#1c3d31] text-[#f0d870] border-[#1c3d31]"
                         : eligible
                           ? "bg-[#f4efeb] text-[#1c3d31] border-[#d4af37]/60 hover:bg-[#e9e0d6]"
-                          : "bg-[#faf8f5] text-[#6b7280] border-black/10 hover:border-black/25",
+                          : "bg-[#faf8f5] text-[#4b5563] border-black/10 hover:border-black/25",
                     )}
                   >
                     <span className="font-mono">{v.code}</span>
@@ -500,7 +502,7 @@ export function BookingWidget({
         {(previewLoading || preview || previewError) && (
           <div className="rounded-xl bg-[#f4efeb] p-3.5 space-y-1.5 text-sm">
             {previewLoading ? (
-              <div className="flex items-center gap-2 text-xs text-[#6b7280]">
+              <div className="flex items-center gap-2 text-xs text-[#4b5563]">
                 <Loader2 className="w-4 h-4 animate-spin text-[#1c3d31]" />
                 Đang tính giá...
               </div>
@@ -508,7 +510,7 @@ export function BookingWidget({
               <>
                 {preview.nightBreakdowns.length > 0 && (
                   <details className="text-xs pb-1.5 border-b border-black/10">
-                    <summary className="cursor-pointer text-[#6b7280] font-medium">
+                    <summary className="cursor-pointer text-[#4b5563] font-medium">
                       Chi tiết giá từng đêm
                     </summary>
                     <div className="mt-1.5 space-y-1 max-h-24 overflow-y-auto pr-1">

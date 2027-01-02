@@ -21,6 +21,18 @@ export const BRAND_ALTERNATE_NAMES = [
 export const BRAND_TAGLINE = "Đặt Phòng Homestay & Trải Nghiệm Du Lịch Bản Địa An Giang";
 export const BRAND_EMAIL = "support@thatsontrails.vn";
 export const BRAND_GITHUB_URL = "https://github.com/Kazesalsa/AnGiang_Stay";
+export const BRAND_SOCIAL_URLS = [
+  BRAND_GITHUB_URL,
+  "https://dev.to/thatsontrails",
+  "https://thatsontrails.hashnode.dev",
+  "https://hashnode.com/@thatsontrails",
+];
+export const ZONE_POSTAL_CODES: Record<ZoneCode, string> = {
+  CHAU_DOC: "881000",
+  TINH_BIEN: "882000",
+  TRI_TON: "882400",
+  LONG_XUYEN: "880000",
+};
 export const INDEXNOW_KEY = "7a9f4c2e8b1d4a6f9e3c5b7d2a8f1e4c";
 export const DEFAULT_OG_IMAGE_PATH = ALL_AN_GIANG_BANNER;
 export const DEFAULT_OG_IMAGE_SIZE = { width: 1440, height: 640 } as const;
@@ -30,6 +42,42 @@ export const DEFAULT_LOGO_SIZE = { width: 860, height: 354 } as const;
 /** Mẫu User-Agent cho công cụ tìm kiếm, GSC Live Test, AI search & xem trước mạng xã hội (không bật màn hình intro che LCP). */
 export const BOT_UA_PATTERN =
   "Lighthouse|HeadlessChrome|Googlebot|Google-InspectionTool|GoogleOther|Bingbot|Slurp|DuckDuckBot|Baiduspider|YandexBot|Applebot|facebookexternalhit|Twitterbot|LinkedInBot|Zalo|SemrushBot|AhrefsBot|OAI-SearchBot|PerplexityBot|ClaudeBot";
+
+/** Chuẩn hóa chuỗi ngày/giờ (Spring LocalDateTime) sang ISO-8601 có múi giờ +07:00 cho JSON-LD / OpenGraph. */
+export function toVnIsoDateTime(raw?: string | null, fallback?: string): string | undefined {
+  const trimmed = raw?.trim();
+  if (!trimmed) return fallback;
+  if (/^\d{4}-\d{2}-\d{2}$/.test(trimmed)) return trimmed;
+  if (/(?:Z|[+-]\d{2}:?\d{2})$/i.test(trimmed)) return trimmed;
+  if (/^\d{4}-\d{2}-\d{2}[T ]\d{2}:\d{2}(?::\d{2})?(?:\.\d+)?$/.test(trimmed)) {
+    const normalized = trimmed.replace(" ", "T").replace(/\.\d+$/, "");
+    const withSec = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(normalized)
+      ? `${normalized}:00`
+      : normalized;
+    return `${withSec}+07:00`;
+  }
+  const parsed = new Date(trimmed);
+  return Number.isNaN(parsed.getTime()) ? fallback : parsed.toISOString();
+}
+
+/** Trả kích thước gốc đã biết cho ảnh cục bộ trong public/images/ để điền og:image:width / height. */
+export function getKnownImageSize(imagePath: string): { width: number; height: number } | undefined {
+  if (!imagePath) return undefined;
+  let pathOnly = imagePath;
+  if (/^https?:\/\//i.test(imagePath)) {
+    try {
+      pathOnly = new URL(imagePath).pathname;
+    } catch {
+      return undefined;
+    }
+  }
+  if (pathOnly.startsWith("/images/homestays/")) return { width: 1200, height: 800 };
+  if (pathOnly === "/images/an-giang/banner-all-an-giang.jpg") return DEFAULT_OG_IMAGE_SIZE;
+  if (pathOnly.startsWith("/images/an-giang/hero-sunset-river-")) return { width: 1344, height: 756 };
+  if (pathOnly.startsWith("/images/an-giang/zone-")) return { width: 1280, height: 720 };
+  if (pathOnly.startsWith("/images/an-giang/")) return { width: 960, height: 600 };
+  return undefined;
+}
 
 export interface FaqItem {
   question: string;
@@ -486,7 +534,7 @@ export function buildOrganizationJsonLd() {
     alternateName: BRAND_ALTERNATE_NAMES,
     url: canonicalUrl("/"),
     email: BRAND_EMAIL,
-    sameAs: [BRAND_GITHUB_URL],
+    sameAs: BRAND_SOCIAL_URLS,
     logo: {
       "@type": "ImageObject",
       url: toAbsoluteUrl(DEFAULT_LOGO_PATH),
@@ -513,6 +561,7 @@ export function buildOrganizationJsonLd() {
       "@type": "PostalAddress",
       addressLocality: "Long Xuyên",
       addressRegion: "An Giang",
+      postalCode: "880000",
       addressCountry: "VN",
     },
     areaServed: [
@@ -643,6 +692,7 @@ export function buildHomestayJsonLd(homestay: HomestayDetail, reviews: Review[])
       streetAddress: getHomestayAddress(homestay, homestay.zoneName),
       addressLocality: zone.shortName,
       addressRegion: "An Giang",
+      postalCode: ZONE_POSTAL_CODES[homestay.zoneCode] || "880000",
       addressCountry: "VN",
     },
     geo:
@@ -682,7 +732,7 @@ export function buildHomestayJsonLd(homestay: HomestayDetail, reviews: Review[])
         ? validReviews.map((r) => ({
             "@type": "Review",
             author: { "@type": "Person", name: r.reviewerName || "Khách lưu trú" },
-            datePublished: r.createdAt,
+            datePublished: toVnIsoDateTime(r.createdAt),
             reviewBody: r.comment,
             reviewRating: {
               "@type": "Rating",
@@ -698,7 +748,7 @@ export function buildHomestayJsonLd(homestay: HomestayDetail, reviews: Review[])
 export function buildBlogArticleJsonLd(post: BlogPost) {
   const url = toAbsoluteUrl(`/blog/${post.slug}`);
   const imageUrl = toAbsoluteUrl(getBlogImage(post.slug, post.title));
-  const published = post.createdAt || "2026-01-01T00:00:00+07:00";
+  const published = toVnIsoDateTime(post.createdAt, "2026-01-01T00:00:00+07:00")!;
   const wordCount = post.content.trim().split(/\s+/).filter(Boolean).length;
   const matchedZone = matchZoneForBlog(post);
 
@@ -721,7 +771,11 @@ export function buildBlogArticleJsonLd(post: BlogPost) {
     mainEntityOfPage: { "@type": "WebPage", "@id": url },
     datePublished: published,
     dateModified: published,
-    author: { "@type": "Person", name: post.authorName || BRAND_NAME },
+    author: {
+      "@type": "Person",
+      name: post.authorName || BRAND_NAME,
+      url: toAbsoluteUrl("/gioi-thieu"),
+    },
     publisher: {
       "@type": "Organization",
       "@id": organizationId(),

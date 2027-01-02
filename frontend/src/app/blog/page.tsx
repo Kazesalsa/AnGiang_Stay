@@ -1,8 +1,8 @@
 import type { Metadata } from "next";
-import { SERVER_API_BASE_URL } from "@/lib/api";
 import { jsonLd, toAbsoluteUrl } from "@/lib/format";
 import { getBlogImage } from "@/lib/media";
-import { buildBreadcrumbJsonLd, buildItemListJsonLd } from "@/lib/seo";
+import { BRAND_NAME, buildBreadcrumbJsonLd, buildItemListJsonLd } from "@/lib/seo";
+import { fetchPublicApi } from "@/lib/server-fetch";
 import type { BlogPost, PageResponse } from "@/types/api";
 import { BlogListClient } from "./BlogListClient";
 
@@ -28,6 +28,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "vi_VN",
+    siteName: BRAND_NAME,
     title: "Cẩm Nang Du Lịch An Giang | ThatSon Trails",
     description:
       "Tổng hợp bài viết kinh nghiệm du lịch Châu Đốc, Tịnh Biên, Tri Tôn và Long Xuyên.",
@@ -44,17 +45,11 @@ export const metadata: Metadata = {
 };
 
 async function fetchInitialBlogs(): Promise<BlogPost[]> {
-  try {
-    const res = await fetch(`${SERVER_API_BASE_URL}/api/v1/public/blogs?page=0&size=12`, {
-      next: { revalidate: 120 },
-      signal: AbortSignal.timeout(2500),
-    });
-    if (!res.ok) return [];
-    const data = (await res.json())?.data as PageResponse<BlogPost> | undefined;
-    return data?.content ?? [];
-  } catch {
-    return [];
-  }
+  const res = await fetchPublicApi<PageResponse<BlogPost>>("/api/v1/public/blogs?page=0&size=12", {
+    revalidateSec: 120,
+    timeoutMs: 8000,
+  });
+  return res.data?.content ?? [];
 }
 
 export default async function BlogListPage() {

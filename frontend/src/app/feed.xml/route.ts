@@ -1,6 +1,7 @@
 import { SERVER_API_BASE_URL } from "@/lib/api";
 import { SITE_URL } from "@/lib/format";
-import { ALL_ZONE_SEO_PROFILES, BRAND_NAME, BRAND_TAGLINE } from "@/lib/seo";
+import { getHomestayAddress, getHomestayDescription } from "@/lib/media";
+import { ALL_ZONE_SEO_PROFILES, BRAND_NAME, BRAND_TAGLINE, toVnIsoDateTime } from "@/lib/seo";
 import type { BlogPost, HomestaySummary, PageResponse } from "@/types/api";
 
 // Luôn render theo yêu cầu runtime để Docker build không đóng băng RSS feed thiếu bài viết/homestay.
@@ -27,7 +28,7 @@ async function fetchPage<T>(path: string): Promise<T[]> {
   try {
     const res = await fetch(`${SERVER_API_BASE_URL}${path}`, {
       cache: "no-store",
-      signal: AbortSignal.timeout(2500),
+      signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) return cached ? (cached.items as T[]) : [];
     const data = (await res.json())?.data as PageResponse<T> | undefined;
@@ -55,7 +56,8 @@ export async function GET() {
 
   const items: { title: string; link: string; description: string; category: string; pubDate: string }[] = [
     ...blogs.map((post) => {
-      const d = post.createdAt ? new Date(post.createdAt) : new Date("2026-01-15T00:00:00Z");
+      const iso = toVnIsoDateTime(post.createdAt, "2026-01-15T00:00:00+07:00")!;
+      const d = new Date(iso);
       return {
         title: post.title,
         link: `${baseUrl}/blog/${post.slug}`,
@@ -75,8 +77,8 @@ export async function GET() {
       title: `${h.name} — ${h.zoneName}`,
       link: `${baseUrl}/homestays/${h.slug}`,
       description:
-        h.description?.trim() ||
-        `Đặt phòng tại ${h.name} (${h.address || h.zoneName}, An Giang) trên ThatSon Trails.`,
+        getHomestayDescription(h) ||
+        `Đặt phòng tại ${h.name} (${getHomestayAddress(h, h.zoneName)}, An Giang) trên ThatSon Trails.`,
       category: `Homestay ${h.zoneName}`,
       pubDate: new Date("2026-01-05T00:00:00Z").toUTCString(),
     })),

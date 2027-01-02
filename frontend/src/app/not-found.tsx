@@ -23,7 +23,7 @@ export default function NotFound() {
           <h1 className="font-serif text-3xl sm:text-4xl font-bold text-[#1c3d31]">
             Đường dẫn bạn tìm không còn tồn tại
           </h1>
-          <p className="text-sm sm:text-base text-[#6b7280] max-w-xl mx-auto">
+          <p className="text-sm sm:text-base text-[#4b5563] max-w-xl mx-auto">
             Hãy quay lại trang chủ ThatSon Trails hoặc khám phá danh sách homestay, cẩm nang du lịch
             và 4 phân khu nổi bật của An Giang bên dưới.
           </p>
@@ -50,7 +50,7 @@ export default function NotFound() {
           </div>
 
           <div className="pt-6 border-t border-black/5">
-            <p className="text-xs font-bold uppercase tracking-wider text-[#6b7280] mb-3">
+            <p className="text-xs font-bold uppercase tracking-wider text-[#4b5563] mb-3">
               Khám phá nhanh 4 phân khu An Giang
             </p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-left">

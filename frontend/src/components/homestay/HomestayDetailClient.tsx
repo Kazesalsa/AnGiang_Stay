@@ -165,7 +165,7 @@ function ReviewsSection({
       }
     >
       {reviews.length === 0 ? (
-        <p className="text-sm text-[#6b7280]">Chưa có đánh giá nào.</p>
+        <p className="text-sm text-[#4b5563]">Chưa có đánh giá nào.</p>
       ) : (
         <>
           <div className="space-y-4">
@@ -181,15 +181,16 @@ function ReviewsSection({
                     </span>
                     <div>
                       <div className="text-sm font-bold text-[#1c3d31]">{rv.reviewerName}</div>
-                      <div className="text-xs text-[#6b7280]">{formatDateVi(rv.createdAt)}</div>
+                      <div className="text-xs text-[#4b5563]">{formatDateVi(rv.createdAt)}</div>
                     </div>
                   </div>
                   <div
+                    role="img"
                     className="flex items-center gap-0.5 text-[#d4af37]"
                     aria-label={`${rv.rating} sao`}
                   >
                     {Array.from({ length: rv.rating }, (_, i) => (
-                      <Star key={i} className="w-3.5 h-3.5 fill-[#d4af37]" />
+                      <Star key={i} aria-hidden="true" className="w-3.5 h-3.5 fill-[#d4af37]" />
                     ))}
                   </div>
                 </div>
@@ -236,6 +237,8 @@ export function HomestayDetailClient({
   const [checkOut, setCheckOut] = useState(defaultCheckOut);
   const [panelVisible, setPanelVisible] = useState(true);
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
+  const [mapMounted, setMapMounted] = useState(false);
+  const mapSentinelRef = useRef<HTMLDivElement | null>(null);
   const skippedInitialFetchRef = useRef(false);
 
   const rooms = useMemo(
@@ -297,6 +300,26 @@ export function HomestayDetailClient({
     return () => io.disconnect();
   }, []);
 
+  useEffect(() => {
+    if (mapMounted) return;
+    const node = mapSentinelRef.current;
+    if (!node || typeof IntersectionObserver === "undefined") {
+      setMapMounted(true);
+      return;
+    }
+    const io = new IntersectionObserver(
+      (entries) => {
+        if (entries.some((e) => e.isIntersecting)) {
+          setMapMounted(true);
+          io.disconnect();
+        }
+      },
+      { rootMargin: "300px" },
+    );
+    io.observe(node);
+    return () => io.disconnect();
+  }, [mapMounted]);
+
   const markers: MapMarkerItem[] = useMemo(
     () => [
       {
@@ -350,19 +373,25 @@ export function HomestayDetailClient({
           <div className="min-w-0">
             <nav
               aria-label="Breadcrumb"
-              className="pointer-events-auto text-xs text-white/75 flex items-center gap-2 mb-3 flex-wrap"
+              className="pointer-events-auto text-xs text-white/85 flex items-center gap-1.5 mb-3 flex-wrap"
             >
-              <Link href="/" className="hover:text-[#f0d870]">
+              <Link
+                href="/"
+                className="inline-flex items-center min-h-[28px] py-1 px-1 hover:text-[#f0d870]"
+              >
                 Trang chủ
               </Link>
-              <span>/</span>
-              <Link href="/homestays" className="hover:text-[#f0d870]">
+              <span aria-hidden="true">/</span>
+              <Link
+                href="/homestays"
+                className="inline-flex items-center min-h-[28px] py-1 px-1 hover:text-[#f0d870]"
+              >
                 Homestay
               </Link>
-              <span>/</span>
+              <span aria-hidden="true">/</span>
               <Link
                 href={zonePath(homestay.zoneCode)}
-                className="hover:text-[#f0d870]"
+                className="inline-flex items-center min-h-[28px] py-1 px-1 hover:text-[#f0d870]"
               >
                 {zoneName}
               </Link>
@@ -424,15 +453,15 @@ export function HomestayDetailClient({
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
                     <div>
                       <h3 className="font-serif text-lg font-bold text-[#1c3d31]">{rt.name}</h3>
-                      <p className="text-xs text-[#6b7280] flex items-center gap-1.5 mt-0.5">
-                        <Users className="w-3.5 h-3.5" /> Tối đa {rt.maxGuests} khách
+                      <p className="text-xs text-[#4b5563] flex items-center gap-1.5 mt-0.5">
+                        <Users className="w-3.5 h-3.5" aria-hidden="true" /> Tối đa {rt.maxGuests} khách
                       </p>
                     </div>
                     <div className="sm:text-right">
                       <span className="text-lg font-bold text-[#1c3d31]">
                         {formatVnd(rt.basePrice)}
                       </span>
-                      <span className="text-xs text-[#6b7280]"> / đêm</span>
+                      <span className="text-xs text-[#4b5563]"> / đêm</span>
                     </div>
                   </div>
                   {rt.amenities && (
@@ -479,6 +508,7 @@ export function HomestayDetailClient({
             <RoomCalendar
               roomId={selectedRoomId}
               roomLabel={selected?.room.roomCode}
+              Heading="h2"
               checkIn={checkIn}
               checkOut={checkOut}
               onSelectDate={(iso) => {
@@ -593,17 +623,26 @@ export function HomestayDetailClient({
                 </a>
               }
             >
-              <p className="text-xs text-[#6b7280] flex items-center gap-1.5">
-                <MapPin className="w-3.5 h-3.5 text-[#1c3d31] shrink-0" />
+              <p className="text-xs text-[#4b5563] flex items-center gap-1.5">
+                <MapPin className="w-3.5 h-3.5 text-[#1c3d31] shrink-0" aria-hidden="true" />
                 {address}
               </p>
-              <div className="rounded-xl overflow-hidden border border-black/10">
-                <LeafletMap
-                  markers={markers}
-                  center={[Number(homestay.lat), Number(homestay.lng)]}
-                  zoom={13}
-                  className="w-full h-64"
-                />
+              <div
+                ref={mapSentinelRef}
+                className="rounded-xl overflow-hidden border border-black/10"
+              >
+                {mapMounted ? (
+                  <LeafletMap
+                    markers={markers}
+                    center={[Number(homestay.lat), Number(homestay.lng)]}
+                    zoom={13}
+                    className="w-full h-64"
+                  />
+                ) : (
+                  <div className="w-full h-64 bg-[#e9e3dc] flex items-center justify-center text-xs text-[#1c3d31]">
+                    Đang chuẩn bị bản đồ vị trí...
+                  </div>
+                )}
               </div>
               <div className="grid grid-cols-2 gap-2">
                 <CopyButton
@@ -634,6 +673,7 @@ export function HomestayDetailClient({
               homestay={homestay}
               selectedRoomId={selectedRoomId}
               onSelectRoom={setSelectedRoomId}
+              initialTodayIso={todayIso}
               checkIn={checkIn}
               checkOut={checkOut}
               onChangeDates={(nextIn, nextOut) => {
@@ -653,7 +693,7 @@ export function HomestayDetailClient({
                     <h2 className="font-serif text-2xl sm:text-3xl font-bold text-[#1c3d31]">
                       Homestay Tương Tự Tại {zoneName}
                     </h2>
-                    <p className="text-sm text-[#6b7280] mt-1">
+                    <p className="text-sm text-[#4b5563] mt-1">
                       Gợi ý thêm chỗ nghỉ cùng khu vực {homestay.zoneName} trên ThatSon Trails.
                     </p>
                   </div>
@@ -705,7 +745,7 @@ export function HomestayDetailClient({
                             {post.title}
                           </h3>
                         </Link>
-                        <p className="text-xs text-[#6b7280] line-clamp-2 mb-3">{post.metaDesc}</p>
+                        <p className="text-xs text-[#4b5563] line-clamp-2 mb-3">{post.metaDesc}</p>
                         <Link
                           href={`/blog/${post.slug}`}
                           className="mt-auto inline-flex items-center gap-1 text-xs font-semibold text-[#1c3d31] hover:text-[#d4af37]"
@@ -730,7 +770,7 @@ export function HomestayDetailClient({
         )}
       >
         <div className="leading-tight">
-          <div className="text-[11px] text-[#6b7280]">Giá mỗi đêm</div>
+          <div className="text-[11px] text-[#4b5563]">Giá mỗi đêm</div>
           <div className="font-serif text-lg font-bold text-[#1c3d31]">
             {formatVnd(selected?.rt.basePrice ?? (Number.isFinite(minPrice) ? minPrice : null))}
           </div>

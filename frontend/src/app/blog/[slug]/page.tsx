@@ -6,51 +6,52 @@ import { ArrowLeft, ArrowRight, Compass, MapPin, Star, User } from "lucide-react
 import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { SafeImage } from "@/components/ui/SafeImage";
-import { SERVER_API_BASE_URL } from "@/lib/api";
 import { formatVnd, jsonLd, toAbsoluteUrl } from "@/lib/format";
 import { getBlogImage, getHomestayImage } from "@/lib/media";
+import { fetchPublicApi, type PublicFetchResult } from "@/lib/server-fetch";
 import {
   ALL_ZONE_SEO_PROFILES,
+  BRAND_NAME,
   buildBlogArticleJsonLd,
   buildBreadcrumbJsonLd,
+  getKnownImageSize,
   matchZoneForBlog,
+  toVnIsoDateTime,
 } from "@/lib/seo";
 import type { BlogPost, PageResponse } from "@/types/api";
 import { BlogHomestayLink, CampaignLinkCopy } from "./CampaignLinkCopy";
 
 type Props = { params: Promise<{ slug: string }> };
 
-const fetchBlog = cache(async (slug: string): Promise<BlogPost | null> => {
-  try {
-    const res = await fetch(
-      `${SERVER_API_BASE_URL}/api/v1/public/blogs/${encodeURIComponent(slug)}`,
-      { cache: "no-store", signal: AbortSignal.timeout(3000) },
-    );
-    return res.ok ? (((await res.json())?.data as BlogPost | undefined) ?? null) : null;
-  } catch {
-    return null;
-  }
-});
+const fetchBlog = cache(
+  (slug: string): Promise<PublicFetchResult<BlogPost>> =>
+    fetchPublicApi<BlogPost>(`/api/v1/public/blogs/${encodeURIComponent(slug)}`, {
+      revalidateSec: 120,
+      timeoutMs: 8000,
+    }),
+);
 
 async function fetchAllBlogs(): Promise<BlogPost[]> {
-  try {
-    const res = await fetch(`${SERVER_API_BASE_URL}/api/v1/public/blogs?page=0&size=12`, {
-      next: { revalidate: 120 },
-      signal: AbortSignal.timeout(2500),
-    });
-    if (!res.ok) return [];
-    const data = (await res.json())?.data as PageResponse<BlogPost> | undefined;
-    return data?.content ?? [];
-  } catch {
-    return [];
-  }
+  const res = await fetchPublicApi<PageResponse<BlogPost>>("/api/v1/public/blogs?page=0&size=20", {
+    revalidateSec: 120,
+    timeoutMs: 8000,
+  });
+  return res.data?.content ?? [];
 }
 
 export async function generateMetadata({ params }: Props): Promise<Metadata> {
-  const post = await fetchBlog((await params).slug);
+  const slug = (await params).slug;
+  const blogRes = await fetchBlog(slug);
+  let post = blogRes.data;
+  if (!post && !blogRes.notFound) {
+    const all = await fetchAllBlogs();
+    post = all.find((b) => b.slug === slug) ?? null;
+  }
   if (!post) return { title: "Không tìm thấy bài viết" };
   const url = toAbsoluteUrl(`/blog/${post.slug}`); // canonical sạch: không gắn utm_*
-  const ogImage = toAbsoluteUrl(getBlogImage(post.slug, post.title));
+  const rawImage = getBlogImage(post.slug, post.title);
+  const ogImage = toAbsoluteUrl(rawImage);
+  const ogImageSize = getKnownImageSize(rawImage);
   const zone = matchZoneForBlog(post);
   return {
     title: post.title.length > 55 ? { absolute: post.title } : post.title,
@@ -65,12 +66,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
     openGraph: {
       type: "article",
       locale: "vi_VN",
+      siteName: BRAND_NAME,
       title: post.title,
       description: post.metaDesc,
       url,
-      publishedTime: post.createdAt || "2026-01-01T00:00:00+07:00",
-      authors: [post.authorName || "ThatSon Trails"],
-      images: [{ url: ogImage, alt: post.title }],
+      publishedTime: toVnIsoDateTime(post.createdAt, "2026-01-01T00:00:00+07:00"),
+      authors: [post.authorName || BRAND_NAME],
+      images: [{ url: ogImage, ...(ogImageSize ?? {}), alt: post.title }],
     },
     twitter: {
       card: "summary_large_image",
@@ -83,8 +85,13 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
 
 export default async function BlogDetailPage({ params }: Props) {
   const slug = (await params).slug;
-  const [post, allBlogs] = await Promise.all([fetchBlog(slug), fetchAllBlogs()]);
-  if (!post) notFound();
+  const [blogRes, allBlogs] = await Promise.all([fetchBlog(slug), fetchAllBlogs()]);
+  const post =
+    blogRes.data ?? (!blogRes.notFound ? (allBlogs.find((b) => b.slug === slug) ?? null) : null);
+  if (!post) {
+    if (blogRes.notFound) notFound();
+    throw new Error(`Tạm thời không tải được bài viết "${slug}" từ máy chủ`);
+  }
 
   const relatedPosts = allBlogs.filter((b) => b.slug !== post.slug).slice(0, 3);
   const matchedZone = matchZoneForBlog(post);
@@ -236,17 +243,17 @@ export default async function BlogDetailPage({ params }: Props) {
                       />
                     </div>
                     <div className="min-w-0 flex-1">
-                      <span className="inline-flex items-center gap-1 text-xs text-[#6b7280]">
-                        <MapPin className="w-3 h-3 text-[#d4af37]" />
+                      <span className="inline-flex items-center gap-1 text-xs text-[#4b5563]">
+                        <MapPin className="w-3 h-3 text-[#7c5e08]" aria-hidden="true" />
                         {hs.zoneName}
                       </span>
-                      <h3 className="font-serif text-base font-bold text-[#1c3d31] group-hover:text-[#d4af37] transition-colors truncate">
+                      <h3 className="font-serif text-base font-bold text-[#1c3d31] group-hover:text-[#7c5e08] transition-colors truncate">
                         {hs.name}
                       </h3>
                       {!!hs.minBasePrice && hs.minBasePrice > 0 && (
                         <p className="text-xs font-bold text-[#1c3d31] mt-1">
                           Từ {formatVnd(hs.minBasePrice)}
-                          <span className="font-normal text-[#6b7280]"> / đêm</span>
+                          <span className="font-normal text-[#4b5563]"> / đêm</span>
                         </p>
                       )}
                       <div className="flex items-center justify-between mt-2 text-xs">
@@ -298,7 +305,7 @@ export default async function BlogDetailPage({ params }: Props) {
                           {item.title}
                         </h3>
                       </Link>
-                      <p className="text-xs text-[#6b7280] line-clamp-2 mb-3">{item.metaDesc}</p>
+                      <p className="text-xs text-[#4b5563] line-clamp-2 mb-3">{item.metaDesc}</p>
                       <Link
                         href={`/blog/${item.slug}`}
                         className="mt-auto inline-flex items-center gap-1 text-xs font-semibold text-[#1c3d31] hover:text-[#d4af37]"

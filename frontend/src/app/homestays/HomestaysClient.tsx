@@ -322,7 +322,7 @@ export function HomestaysClient({
                 className="sm:col-span-2 lg:col-span-3"
               >
                 <div className="relative">
-                  <Search className="w-4 h-4 text-[#6b7280] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
+                  <Search className="w-4 h-4 text-[#4b5563] absolute left-3 top-1/2 -translate-y-1/2 pointer-events-none" />
                   <input
                     id="hs-keyword"
                     type="text"
@@ -399,7 +399,8 @@ export function HomestaysClient({
             </form>
           </section>
 
-          <div className="flex flex-wrap items-center justify-between gap-3 mt-7 mb-5 text-sm text-[#6b7280]">
+          <h2 className="sr-only">Danh sách Homestay phù hợp</h2>
+          <div className="flex flex-wrap items-center justify-between gap-3 mt-7 mb-5 text-sm text-[#4b5563]">
             <span>
               Tìm thấy <strong className="text-[#1c3d31]">{totalElements}</strong> Homestay phù hợp
               {priceRange && (
@@ -475,7 +476,7 @@ export function HomestaysClient({
               <h2 className="font-serif text-2xl font-bold text-[#1c3d31]">
                 Khám Phá Homestay Theo 04 Phân Khu An Giang
               </h2>
-              <p className="text-sm text-[#6b7280]">
+              <p className="text-sm text-[#4b5563]">
                 Xem kinh nghiệm du lịch, điểm tham quan, đặc sản và danh sách phòng chọn lọc tại
                 từng khu vực.
               </p>
@@ -488,13 +489,13 @@ export function HomestaysClient({
                   className="group bg-white rounded-2xl p-4 border border-black/5 shadow-xs hover:border-[#1c3d31]/30 transition-all flex flex-col justify-between gap-3"
                 >
                   <div className="space-y-1.5">
-                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#d4af37]">
-                      <MapPin className="w-3.5 h-3.5" /> {z.shortName}
+                    <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#7c5e08]">
+                      <MapPin className="w-3.5 h-3.5" aria-hidden="true" /> {z.shortName}
                     </span>
-                    <h3 className="font-serif text-base font-bold text-[#1c3d31] group-hover:text-[#d4af37] transition-colors">
+                    <h3 className="font-serif text-base font-bold text-[#1c3d31] group-hover:text-[#7c5e08] transition-colors">
                       {z.name}
                     </h3>
-                    <p className="text-xs text-[#6b7280] line-clamp-2">{z.typicalPrice}</p>
+                    <p className="text-xs text-[#4b5563] line-clamp-2">{z.typicalPrice}</p>
                   </div>
                   <span className="inline-flex items-center gap-1 text-xs font-semibold text-[#1c3d31]">
                     Xem cẩm nang & phòng <ArrowRight className="w-3.5 h-3.5" />

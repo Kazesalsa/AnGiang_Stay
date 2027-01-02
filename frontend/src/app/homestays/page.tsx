@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
-import { buildQuery, SERVER_API_BASE_URL } from "@/lib/api";
+import { buildQuery } from "@/lib/api";
 import { addDays, jsonLd, toAbsoluteUrl, toIsoDate, ZONE_META } from "@/lib/format";
 import { ALL_AN_GIANG_BANNER, getHomestayImage } from "@/lib/media";
+import { fetchPublicApi } from "@/lib/server-fetch";
 import {
+  BRAND_NAME,
   buildBreadcrumbJsonLd,
   buildItemListJsonLd,
   DEFAULT_OG_IMAGE_SIZE,
@@ -95,6 +97,7 @@ export async function generateMetadata({
       openGraph: {
         type: "website",
         locale: "vi_VN",
+        siteName: BRAND_NAME,
         title: `${zoneSeo.title} | ThatSon Trails`,
         description: zoneSeo.description,
         url: toAbsoluteUrl(zonePath(filters.zoneCode)),
@@ -106,6 +109,12 @@ export async function generateMetadata({
             alt: zoneSeo.h1,
           },
         ],
+      },
+      twitter: {
+        card: "summary_large_image",
+        title: `${zoneSeo.title} | ThatSon Trails`,
+        description: zoneSeo.description,
+        images: [zoneImg],
       },
     };
   }
@@ -124,10 +133,11 @@ export async function generateMetadata({
       "ThatSon Trails",
     ],
     alternates: { canonical: PAGE_URL },
-    robots: hasFacetOrExtraParam ? { index: false, follow: true } : undefined,
+    ...(hasFacetOrExtraParam ? { robots: { index: false, follow: true } } : {}),
     openGraph: {
       type: "website",
       locale: "vi_VN",
+      siteName: BRAND_NAME,
       title: "Homestay Tại An Giang | ThatSon Trails",
       description:
         "Lọc nhanh homestay trống phòng theo ngày tại Châu Đốc, Tịnh Biên, Tri Tôn và Long Xuyên.",
@@ -170,17 +180,13 @@ async function fetchInitialHomestays(
     size: 9,
   });
 
-  try {
-    const res = await fetch(`${SERVER_API_BASE_URL}/api/v1/public/homestays${qs}`, {
-      ...(isDefault ? { next: { revalidate: 120 } } : { cache: "no-store" }),
-      signal: AbortSignal.timeout(2500),
-    });
-    if (!res.ok) return { items: [], total: 0, ok: false };
-    const data = (await res.json())?.data as PageResponse<HomestaySummary> | undefined;
-    return { items: data?.content ?? [], total: data?.totalElements ?? 0, ok: true };
-  } catch {
-    return { items: [], total: 0, ok: false };
-  }
+  const res = await fetchPublicApi<PageResponse<HomestaySummary>>(`/api/v1/public/homestays${qs}`, {
+    revalidateSec: isDefault ? 120 : 0,
+    timeoutMs: 8000,
+    allowStale: isDefault,
+  });
+  if (!res.ok) return { items: [], total: 0, ok: false };
+  return { items: res.data?.content ?? [], total: res.data?.totalElements ?? 0, ok: true };
 }
 
 export default async function HomestaysPage({

@@ -27,7 +27,7 @@ async function fetchList<T>(path: string): Promise<T[]> {
   try {
     const res = await fetch(`${SERVER_API_BASE_URL}${path}?size=500`, {
       cache: "no-store",
-      signal: AbortSignal.timeout(3000),
+      signal: AbortSignal.timeout(8000),
     });
     const items = res.ok ? (await res.json())?.data?.content : null;
     if (Array.isArray(items) && items.length > 0) {

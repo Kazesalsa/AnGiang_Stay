@@ -135,9 +135,10 @@ export function ExperiencesClient({
           </div>
           <div className="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full md:w-auto">
             <div className="relative flex-1 min-w-0 md:w-64">
-              <Search className="w-4 h-4 text-[#6b7280] absolute left-3.5 top-1/2 -translate-y-1/2" />
+              <Search className="w-4 h-4 text-[#4b5563] absolute left-3.5 top-1/2 -translate-y-1/2" aria-hidden="true" />
               <input
                 type="text"
+                aria-label="Tìm kiếm trải nghiệm"
                 placeholder="Tìm trải nghiệm..."
                 value={keyword}
                 onChange={(e) => setKeyword(e.target.value)}
@@ -194,11 +195,11 @@ export function ExperiencesClient({
                       <h2 className="font-serif text-lg font-bold text-[#1c3d31] mb-1">
                         {exp.name}
                       </h2>
-                      <p className="text-xs text-[#6b7280] mb-4">Đối tác: {exp.partnerName}</p>
+                      <p className="text-xs text-[#4b5563] mb-4">Đối tác: {exp.partnerName}</p>
                       <div className="mt-auto pt-3.5 border-t border-black/5 flex items-center justify-between gap-2">
                         <span className="text-base font-bold text-[#1c3d31]">
                           {formatVnd(exp.price)}
-                          <span className="text-xs font-normal text-[#6b7280]"> / khách</span>
+                          <span className="text-xs font-normal text-[#4b5563]"> / khách</span>
                         </span>
                         <Link
                           href={`/homestays?zoneCode=${exp.zoneCode}`}

@@ -25,7 +25,7 @@ export function FaqAccordion({
           <span>Hỏi đáp nhanh</span>
         </div>
         <h2 className="font-serif text-2xl sm:text-3xl font-bold text-[#1c3d31]">{title}</h2>
-        {subtitle && <p className="text-sm sm:text-base text-[#6b7280] max-w-2xl">{subtitle}</p>}
+        {subtitle && <p className="text-sm sm:text-base text-[#4b5563] max-w-2xl">{subtitle}</p>}
       </div>
 
       <div className="space-y-3">
