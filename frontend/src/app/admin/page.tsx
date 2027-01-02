@@ -53,7 +53,7 @@ import { Pagination } from "@/components/ui/Pagination";
 import { ApprovalStatusBadge, PayoutStatusBadge } from "@/components/ui/StatusBadge";
 import { api, ApiError } from "@/lib/api";
 import { useAuth } from "@/lib/auth-context";
-import { formatDateTimeVi, formatVnd } from "@/lib/format";
+import { formatDateTimeVi, formatVnd, ZONE_META } from "@/lib/format";
 import { getHomestayImage, handleImageFallback } from "@/lib/media";
 import { DEFAULT_PAGE_SIZE, parsePaginationParams } from "@/lib/pagination";
 import type {
@@ -86,28 +86,7 @@ const ROLE_CLS: Record<Role, string> = {
   HOST: "bg-amber-100 text-amber-900",
   CUSTOMER: "bg-stone-100 text-stone-700",
 };
-const ZONE_OPTIONS: { code: ZoneCode; label: string; keywords: string[] }[] = [
-  {
-    code: "CHAU_DOC",
-    label: "Châu Đốc",
-    keywords: ["châu đốc", "chau doc", "miếu bà", "vía bà", "núi sam"],
-  },
-  {
-    code: "TINH_BIEN",
-    label: "Tịnh Biên",
-    keywords: ["tịnh biên", "tinh bien", "trà sư", "tra su", "núi cấm", "nui cam"],
-  },
-  {
-    code: "TRI_TON",
-    label: "Tri Tôn",
-    keywords: ["tri tôn", "tri ton", "tà pạ", "ta pa", "thốt nốt", "ô thum"],
-  },
-  {
-    code: "LONG_XUYEN",
-    label: "Long Xuyên",
-    keywords: ["long xuyên", "long xuyen", "chợ nổi", "cù lao ông hổ"],
-  },
-];
+const ZONE_LIST = Object.entries(ZONE_META) as [ZoneCode, (typeof ZONE_META)[ZoneCode]][];
 const VOUCHER_FIELDS: {
   k: string;
   label: string;
@@ -574,9 +553,9 @@ function AdminPortalContent() {
                 className={SELECT_CLS}
               >
                 <option value="">Tất cả 4 phân khu</option>
-                {ZONE_OPTIONS.map((z) => (
-                  <option key={z.code} value={z.code}>
-                    {z.label}
+                {ZONE_LIST.map(([code, meta]) => (
+                  <option key={code} value={code}>
+                    {meta.shortName}
                   </option>
                 ))}
               </select>

@@ -5,7 +5,6 @@ import { notFound } from "next/navigation";
 import { ArrowLeft, ArrowRight, Compass, MapPin, Star, User } from "lucide-react";
 import { BlogContentRenderer } from "@/components/blog/BlogContentRenderer";
 import { SiteFooter } from "@/components/layout/SiteFooter";
-import { safeImageUrl } from "@/components/portal/PortalKit";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { SafeImage } from "@/components/ui/SafeImage";
 import { formatVnd, jsonLd, toAbsoluteUrl } from "@/lib/format";
@@ -51,7 +50,7 @@ export async function generateMetadata({ params }: Props): Promise<Metadata> {
   }
   if (!post) return { title: "Không tìm thấy bài viết" };
   const url = toAbsoluteUrl(`/blog/${post.slug}`); // canonical sạch: không gắn utm_*
-  const rawImage = getBlogImage(post.slug, post.title);
+  const rawImage = getBlogImage(post.slug, post.title, post.coverImageUrl);
   const ogImage = toAbsoluteUrl(rawImage);
   const ogImageSize = getKnownImageSize(rawImage);
   const zone = matchZoneForBlog(post);
@@ -107,7 +106,7 @@ export default async function BlogDetailPage({ params }: Props) {
     ]),
   ];
 
-  const coverSrc = safeImageUrl(post.coverImageUrl) || getBlogImage(post.slug, post.title);
+  const coverSrc = getBlogImage(post.slug, post.title, post.coverImageUrl);
 
   return (
     <>
@@ -288,7 +287,7 @@ export default async function BlogDetailPage({ params }: Props) {
                       className="block relative aspect-[16/10] bg-[#1c3d31]/10 overflow-hidden"
                     >
                       <SafeImage
-                        src={getBlogImage(item.slug, item.title)}
+                        src={getBlogImage(item.slug, item.title, item.coverImageUrl)}
                         alt={item.title}
                         sizes="(max-width: 768px) 100vw, 33vw"
                         className="object-cover group-hover:scale-105 transition-transform duration-500"

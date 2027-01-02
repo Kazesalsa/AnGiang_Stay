@@ -5,6 +5,7 @@ import Link from "next/link";
 import clsx from "clsx";
 import { AlertCircle, Search, X } from "lucide-react";
 import { ApiError } from "@/lib/api";
+import { safeMediaUrl } from "@/lib/media";
 
 export type Feedback = { type: "ok" | "err"; text: string; auth?: boolean };
 export const INPUT_CLS = "w-full rounded-xl border border-black/15 px-3 py-2";
@@ -13,8 +14,7 @@ export const PAYOUT_TYPE_LABELS: Record<string, string> = {
   CANCELLATION_RETAINED: "Giữ lại do hủy đơn",
 };
 /** Chỉ cho phép ảnh http(s):// hoặc đường dẫn nội bộ "/..." (chặn javascript:, data:, //host). */
-export const safeImageUrl = (u?: string | null): string =>
-  u && /^(https?:\/\/|\/(?![/\\]))/i.test(u.trim()) ? u.trim() : "";
+export const safeImageUrl = (u?: string | null): string => safeMediaUrl(u) ?? "";
 
 export function useAction() {
   const [feedback, setFeedback] = useState<Feedback | null>(null);

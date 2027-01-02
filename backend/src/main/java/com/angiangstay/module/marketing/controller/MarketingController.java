@@ -8,7 +8,6 @@ import com.angiangstay.module.marketing.service.MarketingService;
 import jakarta.validation.Valid;
 import java.util.List;
 import lombok.RequiredArgsConstructor;
-import org.springframework.data.domain.PageRequest;
 import org.springframework.data.domain.Sort;
 import org.springframework.http.HttpStatus;
 import org.springframework.security.core.annotation.AuthenticationPrincipal;
@@ -32,12 +31,12 @@ public class MarketingController {
         @RequestParam(defaultValue = "0") int page,
         @RequestParam(defaultValue = "10") int size
     ) {
-        var pageable = PageRequest.of(
-            Math.max(0, page),
-            Math.max(1, Math.min(size, 50)),
-            Sort.by(Sort.Direction.DESC, "id")
+        return ApiResponse.ok(
+            service.listPublicBlogPosts(
+                keyword,
+                PageResponse.pageable(page, Math.min(size, 50), Sort.by(Sort.Direction.DESC, "id"))
+            )
         );
-        return ApiResponse.ok(service.listPublicBlogPosts(keyword, pageable));
     }
 
     @GetMapping("/public/blogs/{slug}")
@@ -77,12 +76,13 @@ public class MarketingController {
         @RequestParam(defaultValue = "0") int page,
         @RequestParam(defaultValue = "20") int size
     ) {
-        var pageable = PageRequest.of(
-            Math.max(0, page),
-            Math.max(1, Math.min(size, 50)),
-            Sort.by(Sort.Direction.DESC, "id")
+        return ApiResponse.ok(
+            service.listAdminBlogPosts(
+                keyword,
+                published,
+                PageResponse.pageable(page, Math.min(size, 50), Sort.by(Sort.Direction.DESC, "id"))
+            )
         );
-        return ApiResponse.ok(service.listAdminBlogPosts(keyword, published, pageable));
     }
 
     @GetMapping("/admin/blogs/{id}")

@@ -2,6 +2,7 @@ package com.angiangstay.module.payment.controller;
 
 import com.angiangstay.common.response.ApiResponse;
 import com.angiangstay.common.security.CustomUserDetails;
+import com.angiangstay.common.util.ClientIpUtil;
 import com.angiangstay.module.payment.service.PaymentWebhookService;
 import com.angiangstay.module.payment.service.PaymentWebhookService.PaymentLinkResponse;
 import com.fasterxml.jackson.databind.JsonNode;
@@ -34,11 +35,9 @@ public class PaymentController {
 
     @PostMapping("/api/v1/webhooks/payos")
     public ApiResponse<String> payOSWebhook(@RequestBody JsonNode rawPayload, HttpServletRequest request) {
-        String ip = request.getHeader("X-Real-IP");
-        if (ip == null || ip.isBlank()) {
-            String xff = request.getHeader("X-Forwarded-For");
-            ip = xff != null && !xff.isBlank() ? xff.split(",")[0].trim() : request.getRemoteAddr();
-        }
-        return ApiResponse.ok("Webhook PayOS đã được xử lý", service.processPayOSWebhook(rawPayload, ip));
+        return ApiResponse.ok(
+            "Webhook PayOS đã được xử lý",
+            service.processPayOSWebhook(rawPayload, ClientIpUtil.resolve(request))
+        );
     }
 }

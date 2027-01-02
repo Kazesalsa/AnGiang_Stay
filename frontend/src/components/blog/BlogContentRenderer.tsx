@@ -1,16 +1,5 @@
 import React from "react";
-import { safeImageUrl } from "@/components/portal/PortalKit";
-
-function safeHref(raw: string): string | null {
-  const s = raw.trim();
-  if (/^\/(?![/\\])/.test(s)) return s;
-  try {
-    const u = new URL(s);
-    return u.protocol === "https:" || u.protocol === "http:" ? u.toString() : null;
-  } catch {
-    return null;
-  }
-}
+import { safeMediaUrl } from "@/lib/media";
 
 /** Render các định dạng inline an toàn (**đậm**, *nghiêng*, [link](url)) bằng JSX thuần, không HTML thô. */
 function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
@@ -37,7 +26,7 @@ function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
       );
     } else {
       const lm = tok.match(/^\[([^\]]+)\]\(([^)\s]+)\)$/);
-      const href = lm ? safeHref(lm[2]) : null;
+      const href = lm ? safeMediaUrl(lm[2]) : null;
       if (lm && href) {
         const ext = /^https?:\/\//i.test(href);
         nodes.push(
@@ -62,7 +51,7 @@ function renderInline(text: string, keyPrefix: string): React.ReactNode[] {
 }
 
 /**
- * Render nội dung bài viết Cẩm nang an toàn (chống XSS, không dùng dangerouslySetInnerHTML).
+ * Render nội dung bài viết Cẩm nang an toàn (chống XSS, chỉ dùng JSX thuần).
  * Hỗ trợ: tiêu đề (#, ##, ###), in đậm (**...**), in nghiêng (*...*), danh sách (- / 1.),
  * trích dẫn (>), ảnh (![alt](url)), liên kết ([text](url)) và đoạn văn thường.
  */
@@ -82,7 +71,7 @@ export function BlogContentRenderer({ content }: { content: string }) {
 
     const imgMatch = line.match(/^!\[([^\]]*)\]\(([^)\s]+)\)$/);
     if (imgMatch) {
-      const src = safeImageUrl(imgMatch[2]);
+      const src = safeMediaUrl(imgMatch[2]);
       const alt = imgMatch[1].trim() || "Ảnh minh họa bài viết";
       if (src) {
         blocks.push(

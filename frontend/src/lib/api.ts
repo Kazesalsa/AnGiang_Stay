@@ -70,7 +70,6 @@ if (typeof window !== "undefined") {
     /* ignore */
   }
 }
-export const getStoredToken = () => memoryToken;
 export const setStoredToken = (token: string | null) => {
   memoryToken = token;
 };

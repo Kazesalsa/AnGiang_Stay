@@ -756,7 +756,7 @@ export function HomeClient({
                     className="block aspect-[16/10] overflow-hidden relative bg-[#f4efeb]"
                   >
                     <Photo
-                      src={getBlogImage(post.slug, post.title)}
+                      src={getBlogImage(post.slug, post.title, post.coverImageUrl)}
                       alt={post.title}
                       className={IMG_ZOOM}
                     />

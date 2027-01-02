@@ -31,15 +31,10 @@ import { Field, safeImageUrl, SegTabs } from "@/components/portal/PortalKit";
 import { api } from "@/lib/api";
 import { formatDateTimeVi, formatVnd } from "@/lib/format";
 import { getBlogImage, handleImageFallback } from "@/lib/media";
-import type { BlogPost, HomestaySummary, ZoneCode } from "@/types/api";
+import { ALL_ZONE_SEO_PROFILES } from "@/lib/seo";
+import type { BlogPost, HomestaySummary } from "@/types/api";
 
 const MAX_TAGS = 5;
-const ZONE_KEYWORDS: { code: ZoneCode; keywords: string[] }[] = [
-  { code: "CHAU_DOC", keywords: ["châu đốc", "chau doc", "miếu bà", "vía bà", "núi sam"] },
-  { code: "TINH_BIEN", keywords: ["tịnh biên", "tinh bien", "trà sư", "tra su", "núi cấm", "nui cam"] },
-  { code: "TRI_TON", keywords: ["tri tôn", "tri ton", "tà pạ", "ta pa", "thốt nốt", "ô thum"] },
-  { code: "LONG_XUYEN", keywords: ["long xuyên", "long xuyen", "chợ nổi", "cù lao ông hổ"] },
-];
 
 const EMPTY_FORM = {
   title: "",
@@ -195,7 +190,10 @@ export function AdminBlogManager({
 
   const suggestedZone = useMemo(() => {
     const text = `${form.title} ${form.metaDesc}`.toLowerCase();
-    return ZONE_KEYWORDS.find((z) => z.keywords.some((kw) => text.includes(kw)))?.code ?? null;
+    return (
+      ALL_ZONE_SEO_PROFILES.find((z) => z.blogMatchTerms.some((kw) => text.includes(kw)))?.code ??
+      null
+    );
   }, [form.title, form.metaDesc]);
 
   const tagChoices = useMemo(() => {
@@ -688,7 +686,7 @@ export function AdminBlogManager({
           <div className="divide-y divide-black/5 rounded-xl border border-black/10 overflow-hidden">
             {posts.map((p) => {
               const published = p.isPublished !== false;
-              const thumb = safeImageUrl(p.coverImageUrl) || getBlogImage(p.slug, p.title);
+              const thumb = getBlogImage(p.slug, p.title, p.coverImageUrl);
               return (
                 <div
                   key={p.id}

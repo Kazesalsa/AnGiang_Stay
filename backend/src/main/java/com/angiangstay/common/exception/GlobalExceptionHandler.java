@@ -2,6 +2,7 @@ package com.angiangstay.common.exception;
 
 import com.angiangstay.common.response.ApiResponse;
 import com.angiangstay.common.security.CustomUserDetails;
+import com.angiangstay.common.util.ClientIpUtil;
 import com.angiangstay.module.analytics.service.SecurityLogService;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.validation.ConstraintViolationException;
@@ -53,16 +54,11 @@ public class GlobalExceptionHandler {
             uid = d.getId();
             role = d.getRole().name();
         }
-        String ip = req.getHeader("X-Real-IP");
-        if (ip == null || ip.isBlank()) {
-            String xff = req.getHeader("X-Forwarded-For");
-            ip = xff != null && !xff.isBlank() ? xff.split(",")[0].trim() : req.getRemoteAddr();
-        }
         securityLogService.recordEvent(
             "UNAUTHORIZED_ACCESS",
             uid,
             role,
-            ip,
+            ClientIpUtil.resolve(req),
             req.getRequestURI(),
             ex.getMessage()
         );

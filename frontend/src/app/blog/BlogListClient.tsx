@@ -7,7 +7,6 @@ import { SiteFooter } from "@/components/layout/SiteFooter";
 import { SiteHeader } from "@/components/layout/SiteHeader";
 import { Reveal } from "@/components/ui/Reveal";
 import { SafeImage } from "@/components/ui/SafeImage";
-import { safeImageUrl } from "@/components/portal/PortalKit";
 import { api } from "@/lib/api";
 import { getBlogImage } from "@/lib/media";
 import { ALL_ZONE_SEO_PROFILES } from "@/lib/seo";
@@ -80,7 +79,7 @@ export function BlogListClient({ initialBlogs = [] }: { initialBlogs?: BlogPost[
                       className="block aspect-[16/10] overflow-hidden relative bg-[#1c3d31]/10"
                     >
                       <SafeImage
-                        src={safeImageUrl(post.coverImageUrl) || getBlogImage(post.slug, post.title)}
+                        src={getBlogImage(post.slug, post.title, post.coverImageUrl)}
                         alt={post.title}
                         sizes="(max-width: 768px) 100vw, (max-width: 1024px) 50vw, 33vw"
                         className="object-cover transition-transform duration-500 group-hover:scale-105"
