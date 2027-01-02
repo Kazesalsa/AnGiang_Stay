@@ -40,6 +40,12 @@ const Row = ({
 );
 const pad = (n: number) => String(n).padStart(2, "0");
 
+/** Parse LocalDateTime từ backend (giờ Việt Nam UTC+7, không có hậu tố múi giờ). */
+function parseVnDateTimeMs(raw: string): number {
+  const hasTz = /[zZ]|[+-]\d{2}:?\d{2}$/.test(raw);
+  return new Date(hasTz ? raw : `${raw}+07:00`).getTime();
+}
+
 export default function CheckoutPage() {
   const bookingId = Number(useParams<{ bookingId: string }>().bookingId);
   const { user, loading: authLoading } = useAuth();
@@ -57,19 +63,49 @@ export default function CheckoutPage() {
     try {
       let b = await api.bookings.detail(bookingId);
       const qs = new URLSearchParams(window.location.search);
-      if (
-        b.status === "PENDING_HOLD" &&
-        (qs.get("payos") === "return" || qs.get("status") === "PAID")
-      ) {
+      const returnedFromPayOs =
+        qs.get("payos") === "return" ||
+        qs.get("status") === "PAID" ||
+        qs.get("code") === "00";
+      if (b.status === "PENDING_HOLD" && returnedFromPayOs) {
         try {
-          setPayment(await api.payments.sync(bookingId));
-          b = await api.bookings.detail(bookingId);
+          const synced = await api.payments.sync(bookingId);
+          setPayment(synced);
+          if (synced.status === "PAID") {
+            b = await api.bookings.detail(bookingId);
+            trackEvent("purchase", {
+              bookingId: b.id,
+              bookingCode: b.bookingCode,
+              totalAmount: b.totalAmount,
+            });
+          } else {
+            b = await api.bookings.detail(bookingId);
+          }
         } catch {
-          /* hiện lại QR */
+          /* tiếp tục kiểm tra / hiện lại QR */
+        }
+      }
+      if (b.status === "PENDING_HOLD") {
+        try {
+          const link = await api.payments.createLink(bookingId);
+          setPayment(link);
+          if (link.status === "PAID") {
+            b = await api.bookings.detail(bookingId);
+            trackEvent("purchase", {
+              bookingId: b.id,
+              bookingCode: b.bookingCode,
+              totalAmount: b.totalAmount,
+            });
+          }
+        } catch (linkErr: unknown) {
+          if (linkErr instanceof ApiError && linkErr.errorCode === "BOOKING_NOT_PAYABLE") {
+            b = await api.bookings.detail(bookingId);
+          } else {
+            throw linkErr;
+          }
         }
       }
       setBooking(b);
-      if (b.status === "PENDING_HOLD") setPayment(await api.payments.createLink(bookingId));
     } catch (err: unknown) {
       setError(
         err instanceof ApiError
@@ -89,21 +125,28 @@ export default function CheckoutPage() {
   const holding = booking?.status === "PENDING_HOLD";
   useEffect(() => {
     if (!expiresAt || !holding) return setSecondsLeft(null);
+    const expiresMs = parseVnDateTimeMs(expiresAt);
     const update = () =>
-      setSecondsLeft(Math.max(0, Math.floor((new Date(expiresAt).getTime() - Date.now()) / 1000)));
+      setSecondsLeft(Math.max(0, Math.floor((expiresMs - Date.now()) / 1000)));
     update();
     const timer = setInterval(update, 1000);
     return () => clearInterval(timer);
   }, [expiresAt, holding]);
 
   useEffect(() => {
-    if (!holding || secondsLeft === 0 || !Number.isFinite(bookingId)) return;
+    if (!holding || !Number.isFinite(bookingId)) return;
     let active = true;
-    const poll = setInterval(async () => {
+    let inFlight = false;
+    const graceDeadlineMs = expiresAt ? parseVnDateTimeMs(expiresAt) + 60_000 : null;
+
+    const syncOnce = async () => {
+      if (!active || inFlight) return;
+      if (graceDeadlineMs !== null && Date.now() > graceDeadlineMs) return;
+      inFlight = true;
       try {
         const synced = await api.payments.sync(bookingId);
         if (!active) return;
-        setPayment(synced);
+        setPayment((prev) => (synced.qrCode ? synced : { ...prev, ...synced }));
         if (synced.status === "PAID") {
           const updated = await api.bookings.detail(bookingId);
           if (!active) return;
@@ -116,13 +159,24 @@ export default function CheckoutPage() {
         }
       } catch {
         /* tiếp tục chờ thanh toán tự động */
+      } finally {
+        inFlight = false;
       }
-    }, 5000);
+    };
+
+    const onFocusOrVisible = () => {
+      if (document.visibilityState === "visible") void syncOnce();
+    };
+    const poll = setInterval(() => void syncOnce(), 3000);
+    window.addEventListener("focus", onFocusOrVisible);
+    document.addEventListener("visibilitychange", onFocusOrVisible);
     return () => {
       active = false;
       clearInterval(poll);
+      window.removeEventListener("focus", onFocusOrVisible);
+      document.removeEventListener("visibilitychange", onFocusOrVisible);
     };
-  }, [holding, secondsLeft, bookingId]);
+  }, [holding, expiresAt, bookingId]);
 
   const qrPayload = payment?.qrCode || payment?.checkoutUrl || null;
   const checkoutUrl = safeHttpsUrl(payment?.checkoutUrl);
